@@ -1,0 +1,389 @@
+use std::{io, thread, time::{Duration, Instant, SystemTime, UNIX_EPOCH}};
+
+use crossterm::{event::{self, Event, KeyCode, KeyEventKind, KeyModifiers}, execute, terminal::{EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode}};
+use ratatui::{Frame, Terminal, layout::{Constraint, Direction, Layout, Rect}, prelude::CrosstermBackend, widgets::{Block, Borders, Paragraph}};
+
+use crate::{gamestate::GameState, world::{Position, Tile, World}};
+
+pub struct Camera {
+    pub position: Position,
+    pub cursor: Position,
+    pub movement_type: bool,
+}
+
+pub struct UiState {
+    pub command: String,
+    pub command_output: String,
+
+    pub world_area: Rect, 
+
+    //pub show_menu: bool,
+}
+
+pub fn game_loop(game_state:&mut GameState) -> std::io::Result<()> {
+    let mut camera = Camera {
+        position: Position{x:0,y:0},
+        cursor: Position{x:0,y:0},
+        movement_type: false,
+    };
+
+    let mut ui_state = UiState {
+        command: "".into(),
+        command_output: "".into(),
+        world_area: Rect::default(),
+    };
+
+    enable_raw_mode()?;
+
+    let mut stdout = io::stdout();
+    execute!(
+        stdout,
+        EnterAlternateScreen
+    )?;
+
+    let backend = CrosstermBackend::new(stdout);
+    let mut terminal = Terminal::new(backend)?;
+
+    let tick_rate = Duration::from_millis(100);
+
+    let mut should_quit = false;
+    let mut last_tick = Instant::now();
+
+    while !should_quit {
+
+        // input handling
+        handle_input(
+            &mut camera,
+            &mut ui_state,
+            game_state,
+            &mut should_quit
+        )?;
+
+        // game update at fixed rate
+        if last_tick.elapsed() >= tick_rate {
+            update_game(game_state);
+            last_tick = Instant::now();
+        }
+
+        let command = "Hello";
+        terminal.draw(|frame| {
+            render(frame, &game_state, &camera, &mut ui_state);
+        })?;
+
+        thread::sleep(Duration::from_millis(16));
+    }
+
+    disable_raw_mode()?;
+
+    execute!(
+        terminal.backend_mut(),
+        LeaveAlternateScreen
+    )?;
+
+    Ok(())
+}
+
+fn update_game(game_state:&mut GameState) {
+    game_state.tick();
+}
+
+fn center_cursor(camera: &mut Camera, ui: &UiState) {
+    camera.cursor.x = camera.position.x + (ui.world_area.width as i32 - 2)/2;
+    camera.cursor.y = camera.position.y + (ui.world_area.height as i32 - 2)/2;
+}
+
+fn handle_input(camera: &mut Camera, ui: &mut UiState, game_state:&mut GameState, should_quit:&mut bool) -> std::io::Result<()> {
+    while event::poll(Duration::ZERO)? {
+
+        match event::read()? {
+
+            Event::Key(key) => {
+
+                // Only down press
+                if key.kind != KeyEventKind::Press {
+                    continue;
+                }
+
+                let speed = if key.modifiers.contains(KeyModifiers::SHIFT) { 5 } else { 1 };
+                let move_cursor = camera.movement_type;
+
+                match key.code {
+
+                    KeyCode::Esc => {
+                        *should_quit=true;
+                    }
+                    
+                    KeyCode::Tab => {
+                        camera.movement_type = !camera.movement_type;
+                    }
+
+                    KeyCode::Left => {
+                        if move_cursor {
+                            camera.cursor.x -= speed;
+                        } else {
+                            camera.position.x -= speed;
+                            center_cursor(camera, ui);
+                        }
+                    }
+
+                    KeyCode::Right => {
+                        if move_cursor {
+                            camera.cursor.x += speed;
+                        } else {
+                            camera.position.x += speed;
+                            center_cursor(camera, ui);
+                        }
+                    }
+
+                    KeyCode::Up => {
+                        if move_cursor {
+                            camera.cursor.y -= speed;
+                        } else {
+                            camera.position.y -= speed;
+                            center_cursor(camera, ui);
+                        }
+                    }
+
+                    KeyCode::Down => {
+                        if move_cursor {
+                            camera.cursor.y += speed;
+                        } else {
+                            camera.position.y += speed;
+                            center_cursor(camera, ui);
+                        }
+                    }
+
+                    KeyCode::Backspace => {
+                        ui.command.pop();
+                    }
+
+                    KeyCode::Enter => {
+
+                        process_command(
+                            ui.command.clone(),
+                            game_state,
+                            ui,
+                            camera
+                        );
+
+                        ui.command.clear();
+                    }
+
+                    KeyCode::Char(c) => {
+                        ui.command.push(c);
+                    }
+
+                    _ => {}
+                }
+            }
+
+            _ => {}
+        }
+    }
+
+    Ok(())
+}
+
+fn process_command(command: String, game_state:&mut GameState, ui_state:&mut UiState, camera:&Camera) {
+    
+    let lower = command.to_lowercase();
+    let parts:Vec<_> = lower.split_whitespace().collect();
+    match parts.as_slice() {
+
+        [] => {
+            ui_state.command_output=
+                "Input valid command".into();
+        }
+
+        ["quit"] => {
+            ui_state.command_output=
+                "Goodbye".into();
+        }
+        
+        ["generate"] => {
+            let chunk_pos = game_state.world.world_to_chunk(&camera.cursor);
+            game_state.world.generate(chunk_pos);
+            ui_state.command_output=
+                "Generating...".into();
+        }
+
+        ["help"] => {
+            ui_state.command_output=
+                "Commands: help spawn quit".into();
+        }
+
+        _ => {
+            ui_state.command_output=
+                format!("Unknown command: {}", command);
+        }
+    }
+    
+}
+
+fn render(
+    frame: &mut Frame,
+    game_state: &GameState,
+    camera: &Camera,
+    ui_state: &mut UiState,
+) {
+
+    let main_chunks = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([
+            Constraint::Min(0),
+            Constraint::Length(4),
+        ])
+        .split(frame.area());
+
+    let top_chunks = Layout::default()
+        .direction(Direction::Horizontal)
+        .constraints([
+            Constraint::Percentage(75),
+            Constraint::Percentage(25),
+        ])
+        .split(main_chunks[0]);
+
+    let world_area = top_chunks[0];
+    let sidebar_area = top_chunks[1];
+    let command_area = main_chunks[1];
+
+    ui_state.world_area = world_area.clone();
+
+    draw_world(
+        frame,
+        world_area,
+        game_state,
+        camera
+    );
+
+    draw_sidebar(
+        frame,
+        sidebar_area,
+        game_state,
+        camera,
+    );
+
+    draw_command(
+        frame,
+        command_area,
+        ui_state
+    );
+}
+
+fn draw_world(
+    frame: &mut Frame,
+    area: Rect,
+    game_state: &GameState,
+    camera: &Camera,
+) {
+    let millis =
+    SystemTime::now()
+        .duration_since(
+            UNIX_EPOCH
+        )
+        .unwrap()
+        .as_millis();
+
+    let world = &game_state.world;
+
+    let blink = (millis / 500) % 2 == 0;
+
+    let width = area.width as i32;
+    let height = area.height as i32;
+
+    let mut lines = Vec::new();
+
+    for screen_y in 0..height {
+
+        let mut line = String::new();
+
+        for screen_x in 0..width {
+
+            let world_x = camera.position.x + screen_x;
+            let world_y = camera.position.y + screen_y;
+
+            // Cursor
+            if world_x == camera.cursor.x
+                && world_y == camera.cursor.y
+                && blink
+            {
+                line.push('█');
+                continue;
+            }
+
+            // Tile
+            let position = Position{x:world_x, y:world_y};
+
+            let tile = world.get_tile(
+                Position {
+                    x: world_x,
+                    y: world_y
+                }
+            );
+
+            line.push(match tile {
+                Tile::Wall => '#',
+                Tile::Empty => '.',
+                Tile::Item => '*',
+            });
+        }
+
+        lines.push(line);
+    }
+
+    frame.render_widget(
+        Paragraph::new(lines.join("\n"))
+        .block(
+            Block::default()
+                .title("World")
+                .borders(Borders::ALL)
+        ),
+        area,
+    );
+}
+
+fn draw_sidebar(
+    frame: &mut Frame,
+    area: Rect,
+    game_state: &GameState,
+    camera: &Camera,
+) {
+    let mut stats = String::new();
+    stats += format!("CURSOR POS: ({}, {})\n", camera.cursor.x, camera.cursor.y).as_str();
+
+    frame.render_widget(
+        Paragraph::new(stats)
+        .block(
+            Block::default()
+                .title("Selected")
+                .borders(Borders::ALL)
+        ),
+        area,
+    );
+}
+
+fn draw_command(
+    frame: &mut Frame,
+    area: Rect,
+    ui_state: &UiState,
+) {
+    let text=format!(
+        "{}\n> {}",
+        ui_state.command_output,
+        ui_state.command
+    );
+
+    frame.render_widget(
+
+        Paragraph::new(text)
+            .block(
+                Block::default()
+                    .title("Command")
+                    .borders(
+                        Borders::ALL
+                    )
+            ),
+
+        area,
+    );
+}
