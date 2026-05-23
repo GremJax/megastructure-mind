@@ -6,6 +6,7 @@ use crate::{command::{Expression, Order, RuntimeError}, drone::{Drone, DroneGrou
 pub type RoutineId = u32;
 pub type RoutineVariable = u32;
 
+#[derive(Debug)]
 pub struct Routine {
     pub id: RoutineId,
     pub name: String,
@@ -23,6 +24,7 @@ impl Drone {
 
 }
 
+#[derive(Debug, Clone)]
 pub struct RoutineInstance {
     pub id: RoutineId,
     pub inputs: HashMap<RoutineVariable,Expression>,

@@ -2,7 +2,7 @@ use rand::prelude::*;
 
 use std::collections::{HashMap, HashSet};
 
-#[derive(Clone, Eq, Hash, PartialEq)]
+#[derive(Debug, Clone, Eq, Hash, PartialEq)]
 pub struct Position {
     pub x:i32,
     pub y:i32,
@@ -15,13 +15,13 @@ macro_rules! pos {
     };
 }
 
-#[derive(Clone, Eq, Hash, PartialEq)]
+#[derive(Debug, Clone, Eq, Hash, PartialEq)]
 pub struct ChunkPos {
     pub x:i32,
     pub y:i32,
 }
 
-#[derive(Clone, Eq, Hash, PartialEq)]
+#[derive(Debug, Clone, Eq, Hash, PartialEq)]
 pub struct RelativePos {
     pub x:i32,
     pub y:i32,

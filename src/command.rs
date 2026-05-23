@@ -12,14 +12,14 @@ impl fmt::Display for ParseError {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         use ParseError::*;
         match self {
-            NoCommand => todo!(),
-            NoOrder => todo!(),
-            NoArg => todo!(),
-            InvalidCommand(_) => todo!(),
-            InvalidOrder(_) => todo!(),
-            InvalidExpression(_) => todo!(),
-            InvalidName(_) => todo!(),
-            Unexpected(expression, _) => todo!(),
+            NoCommand => write!(f, "INPUT VALID COMMAND"),
+            NoOrder => write!(f, "ORDER MISSING"),
+            NoArg => write!(f, "ARGUMENT MISSING"),
+            InvalidCommand(invalid) => write!(f, "INVALID COMMAND: {}", invalid),
+            InvalidOrder(invalid) => write!(f, "INVALID ORDER: {}", invalid),
+            InvalidExpression(invalid) => write!(f, "INVALID EXPRESSION: {}", invalid),
+            InvalidName(invalid) => write!(f, "INVALID NAME: {}", invalid),
+            Unexpected(invalid, expected) => write!(f, "UNEXPECTED ARGUMENT: {:?}; EXPECTED {}", invalid, expected.to_uppercase()),
         }
     }
 }
@@ -58,11 +58,12 @@ static INVALID_NAMES: &[&str] = &[
     "drone",
 ];
 
-#[derive(Clone, Eq, Hash, PartialEq)]
+#[derive(Debug, Clone, Eq, Hash, PartialEq)]
 pub struct Condition {
 
 }
 
+#[derive(Debug, Clone)]
 pub enum Expression {
     Routine(RoutineInstance),
     Position(Position),
@@ -77,7 +78,7 @@ pub enum Expression {
 }
 
 
-#[derive(Clone, Eq, Hash, PartialEq)]
+#[derive(Debug, Clone, Eq, Hash, PartialEq)]
 pub enum OrderKind {
     NoOp,
     Wait,
@@ -88,7 +89,7 @@ pub enum OrderKind {
     Scan,
 }
 
-#[derive(Clone, Eq, Hash, PartialEq)]
+#[derive(Debug, Clone, Eq, Hash, PartialEq)]
 pub enum Order {
     NoOp,
     Wait{ticks:i32},
@@ -107,6 +108,8 @@ pub fn parse_expression(tokens: &mut Tokens, game_state: &GameState, camera: &Ca
     let expr = match tokens.next() {
         None => return Err(ParseError::NoArg),
         Some(value) => match value.as_str() {
+            "true" => Expression::Bool(true),
+            "false" => Expression::Bool(false),
             "cursor" => {
                 Expression::Position(camera.cursor.clone())
             }
@@ -129,7 +132,16 @@ pub fn parse_expression(tokens: &mut Tokens, game_state: &GameState, camera: &Ca
                 Expression::Drone(id)
             }
             string => {
-                todo!()
+                if let Ok(num) = string.parse::<i64>() {
+                    Expression::Number(num)
+                } 
+                else if let Ok(found) =
+                    game_state.get_named_input(string.into()) {
+                    found.clone()
+                } 
+                else {
+                    Expression::String(string.into())
+                }
             }
         }
     };
@@ -189,11 +201,16 @@ pub fn execute(command: ParsedCommand, game_state: &mut GameState, camera: &mut 
     let result = match command {
         Order(id, order) => {
             let drone = game_state.get_drone_mut(id)?;
+            let result = format!("Set drone {} order to {:?}", id, order);
             drone.order = Some(order);
-            "Drone order set".into()
+            result
         },
         Select(_) => todo!(),
-        Name(expression, _) => todo!(),
+        Name(expression, name) => {
+            let result = format!("Named {}", name);
+            game_state.named_inputs.insert(name, expression);
+            result
+        },
     };
     Ok(result)
 }
