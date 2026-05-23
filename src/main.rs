@@ -5,6 +5,7 @@ pub mod routine;
 pub mod gamestate;
 pub mod world;
 pub mod terminal;
+pub mod command;
 
 fn main() -> std::io::Result<()> {
     println!("Hello, world!");

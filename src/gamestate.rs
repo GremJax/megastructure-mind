@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
-use crate::{drone::{Drone, DroneGroup, DroneGroupId, DroneId}, routine::{Routine, RoutineError, RoutineId, RoutineInput}, world::{Position, World}};
+use crate::{command::{Expression, RuntimeError}, drone::{Drone, DroneGroup, DroneGroupId, DroneId}, routine::{Routine, RoutineId}, world::{Position, World}};
 
 pub struct GameState {
     pub world: World,
@@ -13,7 +13,7 @@ pub struct GameState {
     pub selected_drone_group: Option<DroneGroupId>,
     
     pub routines: HashMap<RoutineId, Routine>,
-    pub named_inputs: HashMap<String, RoutineInput>,
+    pub named_inputs: HashMap<String, Expression>,
 
     pub paused: bool,
 }
@@ -35,7 +35,14 @@ impl GameState {
     }
 
     pub fn tick(&mut self) {
-        
+        for id in 0..self.last_drone_id {
+            match self.drones.get_mut(&id) {
+                None => {},
+                Some(drone) => {
+                    drone.tick();
+                }
+            }
+        }
     }
 
     pub fn does_drone_exist(&self, pos:&Position) -> bool {
@@ -51,18 +58,26 @@ impl GameState {
         let id = self.last_drone_id;
         self.last_drone_id += 1;
 
-        self.drones.insert(id, Drone{id, pos, flags:0});
+        self.drones.insert(id, Drone{id, pos, flags:0, order:None});
         id
     }
 
-    pub fn get_routine(&self, id:RoutineId) -> Result<&Routine, RoutineError> {
-        self.routines.get(&id).ok_or(RoutineError::NoSuchRoutine(id))
+    pub fn get_drone(&self, id:DroneId) -> Result<&Drone, RuntimeError> {
+        self.drones.get(&id).ok_or(RuntimeError::NoSuchDrone(id))
     }
-    pub fn get_routine_mut(&mut self, id:RoutineId) -> Result<&mut Routine, RoutineError> {
-        self.routines.get_mut(&id).ok_or(RoutineError::NoSuchRoutine(id))
+    pub fn get_drone_mut(&mut self, id:DroneId) -> Result<&mut Drone, RuntimeError> {
+        self.drones.get_mut(&id).ok_or(RuntimeError::NoSuchDrone(id))
     }
-    pub fn get_named_input(&self, name:String) -> Result<&RoutineInput, RoutineError> {
-        self.named_inputs.get(&name).ok_or(RoutineError::NameNotFound(name))
+
+    pub fn get_routine(&self, id:RoutineId) -> Result<&Routine, RuntimeError> {
+        self.routines.get(&id).ok_or(RuntimeError::NoSuchRoutine(id))
+    }
+    pub fn get_routine_mut(&mut self, id:RoutineId) -> Result<&mut Routine, RuntimeError> {
+        self.routines.get_mut(&id).ok_or(RuntimeError::NoSuchRoutine(id))
+    }
+    
+    pub fn get_named_input(&self, name:String) -> Result<&Expression, RuntimeError> {
+        self.named_inputs.get(&name).ok_or(RuntimeError::NameNotFound(name))
     }
 
 }

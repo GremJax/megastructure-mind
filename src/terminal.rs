@@ -3,7 +3,7 @@ use std::{io, thread, time::{Duration, Instant, SystemTime, UNIX_EPOCH}};
 use crossterm::{event::{self, Event, KeyCode, KeyEventKind, KeyModifiers}, execute, terminal::{EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode}};
 use ratatui::{Frame, Terminal, layout::{Constraint, Direction, Layout, Rect}, prelude::CrosstermBackend, widgets::{Block, Borders, Paragraph}};
 
-use crate::{gamestate::GameState, world::{Position, Tile, World}};
+use crate::{command, gamestate::GameState, world::{Position, Tile, World}};
 
 pub struct Camera {
     pub position: Position,
@@ -183,40 +183,13 @@ fn handle_input(camera: &mut Camera, ui: &mut UiState, game_state:&mut GameState
     Ok(())
 }
 
-fn process_command(command: String, game_state:&mut GameState, ui_state:&mut UiState, camera:&Camera) {
+fn process_command(command: String, game_state:&mut GameState, ui_state:&mut UiState, camera:&mut Camera) {
     
-    let lower = command.to_lowercase();
-    let parts:Vec<_> = lower.split_whitespace().collect();
-    match parts.as_slice() {
-
-        [] => {
-            ui_state.command_output=
-                "Input valid command".into();
-        }
-
-        ["quit"] => {
-            ui_state.command_output=
-                "Goodbye".into();
-        }
-        
-        ["generate"] => {
-            let chunk_pos = game_state.world.world_to_chunk(&camera.cursor);
-            game_state.world.generate(chunk_pos);
-            ui_state.command_output=
-                "Generating...".into();
-        }
-
-        ["help"] => {
-            ui_state.command_output=
-                "Commands: help spawn quit".into();
-        }
-
-        _ => {
-            ui_state.command_output=
-                format!("Unknown command: {}", command);
-        }
-    }
-    
+    let result = match command::handle_command(command, game_state, camera) {
+        Err(err) => format!("{}",err),
+        Ok(res) => res,
+    };
+    ui_state.command_output = result;
 }
 
 fn render(
