@@ -1,4 +1,4 @@
-use crate::{routine::RoutineInstance, world::Position};
+use crate::{gamestate::GameState, routine::RoutineInstance, world::Position};
 
 pub type DroneId = u32;
 pub type DroneGroupId = u32;
@@ -14,6 +14,7 @@ pub struct Drone {
 }
 
 impl Drone {
+
     pub fn check_flag(&self, flag:Flag) -> bool {
         (self.flags & flag) != 0
     }

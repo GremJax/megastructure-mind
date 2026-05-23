@@ -65,7 +65,6 @@ pub fn game_loop(game_state:&mut GameState) -> std::io::Result<()> {
             last_tick = Instant::now();
         }
 
-        let command = "Hello";
         terminal.draw(|frame| {
             render(frame, &game_state, &camera, &mut ui_state);
         })?;
@@ -311,9 +310,15 @@ fn draw_world(
                 continue;
             }
 
-            // Tile
             let position = Position{x:world_x, y:world_y};
 
+            // Drone
+            if game_state.does_drone_exist(&position) {
+                line.push('@');
+                continue;
+            }
+
+            // Tile
             let tile = world.get_tile(
                 Position {
                     x: world_x,

@@ -8,6 +8,13 @@ pub struct Position {
     pub y:i32,
 }
 
+#[macro_export]
+macro_rules! pos {
+    ($x:expr, $y:expr) => {
+        Position {x: $x,y: $y,}
+    };
+}
+
 #[derive(Clone, Eq, Hash, PartialEq)]
 pub struct ChunkPos {
     pub x:i32,
@@ -62,15 +69,15 @@ impl World {
     }
 
     pub fn chunk_to_world(&self, chunk_pos:&ChunkPos) -> Position {
-        Position{x:chunk_pos.x * self.chunk_width, y:chunk_pos.y * self.chunk_width}
+        Position{x:chunk_pos.x * self.chunk_width, y:chunk_pos.y * self.chunk_height}
     }
 
     pub fn world_to_chunk(&self, position:&Position) -> ChunkPos {
-        ChunkPos{x:position.x / self.chunk_width, y:position.y / self.chunk_width}
+        ChunkPos{x:position.x.div_euclid(self.chunk_width), y:position.y.div_euclid(self.chunk_height)}
     }
 
     pub fn world_to_relative(&self, position:&Position) -> RelativePos {
-        RelativePos{x:position.x % self.chunk_width, y:position.y % self.chunk_width}
+        RelativePos{x:position.x.rem_euclid(self.chunk_width), y:position.y.rem_euclid(self.chunk_height)}
     }
 
     pub fn relative_to_world(&self, relative:&RelativePos, chunk_pos:&ChunkPos) -> Position {

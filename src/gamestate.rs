@@ -1,11 +1,13 @@
 use std::collections::{HashMap, HashSet};
 
-use crate::{drone::{Drone, DroneGroup, DroneGroupId, DroneId}, routine::{Routine, RoutineError, RoutineId, RoutineInput}, world::World};
+use crate::{drone::{Drone, DroneGroup, DroneGroupId, DroneId}, routine::{Routine, RoutineError, RoutineId, RoutineInput}, world::{Position, World}};
 
 pub struct GameState {
     pub world: World,
+
     pub drones: HashMap<DroneId, Drone>,
     pub drone_groups: HashMap<DroneGroupId, DroneGroup>,
+    pub last_drone_id: DroneId,
     
     pub selected_drones: HashSet<DroneId>,
     pub selected_drone_group: Option<DroneGroupId>,
@@ -28,11 +30,29 @@ impl GameState {
             routines: HashMap::new(),
             named_inputs: HashMap::new(),
             paused: false,
+            last_drone_id: 0,
         }
     }
 
     pub fn tick(&mut self) {
+        
+    }
 
+    pub fn does_drone_exist(&self, pos:&Position) -> bool {
+        for drone in self.drones.values() {
+            if drone.pos == *pos {
+                return true;
+            }
+        }
+        false
+    }
+
+    pub fn spawn_drone(&mut self, pos:Position) -> DroneId {
+        let id = self.last_drone_id;
+        self.last_drone_id += 1;
+
+        self.drones.insert(id, Drone{id, pos, flags:0});
+        id
     }
 
     pub fn get_routine(&self, id:RoutineId) -> Result<&Routine, RoutineError> {

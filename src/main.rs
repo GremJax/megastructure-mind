@@ -1,4 +1,4 @@
-use crate::{gamestate::GameState, world::{ChunkPos, World}};
+use crate::{gamestate::GameState, world::{ChunkPos, World, Position}};
 
 pub mod drone;
 pub mod routine;
@@ -13,6 +13,7 @@ fn main() -> std::io::Result<()> {
     world.generate(ChunkPos{x:0,y:0});
 
     let mut game_state = GameState::new(world);
+    game_state.spawn_drone(pos!(0,0));
 
     terminal::game_loop(&mut game_state)
 }
