@@ -12,17 +12,6 @@ pub struct Routine {
     pub orders: Vec<Order>,
 }
 
-impl Drone {
-    
-    fn execute_routine(&mut self, gamestate:&mut GameState, routine_inst: &RoutineInstance) -> Result<(), RuntimeError> {
-        let routine = gamestate.get_routine(routine_inst.id)?;
-
-
-        Ok(())
-    }
-
-}
-
 #[derive(Debug, Clone, Eq, Hash, PartialEq)]
 pub struct RoutineInstance {
     pub id: RoutineId,

@@ -109,6 +109,7 @@ pub enum Order {
     Loop(Box<Order>),
     While(Box<Order>, Condition),
     Do(RoutineInstance),
+    Break,
 }
 
 pub fn tokenize(command: String) -> Tokens {
@@ -180,6 +181,19 @@ pub fn parse_order(tokens: &mut Tokens, game_state: &GameState, camera: &Camera)
                 };
                 Order::Move(pos)
             }
+            "do" => {
+                let inst = match parse_expression(tokens, game_state, camera)? {
+                    Expression::Routine(val) => val,
+                    invalid => return Err(ParseError::Unexpected(invalid, "Destination".into()))
+                };
+                Order::Do(inst)
+            }
+            "loop" => {
+                let order = parse_order(tokens, game_state, camera)?;
+                Order::Loop(Box::new(order))
+            }
+            "break" => Order::Break,
+            "noop" => Order::NoOp,
             invalid => return Err(ParseError::InvalidOrder(invalid.into()))
         }
     };

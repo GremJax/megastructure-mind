@@ -21,6 +21,8 @@ pub struct GameState {
     pub paused: bool,
 }
 
+pub type Routines = HashMap<RoutineId, Routine>;
+
 impl GameState {
 
     pub fn new(world:World) -> Self {
@@ -44,7 +46,7 @@ impl GameState {
             match self.drones.get_mut(&id) {
                 None => {},
                 Some(drone) => {
-                    drone.tick();
+                    drone.tick(&self.routines);
                 }
             }
         }
@@ -63,7 +65,7 @@ impl GameState {
         let id = self.last_drone_id;
         self.last_drone_id += 1;
 
-        self.drones.insert(id, Drone{id, pos, flags:0, order:None});
+        self.drones.insert(id, Drone::new(id, pos));
         id
     }
 
