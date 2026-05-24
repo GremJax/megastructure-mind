@@ -1,12 +1,13 @@
-use std::{fmt, iter::Peekable, vec::IntoIter};
+use std::{collections::HashMap, fmt, iter::Peekable, vec::IntoIter};
 
-use crate::{drone::{DroneGroupId, DroneId}, gamestate::GameState, routine::{RoutineId, RoutineInstance, RoutineVariable}, terminal::Camera, world::{Path, Position}};
+use crate::{drone::{DroneGroupId, DroneId}, gamestate::GameState, routine::{Routine, RoutineId, RoutineInstance, RoutineVariable}, terminal::Camera, world::{Path, Position}};
 
 pub enum ParseError {
-    NoCommand, NoOrder, NoArg,
+    NoCommand, NoOrder, NoArg, TooManyArgs(String),
     InvalidCommand(String),InvalidOrder(String),InvalidExpression(String),
     InvalidName(String),
     Unexpected(Expression, String),
+    Runtime(Box<RuntimeError>),
 }
 impl fmt::Display for ParseError {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
@@ -19,7 +20,9 @@ impl fmt::Display for ParseError {
             InvalidOrder(invalid) => write!(f, "INVALID ORDER: {}", invalid),
             InvalidExpression(invalid) => write!(f, "INVALID EXPRESSION: {}", invalid),
             InvalidName(invalid) => write!(f, "INVALID NAME: {}", invalid),
+            TooManyArgs(arg) => write!(f, "UNEXPECTED ARGS FROM: {}", arg),
             Unexpected(invalid, expected) => write!(f, "UNEXPECTED ARGUMENT: {:?}; EXPECTED {}", invalid, expected.to_uppercase()),
+            Runtime(err) => write!(f, "{}", *err),
         }
     }
 }
@@ -30,6 +33,7 @@ pub enum RuntimeError {
     InvalidPosition(Position),
     InvalidPath(Path),
     NameNotFound(String),
+    AlreadyExistsRoutine(RoutineId),
     Parse(ParseError),
 }
 impl fmt::Display for RuntimeError {
@@ -37,7 +41,8 @@ impl fmt::Display for RuntimeError {
         use RuntimeError::*;
         match self {
             NoSuchDrone(id) => write!(f, "DRONE DOES NOT EXIST: {}", *id),
-            NoSuchRoutine(id) => write!(f, "NO SUCH ROUTINE: {}", *id),
+            NoSuchRoutine(id) => write!(f, "ROUTINE DOES NOT EXIST: {}", *id),
+            AlreadyExistsRoutine(id) => write!(f, "ROUTINE ALREADY EXISTS: {}", *id),
             InvalidPosition(position) => write!(f, "INVALID POSITION: ({},{})", position.x, position.y),
             InvalidPath(path) => write!(f, "INVALID PATH: {}", todo!()),
             NameNotFound(name) => write!(f, "NAME NOT FOUND: {}", name),
@@ -50,12 +55,19 @@ pub enum ParsedCommand {
     Order(DroneId, Order),
     Select(DroneId),
     Name(Expression, String),
+
+    RoutineEdit(RoutineId),
+    RoutineEditFinish,
+    RoutineEditAdd(Order),
+    RoutineEditRemove,
+    RoutineCreate,
+    RoutineDelete(RoutineId),
 }
 
 type Tokens = Peekable<IntoIter<String>>;
 
 static INVALID_NAMES: &[&str] = &[
-    "drone",
+    "drone", "routine",
 ];
 
 #[derive(Debug, Clone, Eq, Hash, PartialEq)]
@@ -63,7 +75,7 @@ pub struct Condition {
 
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Eq, Hash, PartialEq)]
 pub enum Expression {
     Routine(RoutineInstance),
     Position(Position),
@@ -93,9 +105,10 @@ pub enum OrderKind {
 pub enum Order {
     NoOp,
     Wait{ticks:i32},
-    WaitFor{cond:Condition},
     Move(Position),
-    
+    Loop(Box<Order>),
+    While(Box<Order>, Condition),
+    Do(RoutineInstance),
 }
 
 pub fn tokenize(command: String) -> Tokens {
@@ -131,6 +144,14 @@ pub fn parse_expression(tokens: &mut Tokens, game_state: &GameState, camera: &Ca
                 };
                 Expression::Drone(id)
             }
+            "routine" => {
+                let id = match parse_expression(tokens, game_state, camera)? {
+                    Expression::Number(val) => val as RoutineId,
+                    invalid => return Err(ParseError::Unexpected(invalid, "Routine Id".into()))
+                };
+                let inputs = Vec::new();
+                Expression::Routine(RoutineInstance { id, inputs })
+            }
             string => {
                 if let Ok(num) = string.parse::<i64>() {
                     Expression::Number(num)
@@ -165,35 +186,94 @@ pub fn parse_order(tokens: &mut Tokens, game_state: &GameState, camera: &Camera)
     Ok(routine)
 }
 
-pub fn parse_command(tokens: &mut Tokens, game_state: &GameState, camera: &Camera) -> Result<ParsedCommand, ParseError> {
-    let command = match tokens.next() {
-        None => return Err(ParseError::NoCommand),
-        Some(command) => match command.as_str() {
-            "order" => {
-                let drone = match parse_expression(tokens, game_state, camera)? {
-                    Expression::Drone(id) => id,
-                    invalid => return Err(ParseError::Unexpected(invalid, "Drone".into()))
-                };
-                let order = parse_order(tokens, game_state, camera)?;
-                ParsedCommand::Order(drone, order)
-            }
-            "name" => {
-                let input = parse_expression(tokens, game_state, camera)?;
-                let name = match parse_expression(tokens, game_state, camera)? {
-                    Expression::String(name) => {
-                        if INVALID_NAMES.contains(&name.as_str()) {
-                            return Err(ParseError::InvalidName(name));
-                        }
-                        name
-                    }
-                    invalid => return Err(ParseError::Unexpected(invalid, "Drone".into()))
-                };
-                ParsedCommand::Name(input, name)
-            }
-            invalid => return Err(ParseError::InvalidCommand(invalid.into()))
+pub fn expect_next(tokens:&mut Tokens, expected: &str) -> Result<String, ParseError> {
+    match tokens.next() {
+        Some(token) => Ok(token),
+        None => Err(ParseError::NoCommand)
+    }
+}
+
+pub fn parse_routine(tokens: &mut Tokens, game_state: &GameState, camera: &Camera, id: RoutineId) -> Result<ParsedCommand, ParseError> {
+    match expect_next(tokens, "Routine Command")?.as_str() {
+        "finish" => Ok(ParsedCommand::RoutineEditFinish),
+        "add" => {
+            let order = parse_order(tokens, game_state, camera)?;
+            Ok(ParsedCommand::RoutineEditAdd(order))
         }
+        "remove" => Ok(ParsedCommand::RoutineEditRemove),
+        invalid => Err(ParseError::InvalidOrder(invalid.into()))
+    }
+}
+
+pub fn parse_command(tokens: &mut Tokens, game_state: &GameState, camera: &Camera) -> Result<ParsedCommand, ParseError> {
+    match game_state.editing_routine {
+        None => {}
+        Some(id) => return parse_routine(tokens, game_state, camera, id)
+    }
+
+    let command = match expect_next(tokens,"")?.as_str() {
+        "move" => {
+            let drone = match parse_expression(tokens, game_state, camera)? {
+                Expression::Drone(id) => id,
+                invalid => return Err(ParseError::Unexpected(invalid, "Drone".into()))
+            };
+            let pos = match parse_expression(tokens, game_state, camera)? {
+                Expression::Position(val) => val,
+                invalid => return Err(ParseError::Unexpected(invalid, "Destination".into()))
+            };
+            ParsedCommand::Order(drone, Order::Move(pos))
+        }
+        "order" => {
+            let drone = match parse_expression(tokens, game_state, camera)? {
+                Expression::Drone(id) => id,
+                invalid => return Err(ParseError::Unexpected(invalid, "Drone".into()))
+            };
+            let order = parse_order(tokens, game_state, camera)?;
+            ParsedCommand::Order(drone, order)
+        }
+        "name" => {
+            let input = parse_expression(tokens, game_state, camera)?;
+            let name = match parse_expression(tokens, game_state, camera)? {
+                Expression::String(name) => {
+                    if INVALID_NAMES.contains(&name.as_str()) {
+                        return Err(ParseError::InvalidName(name));
+                    }
+                    name
+                }
+                invalid => return Err(ParseError::Unexpected(invalid, "Drone".into()))
+            };
+            ParsedCommand::Name(input, name)
+        }
+        "routine" => {
+            match expect_next(tokens,"")?.as_str() {
+                "create" => {
+                    ParsedCommand::RoutineCreate
+                }
+                "edit" => {
+                    let id = match parse_expression(tokens, game_state, camera)? {
+                        Expression::Number(val) => val as RoutineId,
+                        Expression::Routine(inst) => inst.id,
+                        invalid => return Err(ParseError::Unexpected(invalid, "Routine Id".into()))
+                    };
+                    ParsedCommand::RoutineEdit(id)
+                }
+                "delete" => {
+                    let id = match parse_expression(tokens, game_state, camera)? {
+                        Expression::Number(val) => val as RoutineId,
+                        Expression::Routine(inst) => inst.id,
+                        invalid => return Err(ParseError::Unexpected(invalid, "Routine Id".into()))
+                    };
+                    ParsedCommand::RoutineDelete(id)
+                }
+                invalid => return Err(ParseError::InvalidCommand(invalid.into()))
+            }
+        }
+        invalid => return Err(ParseError::InvalidCommand(invalid.into()))
     };
-    Ok(command)
+    match tokens.next() {
+        Some(arg) => return Err(ParseError::TooManyArgs(arg)),
+        None => Ok(command)
+    }
 }
 
 pub fn execute(command: ParsedCommand, game_state: &mut GameState, camera: &mut Camera) -> Result<String, RuntimeError> {
@@ -211,6 +291,35 @@ pub fn execute(command: ParsedCommand, game_state: &mut GameState, camera: &mut 
             game_state.named_inputs.insert(name, expression);
             result
         },
+        RoutineEdit(id) => {
+            game_state.editing_routine = Some(id);
+            format!("Editing routine {}", id)
+        },
+        RoutineCreate => {
+            let id = game_state.create_routine();
+            game_state.editing_routine = Some(id);
+            format!("Editing routine {}", id)
+        }
+        RoutineEditFinish => {
+            game_state.editing_routine = None;
+            format!("Finished editing routine")
+        }
+        RoutineEditRemove => {
+            let id = game_state.editing_routine.unwrap();
+            game_state.get_routine_mut(id)?
+                .orders.pop();
+            format!("Removed last order from routine {}", id)
+        }
+        RoutineEditAdd(order) => {
+            let id = game_state.editing_routine.unwrap();
+            game_state.get_routine_mut(id)?
+                .orders.push(order);
+            format!("Added order to routine {}", id)
+        }
+        RoutineDelete(id) => {
+            todo!()
+        }
+
     };
     Ok(result)
 }

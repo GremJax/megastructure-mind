@@ -9,7 +9,6 @@ pub type RoutineVariable = u32;
 #[derive(Debug)]
 pub struct Routine {
     pub id: RoutineId,
-    pub name: String,
     pub orders: Vec<Order>,
 }
 
@@ -24,8 +23,8 @@ impl Drone {
 
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Eq, Hash, PartialEq)]
 pub struct RoutineInstance {
     pub id: RoutineId,
-    pub inputs: HashMap<RoutineVariable,Expression>,
+    pub inputs: Vec<Expression>,
 }

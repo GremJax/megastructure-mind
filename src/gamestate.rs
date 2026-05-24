@@ -13,6 +13,9 @@ pub struct GameState {
     pub selected_drone_group: Option<DroneGroupId>,
     
     pub routines: HashMap<RoutineId, Routine>,
+    pub editing_routine: Option<RoutineId>,
+    pub last_routine_id: RoutineId,
+
     pub named_inputs: HashMap<String, Expression>,
 
     pub paused: bool,
@@ -28,7 +31,9 @@ impl GameState {
             selected_drones: HashSet::new(),
             selected_drone_group: None,
             routines: HashMap::new(),
+            last_routine_id: 0,
             named_inputs: HashMap::new(),
+            editing_routine:None,
             paused: false,
             last_drone_id: 0,
         }
@@ -75,9 +80,24 @@ impl GameState {
     pub fn get_routine_mut(&mut self, id:RoutineId) -> Result<&mut Routine, RuntimeError> {
         self.routines.get_mut(&id).ok_or(RuntimeError::NoSuchRoutine(id))
     }
-    
+
     pub fn get_named_input(&self, name:String) -> Result<&Expression, RuntimeError> {
         self.named_inputs.get(&name).ok_or(RuntimeError::NameNotFound(name))
+    }
+
+    pub fn create_routine(&mut self) -> RoutineId {
+        let id = self.last_routine_id;
+        self.last_routine_id += 1;
+        self.routines.insert(id, Routine{id, orders:Vec::new()});
+        id
+    }
+
+    pub fn delete_routine(&mut self, id:RoutineId) -> Result<(), RuntimeError> {
+        if !self.routines.contains_key(&id) {
+            return Err(RuntimeError::NoSuchRoutine(id));
+        }
+        self.routines.remove(&id);
+        Ok(())
     }
 
 }
