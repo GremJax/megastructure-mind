@@ -1,9 +1,14 @@
 use std::collections::{HashMap, HashSet};
 
-use crate::{command::{Expression, RuntimeError}, drone::{Drone, DroneGroup, DroneGroupId, DroneId}, routine::{Routine, RoutineId}, world::{Position, World}};
+use crate::{command::{Expression, RuntimeError}, drone::{Drone, DroneGroup, DroneGroupId, DroneId}, event::Event, routine::{Routine, RoutineId}, terminal::{Camera, UiState}, world::{Position, World}};
+
+pub type Tick = u128;
 
 pub struct GameState {
     pub world: World,
+    
+    pub tick: Tick,
+    pub events: HashMap<Tick, Vec<Event>>,
 
     pub drones: HashMap<DroneId, Drone>,
     pub drone_groups: HashMap<DroneGroupId, DroneGroup>,
@@ -28,6 +33,8 @@ impl GameState {
     pub fn new(world:World) -> Self {
         GameState{
             world,
+            tick:0,
+            events:HashMap::new(),
             drones: HashMap::new(),
             drone_groups: HashMap::new(),
             selected_drones: HashSet::new(),
@@ -41,7 +48,32 @@ impl GameState {
         }
     }
 
+    pub fn process_events(&mut self, ui:&mut UiState, camera:&mut Camera) {
+        let events = match self.events.get(&self.tick) {
+            None => return,
+            Some(events) => events.clone(),
+        };
+
+        for event in events {
+            event.execute(self, ui, camera);
+        }
+
+        self.events.remove(&self.tick);
+    }
+
+    pub fn queue_event(&mut self, event:Event, tick:Tick) {
+        let queue = match self.events.get_mut(&tick) {
+            Some(queue) => queue,
+            None => {
+                self.events.insert(tick, Vec::new());
+                self.events.get_mut(&tick).unwrap()
+            }
+        };
+        queue.push(event);
+    }
+
     pub fn tick(&mut self) {
+        self.tick += 1;
         for id in 0..self.last_drone_id {
             match self.drones.get_mut(&id) {
                 None => {},

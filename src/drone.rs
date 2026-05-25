@@ -97,7 +97,7 @@ impl Drone {
                     _ => {}
                 }
 
-                if routine.orders.len() >= self.routine_index {
+                if routine.orders.len() <= self.routine_index {
                     self.routine_index = 0;
                     OrderStatus::Completed
                 } else {

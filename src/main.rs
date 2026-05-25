@@ -1,4 +1,4 @@
-use crate::{gamestate::GameState, world::{ChunkPos, World, Position}};
+use crate::{event::Event, gamestate::GameState, world::{ChunkPos, Position, World}};
 
 pub mod drone;
 pub mod routine;
@@ -6,6 +6,7 @@ pub mod gamestate;
 pub mod world;
 pub mod terminal;
 pub mod command;
+pub mod event;
 
 fn main() -> std::io::Result<()> {
     println!("Hello, world!");
@@ -15,6 +16,16 @@ fn main() -> std::io::Result<()> {
 
     let mut game_state = GameState::new(world);
     game_state.spawn_drone(pos!(0,0));
+    game_state.spawn_drone(pos!(0,1));
+    game_state.spawn_drone(pos!(1,1));
+    game_state.spawn_drone(pos!(1,0));
+
+    game_state.queue_event(Event::ShowMessage(
+        "Whats going on...".into()
+    ), 50);
+    game_state.queue_event(Event::ShowMessage(
+        "Where am I?".into()
+    ), 100);
 
     terminal::game_loop(&mut game_state)
 }
