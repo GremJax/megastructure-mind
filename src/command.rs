@@ -1,6 +1,6 @@
 use std::{collections::HashMap, fmt, iter::Peekable, vec::IntoIter};
 
-use crate::{drone::{DroneGroupId, DroneId}, gamestate::GameState, routine::{Routine, RoutineId, RoutineInstance, RoutineVariable}, terminal::Camera, world::{Path, Position}};
+use crate::{drone::{DroneGroupId, DroneId}, gamestate::{GameState, Tick}, routine::{Routine, RoutineId, RoutineInstance, RoutineVariable}, terminal::Camera, world::{Path, Position}};
 
 pub enum ParseError {
     NoCommand, NoOrder, NoArg, TooManyArgs(String),
@@ -104,12 +104,29 @@ pub enum OrderKind {
 #[derive(Debug, Clone, Eq, Hash, PartialEq)]
 pub enum Order {
     NoOp,
-    Wait{ticks:i32},
+    Wait(Tick),
     Move(Position),
     Loop(Box<Order>),
     While(Box<Order>, Condition),
     Do(RoutineInstance),
+    If(Condition, Box<Order>),
     Break,
+}
+impl fmt::Display for Order {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        use Order::*;
+        match self {
+            NoOp => write!(f, "NoOp"),
+            Wait(ticks) => write!(f, "Wait {} ticks", ticks),
+            Move(pos) => write!(f, "Move to ({},{})", pos.x, pos.y),
+            Loop(order) => write!(f, "Loop {}", *order),
+            While(order, cond) => write!(f, "Loop {} while ", *order),
+            Do(routine) => write!(f, "Do Routine {}", routine.id),
+            Break => write!(f, "Break loop"),
+            If(cond, order) => write!(f, "If, {}", order),
+            _ => todo!()
+        }
+    }
 }
 
 pub fn tokenize(command: String) -> Tokens {
@@ -144,6 +161,13 @@ pub fn parse_expression(tokens: &mut Tokens, game_state: &GameState, camera: &Ca
                     invalid => return Err(ParseError::Unexpected(invalid, "Drone Id".into()))
                 };
                 Expression::Drone(id)
+            }
+            "group" => {
+                let id = match parse_expression(tokens, game_state, camera)? {
+                    Expression::Number(val) => val as DroneGroupId,
+                    invalid => return Err(ParseError::Unexpected(invalid, "Drone Group Id".into()))
+                };
+                Expression::DroneGroup(id)
             }
             "routine" => {
                 let id = match parse_expression(tokens, game_state, camera)? {
@@ -226,8 +250,18 @@ pub fn parse_command(tokens: &mut Tokens, game_state: &GameState, camera: &Camer
     }
 
     let command = match expect_next(tokens,"")?.as_str() {
+        "drone" => {
+            let id = match parse_expression(tokens, game_state, camera)? {
+                Expression::Number(val) => val as DroneId,
+                Expression::Drone(id) => id,
+                invalid => return Err(ParseError::Unexpected(invalid, "Drone Id".into()))
+            };
+            let order = parse_order(tokens, game_state, camera)?;
+            ParsedCommand::Order(id, order)
+        }
         "move" => {
             let drone = match parse_expression(tokens, game_state, camera)? {
+                Expression::Number(val) => val as DroneId,
                 Expression::Drone(id) => id,
                 invalid => return Err(ParseError::Unexpected(invalid, "Drone".into()))
             };
@@ -295,7 +329,7 @@ pub fn execute(command: ParsedCommand, game_state: &mut GameState, camera: &mut 
     let result = match command {
         Order(id, order) => {
             let drone = game_state.get_drone_mut(id)?;
-            let result = format!("Set drone {} order to {:?}", id, order);
+            let result = format!("Set drone {} order to: {}", id, order);
             drone.order = Some(order);
             result
         },
@@ -326,9 +360,10 @@ pub fn execute(command: ParsedCommand, game_state: &mut GameState, camera: &mut 
         }
         RoutineEditAdd(order) => {
             let id = game_state.editing_routine.unwrap();
+            let result = format!("Added order to routine {}: {}", id, order);
             game_state.get_routine_mut(id)?
                 .orders.push(order);
-            format!("Added order to routine {}", id)
+            result
         }
         RoutineDelete(id) => {
             todo!()

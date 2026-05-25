@@ -1,9 +1,9 @@
 use std::{io, thread, time::{Duration, Instant, SystemTime, UNIX_EPOCH}};
 
 use crossterm::{event::{self, Event, KeyCode, KeyEventKind, KeyModifiers}, execute, terminal::{EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode}};
-use ratatui::{Frame, Terminal, layout::{Constraint, Direction, Layout, Rect}, prelude::CrosstermBackend, widgets::{Block, Borders, Paragraph}};
+use ratatui::{Frame, Terminal, layout::{Constraint, Direction, Layout, Rect}, prelude::CrosstermBackend, widgets::{Block, Borders, Paragraph, Wrap}};
 
-use crate::{command, gamestate::GameState, world::{Position, Tile, World}};
+use crate::{command, gamestate::GameState, routine::Routine, world::{Position, Tile, World}};
 
 pub struct Camera {
     pub position: Position,
@@ -16,6 +16,9 @@ pub struct UiState {
     pub command_output: String,
 
     pub world_area: Rect, 
+
+    pub message: String,
+    pub message_index: usize,
 
     //pub show_menu: bool,
 }
@@ -31,6 +34,8 @@ pub fn game_loop(game_state:&mut GameState) -> std::io::Result<()> {
         command: "".into(),
         command_output: "".into(),
         world_area: Rect::default(),
+        message: "".into(),
+        message_index: 0,
     };
 
     enable_raw_mode()?;
@@ -61,7 +66,7 @@ pub fn game_loop(game_state:&mut GameState) -> std::io::Result<()> {
 
         // game update at fixed rate
         if last_tick.elapsed() >= tick_rate {
-            update_game(game_state);
+            update_game(game_state, &mut ui_state, &mut camera);
             last_tick = Instant::now();
         }
 
@@ -82,8 +87,9 @@ pub fn game_loop(game_state:&mut GameState) -> std::io::Result<()> {
     Ok(())
 }
 
-fn update_game(game_state:&mut GameState) {
+fn update_game(game_state:&mut GameState, ui_state:&mut UiState, camera:&mut Camera) {
     game_state.tick();
+    game_state.process_events(ui_state, camera);
 }
 
 fn center_cursor(camera: &mut Camera, ui: &UiState) {
@@ -121,7 +127,6 @@ fn handle_input(camera: &mut Camera, ui: &mut UiState, game_state:&mut GameState
                             camera.cursor.x -= speed;
                         } else {
                             camera.position.x -= speed;
-                            center_cursor(camera, ui);
                         }
                     }
 
@@ -130,7 +135,6 @@ fn handle_input(camera: &mut Camera, ui: &mut UiState, game_state:&mut GameState
                             camera.cursor.x += speed;
                         } else {
                             camera.position.x += speed;
-                            center_cursor(camera, ui);
                         }
                     }
 
@@ -139,7 +143,6 @@ fn handle_input(camera: &mut Camera, ui: &mut UiState, game_state:&mut GameState
                             camera.cursor.y -= speed;
                         } else {
                             camera.position.y -= speed;
-                            center_cursor(camera, ui);
                         }
                     }
 
@@ -148,7 +151,6 @@ fn handle_input(camera: &mut Camera, ui: &mut UiState, game_state:&mut GameState
                             camera.cursor.y += speed;
                         } else {
                             camera.position.y += speed;
-                            center_cursor(camera, ui);
                         }
                     }
 
@@ -178,6 +180,10 @@ fn handle_input(camera: &mut Camera, ui: &mut UiState, game_state:&mut GameState
 
             _ => {}
         }
+    }
+
+    if !camera.movement_type {
+        center_cursor(camera, ui);
     }
 
     Ok(())
@@ -215,8 +221,17 @@ fn render(
         ])
         .split(main_chunks[0]);
 
+    let side_chunks = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([
+            Constraint::Percentage(60),
+            Constraint::Percentage(40),
+        ])
+        .split(top_chunks[1]);
+
     let world_area = top_chunks[0];
-    let sidebar_area = top_chunks[1];
+    let sidebar_area = side_chunks[0];
+    let message_area = side_chunks[1];
     let command_area = main_chunks[1];
 
     ui_state.world_area = world_area.clone();
@@ -233,6 +248,12 @@ fn render(
         sidebar_area,
         game_state,
         camera,
+    );
+
+    draw_message(
+        frame,
+        message_area,
+        ui_state,
     );
 
     draw_command(
@@ -320,20 +341,67 @@ fn draw_world(
     );
 }
 
+fn get_stats(
+    game_state: &GameState,
+    camera: &Camera,
+) -> String {
+    let mut stats = String::new();
+    stats += format!("CURSOR POS: ({}, {})\n", camera.cursor.x, camera.cursor.y).as_str();
+    stats
+}
+
+fn get_routine_string(
+    routine: &Routine,
+) -> String {
+    let mut string = String::new();
+    for order in &routine.orders {
+        string += format!("{}\n", order).as_str();
+    }
+    string += "\nCommands: Finish, Remove, Add [order]";
+    string
+}
+
 fn draw_sidebar(
     frame: &mut Frame,
     area: Rect,
     game_state: &GameState,
     camera: &Camera,
 ) {
-    let mut stats = String::new();
-    stats += format!("CURSOR POS: ({}, {})\n", camera.cursor.x, camera.cursor.y).as_str();
+    let (title, string) = match game_state.editing_routine {
+        None => ("Info".into(), get_stats(game_state, camera)),
+        Some(id) => {
+            let routine = game_state.get_routine(id).ok().unwrap();
+            (format!("Routine {}", id), get_routine_string(routine))
+        }
+    };
 
     frame.render_widget(
-        Paragraph::new(stats)
+        Paragraph::new(string)
         .block(
             Block::default()
-                .title("Selected")
+                .title(title)
+                .borders(Borders::ALL)
+        ),
+        area,
+    );
+}
+
+fn draw_message(
+    frame: &mut Frame,
+    area: Rect,
+    ui: &mut UiState,
+) {
+    if ui.message_index < ui.message.len() {
+        ui.message_index += 1;
+    }
+    let message = ui.message.get(0..ui.message_index).unwrap_or_default();
+    
+    frame.render_widget(
+        Paragraph::new(message)
+        .wrap(Wrap { trim: false })
+        .block(
+            Block::default()
+                .title("Message")
                 .borders(Borders::ALL)
         ),
         area,
