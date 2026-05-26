@@ -6,7 +6,7 @@ use crate::{command::{Expression, Order, RuntimeError}, drone::{Drone, DroneGrou
 pub type RoutineId = u32;
 pub type RoutineVariable = u32;
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Routine {
     pub id: RoutineId,
     pub orders: Vec<Order>,
@@ -17,3 +17,5 @@ pub struct RoutineInstance {
     pub id: RoutineId,
     pub inputs: Vec<Expression>,
 }
+
+pub type SignalId = u32;

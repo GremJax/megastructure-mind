@@ -1,6 +1,6 @@
 use std::{collections::HashMap, fmt, iter::Peekable, vec::IntoIter};
 
-use crate::{drone::{DroneGroupId, DroneId}, gamestate::{GameState, Tick}, routine::{Routine, RoutineId, RoutineInstance, RoutineVariable}, terminal::Camera, world::{Path, Position}};
+use crate::{drone::{DroneGroupId, DroneId}, gamestate::{GameState, Tick}, routine::{Routine, RoutineId, RoutineInstance, RoutineVariable, SignalId}, terminal::Camera, world::{Path, Position}};
 
 pub enum ParseError {
     NoCommand, NoOrder, NoArg, TooManyArgs(String),
@@ -35,6 +35,7 @@ pub enum RuntimeError {
     NameNotFound(String),
     AlreadyExistsRoutine(RoutineId),
     Parse(ParseError),
+    RoutineIndexOOB(usize),
 }
 impl fmt::Display for RuntimeError {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
@@ -47,6 +48,7 @@ impl fmt::Display for RuntimeError {
             InvalidPath(path) => write!(f, "INVALID PATH: {}", todo!()),
             NameNotFound(name) => write!(f, "NAME NOT FOUND: {}", name),
             Parse(err) => write!(f, "{}", err),
+            RoutineIndexOOB(index) => write!(f, "{} OUT OF BOUNDS", index),
         }
     }
 }
@@ -56,12 +58,17 @@ pub enum ParsedCommand {
     Select(DroneId),
     Name(Expression, String),
 
-    RoutineEdit(RoutineId),
-    RoutineEditFinish,
-    RoutineEditAdd(Order),
-    RoutineEditRemove,
+    RoutineStartEdit(RoutineId),
+    RoutineEdit(RoutineEditCommand),
     RoutineCreate,
     RoutineDelete(RoutineId),
+}
+
+pub enum RoutineEditCommand {
+    Finish,
+    Remove(Option<usize>),
+    Add(Option<usize>, Order),
+    Replace(usize, Order),
 }
 
 type Tokens = Peekable<IntoIter<String>>;
@@ -71,15 +78,76 @@ static INVALID_NAMES: &[&str] = &[
 ];
 
 #[derive(Debug, Clone, Eq, Hash, PartialEq)]
-pub struct Condition {
+pub enum NumberProvider {
+    Num(i64),
+    Distance(PositionProvider, PositionProvider),
+    Battery,
+}
+impl fmt::Display for NumberProvider {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        use NumberProvider::*;
+        match self {
+            Num(val) => write!(f, "{}", val),
+            Distance(pos1, pos2) => write!(f, "{}->{}", pos1, pos2),
+            Battery => write!(f, "Battery"),
+            _ => todo!()
+        }
+    }
+}
 
+#[derive(Debug, Clone, Eq, Hash, PartialEq)]
+pub enum Condition {
+    LT(NumberProvider, NumberProvider),
+    LTE(NumberProvider, NumberProvider),
+    Equal(NumberProvider, NumberProvider),
+    Not(Box<Condition>),
+    Or(Box<Condition>, Box<Condition>),
+    And(Box<Condition>, Box<Condition>),
+    Bool(bool),
+    Recieve(SignalId),
+}
+impl fmt::Display for Condition {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        use Condition::*;
+        match self {
+            LT(n1,n2) => write!(f, "({} < {})", n1, n2),
+            LTE(n1,n2) => write!(f, "({} <= {})", n1, n2),
+            Equal(n1,n2) => write!(f, "({} == {})", n1, n2),
+            Not(cond) => write!(f, "!{}", *cond),
+            And(cond1, cond2) => write!(f, "({} && {})", cond1, cond2),
+            Or(cond1, cond2) => write!(f, "({} or {})", cond1, cond2),
+            Bool(val) => write!(f, "{}", val),
+            Recieve(signal) => todo!(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Eq, Hash, PartialEq)]
+pub enum PositionProvider {
+    Coord(Position),
+    Vec(Position),
+    Target(DroneId),
+    Cursor,
+}
+impl fmt::Display for PositionProvider {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        use PositionProvider::*;
+        match self {
+            Coord(pos) => write!(f, "({},{})", pos.x, pos.y),
+            Vec(pos) => write!(f, "<{}, {}>", pos.x, pos.y),
+            Target(id) => write!(f, "Drone {}", id),
+            Cursor => write!(f, "Cursor"),
+            _ => todo!()
+        }
+    }
 }
 
 #[derive(Debug, Clone, Eq, Hash, PartialEq)]
 pub enum Expression {
     Routine(RoutineInstance),
-    Position(Position),
-    Number(i64),
+    Position(PositionProvider),
+    Signal(SignalId),
+    Number(NumberProvider),
     String(String),
     Bool(bool),
     Drone(DroneId),
@@ -87,14 +155,14 @@ pub enum Expression {
     Empty,
     Condition(Condition),
     Variable(RoutineVariable),
+    Array(Vec<Expression>),
 }
-
 
 #[derive(Debug, Clone, Eq, Hash, PartialEq)]
 pub enum OrderKind {
     NoOp,
     Wait,
-    WaitFor,
+    While,
     Move,
     Goto,
     Switch,
@@ -105,11 +173,12 @@ pub enum OrderKind {
 pub enum Order {
     NoOp,
     Wait(Tick),
-    Move(Position),
+    Move(PositionProvider),
     Loop(Box<Order>),
-    While(Box<Order>, Condition),
+    While(Condition, Box<Order>),
     Do(RoutineInstance),
     If(Condition, Box<Order>),
+    Send(SignalId),
     Break,
 }
 impl fmt::Display for Order {
@@ -118,12 +187,12 @@ impl fmt::Display for Order {
         match self {
             NoOp => write!(f, "NoOp"),
             Wait(ticks) => write!(f, "Wait {} ticks", ticks),
-            Move(pos) => write!(f, "Move to ({},{})", pos.x, pos.y),
+            Move(pos) => write!(f, "Move to {}", pos),
             Loop(order) => write!(f, "Loop {}", *order),
-            While(order, cond) => write!(f, "Loop {} while ", *order),
+            While(cond, order) => write!(f, "{} while {}", *order, cond),
             Do(routine) => write!(f, "Do Routine {}", routine.id),
             Break => write!(f, "Break loop"),
-            If(cond, order) => write!(f, "If, {}", order),
+            If(cond, order) => write!(f, "{} if {}", order, cond),
             _ => todo!()
         }
     }
@@ -142,44 +211,77 @@ pub fn parse_expression(tokens: &mut Tokens, game_state: &GameState, camera: &Ca
             "true" => Expression::Bool(true),
             "false" => Expression::Bool(false),
             "cursor" => {
-                Expression::Position(camera.cursor.clone())
+                Expression::Position(PositionProvider::Cursor)
+            }
+            "cursorpos" => {
+                Expression::Position(PositionProvider::Coord(camera.cursor.clone()))
             }
             "pos" => {
                 let x = match parse_expression(tokens, game_state, camera)? {
-                    Expression::Number(val) => val as i32,
+                    Expression::Number(NumberProvider::Num(val)) => val as i32,
                     invalid => return Err(ParseError::Unexpected(invalid, "X coord".into()))
                 };
                 let y = match parse_expression(tokens, game_state, camera)? {
-                    Expression::Number(val) => val as i32,
+                    Expression::Number(NumberProvider::Num(val)) => val as i32,
                     invalid => return Err(ParseError::Unexpected(invalid, "Y coord".into()))
                 };
-                Expression::Position(Position{x:x,y:y})
+                Expression::Position(PositionProvider::Coord(Position{x:x,y:y}))
+            }
+            "vec" => {
+                let x = match parse_expression(tokens, game_state, camera)? {
+                    Expression::Number(NumberProvider::Num(val)) => val as i32,
+                    invalid => return Err(ParseError::Unexpected(invalid, "delta X".into()))
+                };
+                let y = match parse_expression(tokens, game_state, camera)? {
+                    Expression::Number(NumberProvider::Num(val)) => val as i32,
+                    invalid => return Err(ParseError::Unexpected(invalid, "delta Y".into()))
+                };
+                Expression::Position(PositionProvider::Vec(Position{x:x,y:y}))
+            }
+            "target" => {
+                let id = match parse_expression(tokens, game_state, camera)? {
+                    Expression::Drone(val) => val,
+                    invalid => return Err(ParseError::Unexpected(invalid, "Drone Id".into()))
+                };
+                Expression::Position(PositionProvider::Target(id))
             }
             "drone" => {
                 let id = match parse_expression(tokens, game_state, camera)? {
-                    Expression::Number(val) => val as DroneId,
+                    Expression::Number(NumberProvider::Num(val)) => val as DroneId,
                     invalid => return Err(ParseError::Unexpected(invalid, "Drone Id".into()))
                 };
                 Expression::Drone(id)
             }
             "group" => {
                 let id = match parse_expression(tokens, game_state, camera)? {
-                    Expression::Number(val) => val as DroneGroupId,
+                    Expression::Number(NumberProvider::Num(val)) => val as DroneGroupId,
                     invalid => return Err(ParseError::Unexpected(invalid, "Drone Group Id".into()))
                 };
                 Expression::DroneGroup(id)
             }
             "routine" => {
                 let id = match parse_expression(tokens, game_state, camera)? {
-                    Expression::Number(val) => val as RoutineId,
+                    Expression::Number(NumberProvider::Num(val)) => val as RoutineId,
                     invalid => return Err(ParseError::Unexpected(invalid, "Routine Id".into()))
                 };
                 let inputs = Vec::new();
                 Expression::Routine(RoutineInstance { id, inputs })
             }
+            "battery" => Expression::Number(NumberProvider::Battery),
+            "distance" => {
+                let pos1 = match parse_expression(tokens, game_state, camera)? {
+                    Expression::Position(val) => val,
+                    invalid => return Err(ParseError::Unexpected(invalid, "First position".into()))
+                };
+                let pos2 = match parse_expression(tokens, game_state, camera)? {
+                    Expression::Position(val) => val,
+                    invalid => return Err(ParseError::Unexpected(invalid, "Second position".into()))
+                };
+                Expression::Number(NumberProvider::Distance(pos1, pos2))
+            }
             string => {
                 if let Ok(num) = string.parse::<i64>() {
-                    Expression::Number(num)
+                    Expression::Number(NumberProvider::Num(num))
                 } 
                 else if let Ok(found) =
                     game_state.get_named_input(string.into()) {
@@ -212,16 +314,81 @@ pub fn parse_order(tokens: &mut Tokens, game_state: &GameState, camera: &Camera)
                 };
                 Order::Do(inst)
             }
+            "send" => {
+                let signal = match parse_expression(tokens, game_state, camera)? {
+                    Expression::Signal(val) => val,
+                    invalid => return Err(ParseError::Unexpected(invalid, "Signal".into()))
+                };
+                Order::Send(signal)
+            }
             "loop" => {
                 let order = parse_order(tokens, game_state, camera)?;
                 Order::Loop(Box::new(order))
             }
             "break" => Order::Break,
             "noop" => Order::NoOp,
+            "if" => {
+                let cond = parse_condition(tokens, game_state, camera)?;
+                let order = parse_order(tokens, game_state, camera)?;
+                Order::If(cond, Box::new(order))
+            }
+            "while" => {
+                let cond = parse_condition(tokens, game_state, camera)?;
+                let order = parse_order(tokens, game_state, camera)?;
+                Order::While(cond, Box::new(order))
+            }
             invalid => return Err(ParseError::InvalidOrder(invalid.into()))
         }
     };
     Ok(routine)
+}
+
+pub fn parse_condition(tokens:&mut Tokens, game_state: &GameState, camera: &Camera) -> Result<Condition, ParseError> {
+    match tokens.peek().unwrap().as_str() {
+        "!" | "not" => {
+            tokens.next();
+            return Ok(Condition::Not(Box::new(parse_condition(tokens, game_state, camera)?)))
+        }
+        _ => {}
+    }
+
+    let expr = parse_expression(tokens, game_state, camera)?;
+    let condition = match expr {
+        Expression::Bool(val) => Condition::Bool(val),
+        Expression::Number(left) => {
+            let conditional = expect_next(tokens, "Conditional")?;
+
+            let right = match parse_expression(tokens, game_state, camera)? {
+                Expression::Number(val) => val,
+                invalid => return Err(ParseError::Unexpected(invalid, "Number".into())),
+            };
+
+            match conditional.as_str() {
+                ">" => Condition::LT(right, left),
+                ">=" => Condition::LTE(right, left),
+                "<" => Condition::LT(left, right),
+                "<=" => Condition::LTE(left, right),
+                "==" => Condition::Equal(left, right),
+                "!=" => Condition::Not(Box::new(Condition::Equal(left, right))),
+                invalid => return Err(ParseError::InvalidCommand(invalid.into())),
+            }
+        }
+        invalid => return Err(ParseError::Unexpected(invalid, "Conditional".into())),
+    };
+
+    match tokens.peek().unwrap().as_str() {
+        "&&" | "and" => {
+            tokens.next();
+            let right = parse_condition(tokens, game_state, camera)?;
+            return Ok(Condition::And(Box::new(condition),Box::new(right)))
+        }
+        "||" | "or" => {
+            tokens.next();
+            let right = parse_condition(tokens, game_state, camera)?;
+            return Ok(Condition::Or(Box::new(condition),Box::new(right)))
+        }
+        _ => Ok(condition)
+    }
 }
 
 pub fn expect_next(tokens:&mut Tokens, expected: &str) -> Result<String, ParseError> {
@@ -233,13 +400,49 @@ pub fn expect_next(tokens:&mut Tokens, expected: &str) -> Result<String, ParseEr
 
 pub fn parse_routine(tokens: &mut Tokens, game_state: &GameState, camera: &Camera, id: RoutineId) -> Result<ParsedCommand, ParseError> {
     match expect_next(tokens, "Routine Command")?.as_str() {
-        "finish" => Ok(ParsedCommand::RoutineEditFinish),
+        "finish" => Ok(ParsedCommand::RoutineEdit(RoutineEditCommand::Finish)),
+        "name" => {
+            let name = match parse_expression(tokens, game_state, camera)? {
+                Expression::String(name) => {
+                    if INVALID_NAMES.contains(&name.as_str()) {
+                        return Err(ParseError::InvalidName(name));
+                    }
+                    name
+                }
+                invalid => return Err(ParseError::Unexpected(invalid, "Name".into()))
+            };
+            Ok(ParsedCommand::Name(Expression::Routine(RoutineInstance{id,inputs:Vec::new()}), name))
+        }
         "add" => {
             let order = parse_order(tokens, game_state, camera)?;
-            Ok(ParsedCommand::RoutineEditAdd(order))
+            Ok(ParsedCommand::RoutineEdit(RoutineEditCommand::Add(None, order)))
         }
-        "remove" => Ok(ParsedCommand::RoutineEditRemove),
-        invalid => Err(ParseError::InvalidOrder(invalid.into()))
+        "insert" => {
+            let index = match parse_expression(tokens, game_state, camera)? {
+                    Expression::Number(NumberProvider::Num(val)) => Some(val as usize),
+                    Expression::String(str) if str == "last" => None,
+                    invalid => return Err(ParseError::Unexpected(invalid, "Index".into()))
+                };
+            let order = parse_order(tokens, game_state, camera)?;
+            Ok(ParsedCommand::RoutineEdit(RoutineEditCommand::Add(index, order)))
+        }
+        "remove" => {
+            let index = match parse_expression(tokens, game_state, camera)? {
+                    Expression::Number(NumberProvider::Num(val)) => Some(val as usize),
+                    Expression::String(str) if str == "last" => None,
+                    invalid => return Err(ParseError::Unexpected(invalid, "Index".into()))
+                };
+            Ok(ParsedCommand::RoutineEdit(RoutineEditCommand::Remove(index)))
+        }
+        "replace" => {
+            let index = match parse_expression(tokens, game_state, camera)? {
+                    Expression::Number(NumberProvider::Num(val)) => val as usize,
+                    invalid => return Err(ParseError::Unexpected(invalid, "Index".into()))
+                };
+            let order = parse_order(tokens, game_state, camera)?;
+            Ok(ParsedCommand::RoutineEdit(RoutineEditCommand::Replace(index, order)))
+        }
+        invalid => Err(ParseError::InvalidCommand(invalid.into()))
     }
 }
 
@@ -252,7 +455,7 @@ pub fn parse_command(tokens: &mut Tokens, game_state: &GameState, camera: &Camer
     let command = match expect_next(tokens,"")?.as_str() {
         "drone" => {
             let id = match parse_expression(tokens, game_state, camera)? {
-                Expression::Number(val) => val as DroneId,
+                Expression::Number(NumberProvider::Num(val)) => val as DroneId,
                 Expression::Drone(id) => id,
                 invalid => return Err(ParseError::Unexpected(invalid, "Drone Id".into()))
             };
@@ -261,7 +464,7 @@ pub fn parse_command(tokens: &mut Tokens, game_state: &GameState, camera: &Camer
         }
         "move" => {
             let drone = match parse_expression(tokens, game_state, camera)? {
-                Expression::Number(val) => val as DroneId,
+                Expression::Number(NumberProvider::Num(val)) => val as DroneId,
                 Expression::Drone(id) => id,
                 invalid => return Err(ParseError::Unexpected(invalid, "Drone".into()))
             };
@@ -299,15 +502,15 @@ pub fn parse_command(tokens: &mut Tokens, game_state: &GameState, camera: &Camer
                 }
                 "edit" => {
                     let id = match parse_expression(tokens, game_state, camera)? {
-                        Expression::Number(val) => val as RoutineId,
+                        Expression::Number(NumberProvider::Num(val)) => val as RoutineId,
                         Expression::Routine(inst) => inst.id,
                         invalid => return Err(ParseError::Unexpected(invalid, "Routine Id".into()))
                     };
-                    ParsedCommand::RoutineEdit(id)
+                    ParsedCommand::RoutineStartEdit(id)
                 }
                 "delete" => {
                     let id = match parse_expression(tokens, game_state, camera)? {
-                        Expression::Number(val) => val as RoutineId,
+                        Expression::Number(NumberProvider::Num(val)) => val as RoutineId,
                         Expression::Routine(inst) => inst.id,
                         invalid => return Err(ParseError::Unexpected(invalid, "Routine Id".into()))
                     };
@@ -335,11 +538,11 @@ pub fn execute(command: ParsedCommand, game_state: &mut GameState, camera: &mut 
         },
         Select(_) => todo!(),
         Name(expression, name) => {
-            let result = format!("Named {}", name);
+            let result = format!("Named {:?} to {}", expression, name);
             game_state.named_inputs.insert(name, expression);
             result
         },
-        RoutineEdit(id) => {
+        RoutineStartEdit(id) => {
             game_state.editing_routine = Some(id);
             format!("Editing routine {}", id)
         },
@@ -348,21 +551,53 @@ pub fn execute(command: ParsedCommand, game_state: &mut GameState, camera: &mut 
             game_state.editing_routine = Some(id);
             format!("Editing routine {}", id)
         }
-        RoutineEditFinish => {
+        RoutineEdit(RoutineEditCommand::Finish) => {
             game_state.editing_routine = None;
             format!("Finished editing routine")
         }
-        RoutineEditRemove => {
+        RoutineEdit(RoutineEditCommand::Remove(index)) => {
             let id = game_state.editing_routine.unwrap();
-            game_state.get_routine_mut(id)?
-                .orders.pop();
-            format!("Removed last order from routine {}", id)
+            let routine = game_state.get_routine_mut(id)?;
+            match index {
+                None => {
+                    routine.orders.pop();
+                    format!("Removed last order from routine {}", id)
+                }
+                Some(index) => {
+                    if index >= routine.orders.len() {
+                        return Err(RuntimeError::RoutineIndexOOB(index))
+                    }
+                    routine.orders.remove(index);
+                    format!("Removed order {} from routine {}", index, id)
+                }
+            }
         }
-        RoutineEditAdd(order) => {
+        RoutineEdit(RoutineEditCommand::Add(index, order)) => {
             let id = game_state.editing_routine.unwrap();
-            let result = format!("Added order to routine {}: {}", id, order);
-            game_state.get_routine_mut(id)?
-                .orders.push(order);
+            let routine = game_state.get_routine_mut(id)?;
+            let result = format!("Added to routine {}: {}", id, order);
+            match index {
+                None => {
+                    routine.orders.push(order);
+                }
+                Some(index) => {
+                    if index >= routine.orders.len() {
+                        return Err(RuntimeError::RoutineIndexOOB(index))
+                    }
+                    routine.orders.insert(index, order);
+                }
+            }
+            result
+        }
+        RoutineEdit(RoutineEditCommand::Replace(index, order)) => {
+            let id = game_state.editing_routine.unwrap();
+            let routine = game_state.get_routine_mut(id)?;
+            let result = format!("Replaced order {} in routine {} with {}", index, id, order);
+            if index >= routine.orders.len() {
+                return Err(RuntimeError::RoutineIndexOOB(index))
+            }
+            routine.orders.remove(index);
+            routine.orders.insert(index, order);
             result
         }
         RoutineDelete(id) => {

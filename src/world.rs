@@ -1,11 +1,17 @@
 use rand::prelude::*;
 
-use std::collections::{HashMap, HashSet};
+use std::{collections::{HashMap, HashSet}};
 
-#[derive(Debug, Clone, Eq, Hash, PartialEq)]
+#[derive(Debug, Clone, Default, Eq, Hash, PartialEq)]
 pub struct Position {
     pub x:i32,
     pub y:i32,
+}
+impl Position {
+    pub fn distance_to(&self, other: &Position) -> i64 {
+        let product: f64 = (other.x * self.x + other.y * self.y).into();
+        product.sqrt().round() as i64
+    }
 }
 
 #[macro_export]

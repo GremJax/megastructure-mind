@@ -88,7 +88,7 @@ pub fn game_loop(game_state:&mut GameState) -> std::io::Result<()> {
 }
 
 fn update_game(game_state:&mut GameState, ui_state:&mut UiState, camera:&mut Camera) {
-    game_state.tick();
+    game_state.tick(ui_state, camera);
     game_state.process_events(ui_state, camera);
 }
 
@@ -300,7 +300,7 @@ fn draw_world(
                 && world_y == camera.cursor.y
                 && blink
             {
-                line.push('█');
+                line += "█";
                 continue;
             }
 
@@ -308,7 +308,7 @@ fn draw_world(
 
             // Drone
             if game_state.does_drone_exist(&position) {
-                line.push('@');
+                line += "@";
                 continue;
             }
 
@@ -320,11 +320,11 @@ fn draw_world(
                 }
             );
 
-            line.push(match tile {
-                Tile::Wall => '#',
-                Tile::Empty => '.',
-                Tile::Item => '*',
-            });
+            line += match tile {
+                Tile::Wall => "#",
+                Tile::Empty => ".",
+                Tile::Item => "*",
+            };
         }
 
         lines.push(line);
@@ -354,10 +354,10 @@ fn get_routine_string(
     routine: &Routine,
 ) -> String {
     let mut string = String::new();
-    for order in &routine.orders {
-        string += format!("{}\n", order).as_str();
+    for (index, order) in routine.orders.iter().enumerate() {
+        string += format!("{}: {}\n", index, order).as_str();
     }
-    string += "\nCommands: Finish, Remove, Add [order]";
+    string += "\nCommands: Finish, Add [order], Replace [index] [order], Remove [index?], Insert [index?] [order]";
     string
 }
 
@@ -377,6 +377,7 @@ fn draw_sidebar(
 
     frame.render_widget(
         Paragraph::new(string)
+        .wrap(Wrap { trim: false })
         .block(
             Block::default()
                 .title(title)

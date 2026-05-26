@@ -20,6 +20,10 @@ fn main() -> std::io::Result<()> {
     game_state.spawn_drone(pos!(1,1));
     game_state.spawn_drone(pos!(1,0));
 
+    game_state.try_move(0, pos!(-1, 0));
+
+    println!("{:?}", game_state.pos_to_drone);
+
     game_state.queue_event(Event::ShowMessage(
         "Whats going on...".into()
     ), 50);
