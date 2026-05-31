@@ -4,7 +4,7 @@ use std::fmt;
 use crate::{command::{Expression, Order, RuntimeError}, drone::{Drone, DroneGroupId, DroneId}, gamestate::GameState, world::{Path, Position}};
 
 pub type RoutineId = u32;
-pub type RoutineVariable = u32;
+pub type RoutineVariable = String;
 
 #[derive(Debug, Clone)]
 pub struct Routine {

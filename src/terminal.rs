@@ -97,6 +97,30 @@ fn center_cursor(camera: &mut Camera, ui: &UiState) {
     camera.cursor.y = camera.position.y + (ui.world_area.height as i32 - 2)/2;
 }
 
+fn try_autocomplete(command: &mut String, game_state: &mut GameState) {
+    let Some(prefix) = command.split_whitespace().last() else {
+        return;
+    };
+
+    // Find matches
+    let mut matches= command::COMMAND_KEYWORDS
+        .iter().copied()
+        .chain(game_state.named_inputs.iter().map(|(s,_)| s.as_str()))
+        .filter(|s| s.starts_with(prefix));
+
+    let Some(first_match) = matches.next() else {
+        return;
+    };
+
+    // Only autocomplete if there is exactly one match.
+    if matches.next().is_none() {
+        let start = command.len() - prefix.len();
+        command.truncate(start);
+        command.push_str(first_match);
+        command.push(' ');
+    }
+}
+
 fn handle_input(camera: &mut Camera, ui: &mut UiState, game_state:&mut GameState, should_quit:&mut bool) -> std::io::Result<()> {
     while event::poll(Duration::ZERO)? {
 
@@ -119,7 +143,7 @@ fn handle_input(camera: &mut Camera, ui: &mut UiState, game_state:&mut GameState
                     }
                     
                     KeyCode::Tab => {
-                        camera.movement_type = !camera.movement_type;
+                        try_autocomplete(&mut ui.command, game_state);
                     }
 
                     KeyCode::Left => {
@@ -312,9 +336,14 @@ fn draw_world(
                 continue;
             }
 
+            if !game_state.is_tile_known(&position) {
+                line += "~";
+                continue
+            }
+
             // Tile
             let tile = world.get_tile(
-                Position {
+                &Position {
                     x: world_x,
                     y: world_y
                 }
@@ -322,8 +351,8 @@ fn draw_world(
 
             line += match tile {
                 Tile::Wall => "#",
-                Tile::Empty => ".",
-                Tile::Item => "*",
+                Tile::Empty => "_",
+                Tile::Ground => ".",
             };
         }
 
@@ -347,6 +376,20 @@ fn get_stats(
 ) -> String {
     let mut stats = String::new();
     stats += format!("CURSOR POS: ({}, {})\n", camera.cursor.x, camera.cursor.y).as_str();
+
+    let chunk_pos = game_state.world.world_to_chunk(&camera.cursor);
+    stats += format!("CHUNK POS: ({}, {})\n", chunk_pos.x, chunk_pos.y).as_str();
+    
+    let rel_pos = game_state.world.world_to_relative(&camera.cursor);
+    stats += format!("CHUNK RELATIVE POS: ({}, {})\n", rel_pos.x, rel_pos.y).as_str();
+
+    stats += format!("TILE TYPE: {}\n", game_state.get_tile_type(&camera.cursor)).as_str();
+
+    stats += "\nNAMES:\n";
+    for (name, expr) in &game_state.named_inputs {
+        stats += format!("{}: {}\n", name, expr).as_str();
+    }
+
     stats
 }
 

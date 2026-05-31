@@ -7,12 +7,14 @@ pub mod world;
 pub mod terminal;
 pub mod command;
 pub mod event;
+pub mod item;
 
 fn main() -> std::io::Result<()> {
     println!("Hello, world!");
 
     let mut world = World::new(16, 16);
     world.generate(ChunkPos{x:0,y:0});
+    world.generate(ChunkPos{x:-1,y:0});
 
     let mut game_state = GameState::new(world);
     game_state.spawn_drone(pos!(0,0));
@@ -20,7 +22,11 @@ fn main() -> std::io::Result<()> {
     game_state.spawn_drone(pos!(1,1));
     game_state.spawn_drone(pos!(1,0));
 
+    //println!("Got here");
+
     game_state.try_move(0, pos!(-1, 0));
+    
+    //println!("Got here");
 
     println!("{:?}", game_state.pos_to_drone);
 
@@ -30,6 +36,10 @@ fn main() -> std::io::Result<()> {
     game_state.queue_event(Event::ShowMessage(
         "Where am I?".into()
     ), 100);
+
+    game_state.known_chunks.insert(ChunkPos{x:0,y:0}, world::KnownChunk::Full);
+
+    println!("Finished main setup");
 
     terminal::game_loop(&mut game_state)
 }

@@ -1,6 +1,6 @@
 use rand::prelude::*;
 
-use std::{collections::{HashMap, HashSet}};
+use std::{collections::{HashMap, HashSet}, fmt};
 
 #[derive(Debug, Clone, Default, Eq, Hash, PartialEq)]
 pub struct Position {
@@ -11,6 +11,24 @@ impl Position {
     pub fn distance_to(&self, other: &Position) -> i64 {
         let product: f64 = (other.x * self.x + other.y * self.y).into();
         product.sqrt().round() as i64
+    }
+
+    pub fn up(&self, amount:i32) -> Position {
+        Position{x:self.x, y:self.y - amount}
+    }
+    pub fn down(&self, amount:i32) -> Position {
+        Position{x:self.x, y:self.y + amount}
+    }
+    pub fn left(&self, amount:i32) -> Position {
+        Position{x:self.x - amount, y:self.y}
+    }
+    pub fn right(&self, amount:i32) -> Position {
+        Position{x:self.x + amount, y:self.y}
+    }
+}
+impl fmt::Display for Position {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        write!(f, "({},{})", self.x, self.y)
     }
 }
 
@@ -27,6 +45,12 @@ pub struct ChunkPos {
     pub y:i32,
 }
 
+#[derive(Debug, Clone)]
+pub enum KnownChunk {
+    Partial(HashSet<RelativePos>),
+    Full
+}
+
 #[derive(Debug, Clone, Eq, Hash, PartialEq)]
 pub struct RelativePos {
     pub x:i32,
@@ -40,7 +64,7 @@ pub struct Path {
 pub enum Tile {
     Wall,
     Empty,
-    Item,
+    Ground,
 }
 
 pub type ChunkId = i32;
@@ -91,6 +115,12 @@ impl World {
         Position{x:relative.x + chunk_world.x, y:relative.y + chunk_world.y}
     }
 
+    pub fn try_generate(&mut self, chunk: ChunkPos) {
+        if !self.generated.contains(&chunk) {
+            self.generate(chunk)
+        }
+    }
+
     pub fn generate(&mut self, chunk_pos:ChunkPos) {
         let mut rng = rand::rng();
 
@@ -106,7 +136,7 @@ impl World {
                 if rng.random_bool(1.0 / 6.0) {
                     chunk.tiles.push(Tile::Wall)
                 } else {
-                    chunk.tiles.push(Tile::Empty)
+                    chunk.tiles.push(Tile::Ground)
                 }
             }
         }
@@ -116,14 +146,14 @@ impl World {
         self.last_chunk_id += 1;
     }
 
-    pub fn get_tile(&self, pos:Position) -> &Tile {
-        let chunk_pos = self.world_to_chunk(&pos);
+    pub fn get_tile(&self, pos:&Position) -> &Tile {
+        let chunk_pos = self.world_to_chunk(pos);
         if !self.generated.contains(&chunk_pos) {
             return &Tile::Empty
         }
 
         let chunk = self.chunks.get(&chunk_pos).unwrap();
-        let relative_pos = self.world_to_relative(&pos);
+        let relative_pos = self.world_to_relative(pos);
         match chunk.tiles.get(tile_index(relative_pos.x, relative_pos.y, self.chunk_width)) {
             None => &Tile::Empty,
             Some(tile) => tile,

@@ -1,8 +1,21 @@
 use std::collections::{HashMap, HashSet};
 
-use crate::{command::{Condition, Expression, NumberProvider, Order, PositionProvider, RuntimeError}, drone::{Drone, DroneGroup, DroneGroupId, DroneId, FLAG_PAUSED, OrderStatus}, event::Event, pos, routine::{Routine, RoutineId}, terminal::{Camera, UiState}, world::{Position, World}};
+use crate::{command::{Condition, Expression, NumberProvider, Order, PositionProvider, RuntimeError}, drone::{Drone, DroneAction, DroneGroup, DroneGroupId, DroneId, FLAG_PAUSED}, event::Event, item::ItemStack, pos, routine::{Routine, RoutineId, SignalId}, terminal::{Camera, UiState}, world::{ChunkId, ChunkPos, KnownChunk, Position, Tile, World}};
 
 pub type Tick = u128;
+
+#[derive(Debug, Clone)]
+pub enum OrderStatus {
+    Working,
+    Completed,
+    Break,
+}
+
+#[derive(Debug, Clone, Eq, PartialEq, Hash)]
+pub struct Signal {
+    id: SignalId,
+    end: Tick,
+}
 
 pub struct GameState {
     pub world: World,
@@ -14,9 +27,15 @@ pub struct GameState {
     pub drone_groups: HashMap<DroneGroupId, DroneGroup>,
     pub last_drone_id: DroneId,
     pub pos_to_drone: HashMap<Position, HashSet<DroneId>>,
+
+    pub items: HashMap<Position, Vec<ItemStack>>,
     
     pub selected_drones: HashSet<DroneId>,
     pub selected_drone_group: Option<DroneGroupId>,
+
+    pub known_chunks: HashMap<ChunkPos, KnownChunk>,
+
+    pub signals: HashMap<Position, Vec<Signal>>,
     
     pub routines: HashMap<RoutineId, Routine>,
     pub editing_routine: Option<RoutineId>,
@@ -41,6 +60,9 @@ impl GameState {
             selected_drones: HashSet::new(),
             selected_drone_group: None,
             pos_to_drone: HashMap::new(),
+            known_chunks: HashMap::new(),
+            items: HashMap::new(),
+            signals: HashMap::new(),
             routines: HashMap::new(),
             last_routine_id: 0,
             named_inputs: HashMap::new(),
@@ -81,7 +103,122 @@ impl GameState {
                 self.tick_drone(id, camera);
             }
         }
+        self.clear_signals();
     }
+
+    pub fn clear_signals(&mut self) {
+        for (_,tile) in &mut self.signals {
+            for i in 0..tile.len() {
+                let index = tile.len() - 1 - i;
+
+                if tile.get(index).unwrap().end >= self.tick {
+                    tile.remove(index);
+                }
+            }
+        }
+    }
+
+    pub fn send_signal(&mut self, id: SignalId, pos: &Position) {
+        let end = self.tick + 10;
+        if !self.signals.contains_key(pos) {
+            self.signals.insert(pos.clone(), Vec::new());
+        }
+        let signal = Signal{id, end};
+        self.signals.get_mut(pos).unwrap().push(signal);
+    }
+
+    pub fn get_signals(&self, pos: &Position) -> HashSet<SignalId> {
+        let empty = vec![];
+        let mut set = HashSet::new();
+
+        let vec = self.signals.get(pos).unwrap_or(&empty);
+        for signal in vec {
+            set.insert(signal.id);
+        }
+        set
+    }
+
+    pub fn is_tile_known(&self, pos:&Position) -> bool {
+        let chunk = self.world.world_to_chunk(&pos);
+        match self.known_chunks.get(&chunk) {
+            None => false,
+            Some(KnownChunk::Full) => true,
+            Some(KnownChunk::Partial(known)) => {
+                let relative = self.world.world_to_relative(&pos);
+                if !known.contains(&relative) {
+                    false
+                } else {
+                    true
+                }
+            }
+        }
+    }
+
+    pub fn get_tile_type(&self, pos:&Position) -> &str {
+        if !self.is_tile_known(pos) {
+            return "Unknown"
+        }
+        let tile = self.world.get_tile(pos);
+        match tile {
+            Tile::Wall => "Wall",
+            Tile::Ground => "Ground",
+            Tile::Empty => "Empty",
+            //_ => todo!()
+        }
+    }
+
+    pub fn tile_blocks_scanner(tile: &Tile) -> bool {
+        matches!(tile, Tile::Wall | Tile::Empty)
+    }
+
+    pub fn get_tiles_in_radius(&self, center:&Position, radius:u8) -> HashSet<Position> {
+        let mut seen = HashSet::new();
+        let mut next = vec![center.clone()];
+        let mut index = 0;
+
+        for _ in 0..radius {
+            let len = next.len();
+            while index < len {
+                let pos = next[index].clone();
+                index += 1;
+
+                if seen.contains(&pos) {
+                    continue;
+                }
+
+                seen.insert(pos.clone());
+
+                if Self::tile_blocks_scanner(self.world.get_tile(&pos)) {
+                    continue;
+                }
+
+                next.push(pos!(pos.x, pos.y - 1));
+                next.push(pos!(pos.x, pos.y + 1));
+                next.push(pos!(pos.x + 1, pos.y));
+                next.push(pos!(pos.x - 1, pos.y));
+            }
+        }
+
+        seen
+    }
+
+    pub fn know_tile(&mut self, pos:Position) {
+        let chunk = self.world.world_to_chunk(&pos);
+        match self.known_chunks.get_mut(&chunk) {
+            None => {
+                let mut set = HashSet::new();
+                set.insert(self.world.world_to_relative(&pos));
+                self.known_chunks.insert(chunk, KnownChunk::Partial(set));
+            },
+            Some(KnownChunk::Full) => return,
+            Some(KnownChunk::Partial(known)) => {
+                known.insert(self.world.world_to_relative(&pos));
+                if known.len() >= 256 {
+                    self.known_chunks.insert(chunk, KnownChunk::Full);
+                }
+            }
+        }
+    } 
 
     pub fn try_move(&mut self, id: DroneId, pos:Position) {
         let old_pos = &self.drones.get(&id).unwrap().pos;
@@ -103,157 +240,123 @@ impl GameState {
         set.insert(id);
 
         let drone = self.drones.get_mut(&id).unwrap();
-        drone.pos = pos;
+        drone.pos = pos.clone();
         drone.chance_decrease_battery(0.5);
+        
+        // Know new tiles
+        let chunk = self.world.world_to_chunk(&pos);
+        self.world.try_generate(ChunkPos{x:chunk.x, y:chunk.y + 1});
+        self.world.try_generate(ChunkPos{x:chunk.x, y:chunk.y - 1});
+        self.world.try_generate(ChunkPos{x:chunk.x + 1, y:chunk.y});
+        self.world.try_generate(ChunkPos{x:chunk.x - 1, y:chunk.y});
+
+        let vis = self.get_tiles_in_radius(&pos, 4);
+        for tile in vis {
+            self.know_tile(tile);
+        }
     }
 
-    pub fn tick_drone(&mut self, id: DroneId, camera:&mut Camera) {
+    pub fn tick_drone(&mut self, id: DroneId, camera:&mut Camera) -> Result<(), RuntimeError>{
         let drone = self.drones.get(&id).unwrap();
-        if drone.check_flag(FLAG_PAUSED) { return }
+        if drone.check_flag(FLAG_PAUSED) { return Ok(()) }
         let order = match &drone.order {
-            None => return,
+            None => return Ok(()),
             Some(order) => order.clone()
         };
 
         let result = self.execute_order(order, id, camera);
-        let drone = self.drones.get_mut(&id).unwrap();
+        let drone = self.get_drone_mut(id)?;
         match result {
-            OrderStatus::Completed => drone.order = None,
-            OrderStatus::Error => drone.set_flag(FLAG_PAUSED),
+            Ok(OrderStatus::Completed) => drone.order = None,
+            //Err(_) => drone.set_flag(FLAG_PAUSED),
             _ => {}
         }
+
+        Ok(())
     }
 
-    pub fn evaluate_pos(&self, pos: &PositionProvider, origin: &Position, camera: &Camera) -> Option<Position> {
+    pub fn evaluate_pos(&self, pos: &PositionProvider, origin: &Position, camera: &Camera) -> Result<Position, RuntimeError> {
         use PositionProvider::*;
         match pos {
-            Coord(pos) => Some(pos.clone()),
-            Vec(vec) => Some(Position{x:vec.x + origin.x, y:vec.y + origin.y}),
-            Target(id) => {
-                match self.drones.get(&id) {
-                    None => None,
-                    Some(drone) => Some(drone.pos.clone())
-                }
-            },
-            Cursor => Some(camera.cursor.clone()),
+            Coord(pos) => Ok(pos.clone()),
+            Vec(vec) => Ok(Position{x:vec.x + origin.x, y:vec.y + origin.y}),
+            Target(id) => Ok(self.get_drone(*id)?.pos.clone()),
+            Cursor => Ok(camera.cursor.clone()),
         }
     }
     
-    pub fn evaluate_num(&self, num: &NumberProvider, drone: DroneId, origin: &Position, camera: &Camera) -> Option<i64> {
+    pub fn evaluate_num(&self, num: &NumberProvider, drone: DroneId, origin: &Position, camera: &Camera) -> Result<i64, RuntimeError> {
         use NumberProvider::*;
         match num {
-            Num(val) => Some(*val),
-            Distance(pos1, pos2) => Some(
-                self.evaluate_pos(pos1, origin, camera)
-                .unwrap_or_default()
-                .distance_to(&self.evaluate_pos(pos2, origin, camera).unwrap_or_default())
+            Num(val) => Ok(*val),
+            Distance(pos1, pos2) => Ok(
+                self.evaluate_pos(pos1, origin, camera)?
+                .distance_to(&self.evaluate_pos(pos2, origin, camera)?)
             ),
-            Battery => {
-                match self.drones.get(&drone) {
-                    None => None,
-                    Some(drone) => Some(drone.battery.clone() as i64)
-                }
-            }
+            Battery => Ok(self.get_drone(drone)?.battery as i64)
         }
     }
     
-    pub fn evaluate_condition(&self, cond: &Condition, drone: DroneId, origin: &Position, camera: &Camera) -> Option<bool> {
+    pub fn evaluate_condition(&self, cond: &Condition, drone: DroneId, origin: &Position, camera: &Camera) -> Result<bool, RuntimeError> {
         use Condition::*;
         match cond {
             LT(num1, num2) => {
-                let (val1, val2) = match (
-                    self.evaluate_num(num1, drone, origin, camera), 
-                    self.evaluate_num(num2, drone, origin, camera)
-                ) {
-                    (Some(num1), Some(num2)) => (num1,num2),
-                    _ => return None,
-                };
-                Some(val1 < val2)
+                Ok(self.evaluate_num(num1, drone, origin, camera)? < self.evaluate_num(num2, drone, origin, camera)?)
             },
             LTE(num1, num2) => {
-                let (val1, val2) = match (
-                    self.evaluate_num(num1, drone, origin, camera), 
-                    self.evaluate_num(num2, drone, origin, camera)
-                ) {
-                    (Some(num1), Some(num2)) => (num1,num2),
-                    _ => return None,
-                };
-                Some(val1 <= val2)
+                Ok(self.evaluate_num(num1, drone, origin, camera)? <= self.evaluate_num(num2, drone, origin, camera)?)
             },
             Equal(num1, num2) => {
-                let (val1, val2) = match (
-                    self.evaluate_num(num1, drone, origin, camera), 
-                    self.evaluate_num(num2, drone, origin, camera)
-                ) {
-                    (Some(num1), Some(num2)) => (num1,num2),
-                    _ => return None,
-                };
-                Some(val1 < val2)
+                Ok(self.evaluate_num(num1, drone, origin, camera)? == self.evaluate_num(num2, drone, origin, camera)?)
             },
             Not(cond) => {
-                match self.evaluate_condition(cond, drone, origin, camera) {
-                    None => None,
-                    Some(val) => Some(!val)
-                }
+                Ok(!self.evaluate_condition(cond, drone, origin, camera)?)
             },
             Or(cond1, cond2) => {
-                let (val1, val2) = match (
-                    self.evaluate_condition(cond1, drone, origin, camera), 
-                    self.evaluate_condition(cond2, drone, origin, camera)
-                ) {
-                    (Some(num1), Some(num2)) => (num1,num2),
-                    _ => return None,
-                };
-                Some(val1 || val2)
+                Ok(self.evaluate_condition(cond1, drone, origin, camera)? || self.evaluate_condition(cond2, drone, origin, camera)?)
             },
             And(cond1, cond2) => {
-                let (val1, val2) = match (
-                    self.evaluate_condition(cond1, drone, origin, camera), 
-                    self.evaluate_condition(cond2, drone, origin, camera)
-                ) {
-                    (Some(num1), Some(num2)) => (num1,num2),
-                    _ => return None,
-                };
-                Some(val1 && val2)
+                Ok(self.evaluate_condition(cond1, drone, origin, camera)? && self.evaluate_condition(cond2, drone, origin, camera)?)
             },
-            Bool(val) => Some(*val),
-            Recieve(_) => todo!(),
+            Bool(val) => Ok(*val),
+            Recieve(signal) => {
+                Ok(self.get_signals(origin).contains(signal))
+            },
         }
     }
 
-    pub fn execute_order(&mut self, order: Order, id: DroneId, camera: &Camera) -> OrderStatus {
+    pub fn execute_order(&mut self, order: Order, id: DroneId, camera: &Camera) -> Result<OrderStatus, RuntimeError> {
         let drone = self.drones.get(&id).cloned().unwrap();
         if drone.battery <= 0 {
-            return OrderStatus::Error
+            return Err(RuntimeError::BatteryLow)
         }
         
         use Order::*;
-        match order {
+        let res = match order {
             Break => OrderStatus::Break,
             NoOp => OrderStatus::Completed,
             Move(pos) => {
-                let pos = self.evaluate_pos(&pos, &drone.pos, camera).unwrap();
+                let pos = self.evaluate_pos(&pos, &drone.pos, camera)?;
                 if pos.x > drone.pos.x {
                     self.try_move(id, pos!(drone.pos.x + 1, drone.pos.y));
                 } else if pos.x < drone.pos.x {
                     self.try_move(id, pos!(drone.pos.x - 1, drone.pos.y));
                 }
-                let drone = self.drones.get(&id).cloned().unwrap();
-                if pos.y > drone.pos.y {
-                    self.try_move(id, pos!(drone.pos.x, drone.pos.y + 1));
+                let drone_pos = self.get_drone(id)?.pos.clone();
+                if pos.y > drone_pos.y {
+                    self.try_move(id, pos!(drone_pos.x, drone_pos.y + 1));
                 } else if pos.y < drone.pos.y {
-                    self.try_move(id, pos!(drone.pos.x, drone.pos.y - 1));
+                    self.try_move(id, pos!(drone_pos.x, drone_pos.y - 1));
                 }
-                let drone = self.drones.get(&id).cloned().unwrap();
-                if pos == drone.pos {
+                let drone_pos = self.get_drone(id)?.pos.clone();
+                if pos == drone_pos {
                     OrderStatus::Completed
                 } else {
                     OrderStatus::Working
                 }
             }
             Loop(order) => {
-                match self.execute_order(*order, id, camera) {
-                    OrderStatus::Error => OrderStatus::Error,
+                match self.execute_order(*order, id, camera)? {
                     OrderStatus::Break => OrderStatus::Completed,
                     _ => OrderStatus::Working,
                 }
@@ -261,15 +364,12 @@ impl GameState {
             Do(routine) => {
                 let routine = self.routines.get(&routine.id).cloned().unwrap();
                 let order = routine.orders.get(drone.routine_index).unwrap();
-                let status = self.execute_order(order.clone(), id, camera);
+                let status = self.execute_order(order.clone(), id, camera)?;
 
                 match status {
                     OrderStatus::Completed => {
                         let drone = self.drones.get_mut(&id).unwrap();
                         drone.routine_index += 1;
-                    }
-                    OrderStatus::Error => {
-                        return OrderStatus::Error
                     }
                     _ => {}
                 }
@@ -284,40 +384,92 @@ impl GameState {
             }
             Wait(ticks) => todo!(),
             While(cond, order) => {
-                let cond = match self.evaluate_condition(&cond, id, &drone.pos, camera) {
-                    None => return OrderStatus::Error,
-                    Some(cond) => cond,
-                };
+                let cond = self.evaluate_condition(&cond, id, &drone.pos, camera)?;
 
                 if cond {
-                    self.execute_order(*order, id, camera);
+                    self.execute_order(*order, id, camera)?;
                     OrderStatus::Working
                 } else {
                     OrderStatus::Completed
                 }
             },
             If(cond, order) => {
-                let cond = match self.evaluate_condition(&cond, id, &drone.pos, camera) {
-                    None => return OrderStatus::Error,
-                    Some(cond) => cond,
-                };
+                let cond = self.evaluate_condition(&cond, id, &drone.pos, camera)?;
 
                 if cond {
-                    self.execute_order(*order, id, camera)
+                    self.execute_order(*order, id, camera)?
                 } else {
                     OrderStatus::Completed
                 }
             },
             Send(signal) => {
-                todo!()
+                for tile in self.get_tiles_in_radius(&drone.pos, 3) {
+                    self.send_signal(signal, &tile);
+                }
+                OrderStatus::Completed
             },
-        }
+            Act(DroneAction::Charge) => {
+                let adjacent = vec![
+                    drone.pos.clone(),
+                    drone.pos.up(1),
+                    drone.pos.down(1),
+                    drone.pos.left(1),
+                    drone.pos.right(1),
+                ];
+                let mut found = Vec::new();
+                let mut count = 1;
+
+                for pos in adjacent {
+                    match self.pos_to_drone.get(&pos) {
+                        None => continue,
+                        Some(set) => {
+                            for id in set {
+                                if *id == drone.id { continue }
+                                found.push(*id);
+                                count += 1;
+                            }
+                        }
+                    }
+                }
+
+                if count == 1 { 
+                    return Ok(OrderStatus::Completed) 
+                }
+
+                let battery = drone.battery / count;
+                let remainder = drone.battery % count;
+
+                for id in found {
+                    let drone = self.get_drone_mut(id)?;
+                    drone.battery += battery
+                }
+
+                let self_drone = self.get_drone_mut(drone.id)?;
+                self_drone.battery = battery + remainder;
+
+                OrderStatus::Completed
+            }
+            Switch(order) => {
+                let drone = self.get_drone_mut(id)?;
+                drone.order = Some(*order);
+                OrderStatus::Working
+            }
+            _ => todo!()
+        };
+        Ok(res)
     }
 
     pub fn does_drone_exist(&self, pos:&Position) -> bool {
         match self.pos_to_drone.get(pos) {
             None => false,
             Some(set) => !set.is_empty()
+        }
+    }
+
+    pub fn get_drone_count_at_pos(&self, pos:&Position) -> usize {
+        match self.pos_to_drone.get(pos) {
+            None => 0,
+            Some(set) => set.len()
         }
     }
 

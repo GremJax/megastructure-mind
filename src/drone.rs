@@ -1,6 +1,6 @@
 use rand::RngExt;
 
-use crate::{command::Order, gamestate::{GameState, Routines}, routine::RoutineInstance, world::Position};
+use crate::{command::Order, gamestate::{GameState, Routines}, item::ItemStack, routine::RoutineInstance, world::Position};
 
 pub type DroneId = u32;
 pub type DroneGroupId = u32;
@@ -9,12 +9,12 @@ pub type Flag = u8;
 
 pub const FLAG_PAUSED: Flag = 0b0000_0001;
 
-#[derive(Debug, Clone)]
-pub enum OrderStatus {
-    Working,
-    Completed,
-    Error,
-    Break,
+#[derive(Debug, Clone, Eq, PartialEq, Hash)]
+pub enum DroneAction {
+    Charge,
+    Use,
+    PickUp, Drop,
+
 }
 
 #[derive(Debug, Clone)]
@@ -24,7 +24,8 @@ pub struct Drone {
     pub flags: Flag,
     pub order: Option<Order>,
     pub routine_index: usize,
-    pub battery: i8,
+    pub battery: i32,
+    pub held_item: Option<ItemStack>,
 }
 
 impl Drone {
@@ -36,6 +37,7 @@ impl Drone {
             order: None,
             routine_index: 0,
             battery: 100,
+            held_item: None,
         }
     }
 
