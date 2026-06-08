@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
-use crate::{command::{Condition, Expression, NumberProvider, Order, PositionProvider, RuntimeError}, drone::{Drone, DroneAction, DroneGroup, DroneGroupId, DroneId, FLAG_PAUSED}, event::Event, item::ItemStack, pos, routine::{Routine, RoutineId, SignalId}, terminal::{Camera, UiState}, world::{ChunkId, ChunkPos, KnownChunk, Position, Tile, World}};
+use crate::{command::{Condition, DroneProvider, Expression, NumberProvider, Order, PositionProvider, RuntimeError}, drone::{Drone, DroneAction, DroneGroup, DroneGroupId, DroneId, DroneOrderIndex, FLAG_PAUSED}, event::Event, item::{ItemId, ItemStack}, pos, routine::{Routine, RoutineId, SignalId}, terminal::{Camera, UiState}, world::{ChunkId, ChunkPos, KnownChunk, Position, Tile, World}};
 
 pub type Tick = u128;
 
@@ -107,50 +107,48 @@ impl GameState {
     }
 
     pub fn clear_signals(&mut self) {
-        for (_,tile) in &mut self.signals {
-            for i in 0..tile.len() {
-                let index = tile.len() - 1 - i;
-
-                if tile.get(index).unwrap().end >= self.tick {
-                    tile.remove(index);
-                }
-            }
-        }
+        self.signals.retain(|_, tiles| {
+            tiles.retain(|signal| signal.end > self.tick);
+            !tiles.is_empty()
+        });
     }
 
     pub fn send_signal(&mut self, id: SignalId, pos: &Position) {
         let end = self.tick + 10;
-        if !self.signals.contains_key(pos) {
-            self.signals.insert(pos.clone(), Vec::new());
-        }
         let signal = Signal{id, end};
-        self.signals.get_mut(pos).unwrap().push(signal);
+
+        self.signals
+            .entry(pos.clone())
+            .or_insert_with(Vec::new)
+            .push(signal);
     }
 
     pub fn get_signals(&self, pos: &Position) -> HashSet<SignalId> {
-        let empty = vec![];
         let mut set = HashSet::new();
 
-        let vec = self.signals.get(pos).unwrap_or(&empty);
+        let Some(vec) = self.signals.get(pos) else {
+            return HashSet::new()
+        };
         for signal in vec {
             set.insert(signal.id);
         }
         set
     }
 
-    pub fn is_tile_known(&self, pos:&Position) -> bool {
-        let chunk = self.world.world_to_chunk(&pos);
-        match self.known_chunks.get(&chunk) {
+    pub fn create_item(&mut self, pos: &Position, id: ItemId, count: u32) {
+        let stack = ItemStack{ id, count };
+
+        self.items
+            .entry(pos.clone())
+            .or_insert_with(Vec::new)
+            .push(stack);
+    }
+
+    pub fn is_tile_known(&self, pos: &Position) -> bool {
+        match self.known_chunks.get(&self.world.world_to_chunk(pos)) {
             None => false,
             Some(KnownChunk::Full) => true,
-            Some(KnownChunk::Partial(known)) => {
-                let relative = self.world.world_to_relative(&pos);
-                if !known.contains(&relative) {
-                    false
-                } else {
-                    true
-                }
-            }
+            Some(KnownChunk::Partial(known)) => known.contains(&self.world.world_to_relative(pos)),
         }
     }
 
@@ -259,15 +257,18 @@ impl GameState {
     pub fn tick_drone(&mut self, id: DroneId, camera:&mut Camera) -> Result<(), RuntimeError>{
         let drone = self.drones.get(&id).unwrap();
         if drone.check_flag(FLAG_PAUSED) { return Ok(()) }
-        let order = match &drone.order {
-            None => return Ok(()),
-            Some(order) => order.clone()
+
+        let Some(order) = drone.order.clone() else {
+            return Ok(())
         };
 
-        let result = self.execute_order(order, id, camera);
+        let result = self.execute_order(order, id, 1, camera);
         let drone = self.get_drone_mut(id)?;
         match result {
-            Ok(OrderStatus::Completed) => drone.order = None,
+            Ok(OrderStatus::Completed) => {
+                drone.routine_depth.clear();
+                drone.order = None
+            },
             //Err(_) => drone.set_flag(FLAG_PAUSED),
             _ => {}
         }
@@ -280,7 +281,7 @@ impl GameState {
         match pos {
             Coord(pos) => Ok(pos.clone()),
             Vec(vec) => Ok(Position{x:vec.x + origin.x, y:vec.y + origin.y}),
-            Target(id) => Ok(self.get_drone(*id)?.pos.clone()),
+            Target(id) => Ok(self.get_drone(self.evaluate_drone(id)?)?.pos.clone()),
             Cursor => Ok(camera.cursor.clone()),
         }
     }
@@ -325,8 +326,16 @@ impl GameState {
         }
     }
 
-    pub fn execute_order(&mut self, order: Order, id: DroneId, camera: &Camera) -> Result<OrderStatus, RuntimeError> {
-        let drone = self.drones.get(&id).cloned().unwrap();
+    pub fn evaluate_drone(&self, drone: &DroneProvider) -> Result<DroneId, RuntimeError> {
+        use DroneProvider::*;
+        match drone {
+            Id(id) => Ok(*id),
+            _ => todo!(),
+        }
+    }
+
+    pub fn execute_order(&mut self, order: Order, id: DroneId, depth: usize, camera: &Camera) -> Result<OrderStatus, RuntimeError> {
+        let drone = self.get_drone(id)?.clone();
         if drone.battery <= 0 {
             return Err(RuntimeError::BatteryLow)
         }
@@ -336,71 +345,122 @@ impl GameState {
             Break => OrderStatus::Break,
             NoOp => OrderStatus::Completed,
             Move(pos) => {
+                if depth > drone.get_routine_depth() {
+                    let drone = self.get_drone_mut(id)?;
+                    drone.add_depth();
+                }
+
                 let pos = self.evaluate_pos(&pos, &drone.pos, camera)?;
                 if pos.x > drone.pos.x {
                     self.try_move(id, pos!(drone.pos.x + 1, drone.pos.y));
                 } else if pos.x < drone.pos.x {
                     self.try_move(id, pos!(drone.pos.x - 1, drone.pos.y));
                 }
+
                 let drone_pos = self.get_drone(id)?.pos.clone();
                 if pos.y > drone_pos.y {
                     self.try_move(id, pos!(drone_pos.x, drone_pos.y + 1));
                 } else if pos.y < drone.pos.y {
                     self.try_move(id, pos!(drone_pos.x, drone_pos.y - 1));
                 }
+
                 let drone_pos = self.get_drone(id)?.pos.clone();
                 if pos == drone_pos {
+
+                    let drone = self.get_drone_mut(id)?;
+                    drone.decrease_depth();
+
                     OrderStatus::Completed
                 } else {
                     OrderStatus::Working
                 }
             }
             Loop(order) => {
-                match self.execute_order(*order, id, camera)? {
-                    OrderStatus::Break => OrderStatus::Completed,
+                if depth > drone.get_routine_depth() {
+                    let drone = self.get_drone_mut(id)?;
+                    drone.add_depth();
+                }
+
+                match self.execute_order(*order, id, depth + 1, camera)? {
+                    OrderStatus::Break => {
+
+                        let drone = self.get_drone_mut(id)?;
+                        drone.decrease_depth();
+
+                        OrderStatus::Completed
+                    }
                     _ => OrderStatus::Working,
                 }
             }
             Do(routine) => {
+                if depth > drone.get_routine_depth() {
+                    let drone = self.get_drone_mut(id)?;
+                    drone.routine_depth.push(DroneOrderIndex::RoutineIdx(0));
+                }
+                
+                // Execute order at routine index
+                let mut routine_index = *drone.get_routine_idx(depth);
                 let routine = self.routines.get(&routine.id).cloned().unwrap();
-                let order = routine.orders.get(drone.routine_index).unwrap();
-                let status = self.execute_order(order.clone(), id, camera)?;
+                let order = routine.orders.get(routine_index).unwrap();
+                let status = self.execute_order(order.clone(), id, depth + 1, camera)?;
 
                 match status {
                     OrderStatus::Completed => {
-                        let drone = self.drones.get_mut(&id).unwrap();
-                        drone.routine_index += 1;
+                        // Update routine index
+                        let drone = self.get_drone_mut(id)?;
+                        drone.inc_routine_idx();
+                        routine_index += 1;
+
                     }
                     _ => {}
                 }
 
+                // Determine if routine is finished
                 let drone = self.drones.get_mut(&id).unwrap();
-                if routine.orders.len() <= drone.routine_index {
-                    drone.routine_index = 0;
+                if routine.orders.len() <= routine_index {
+                    drone.decrease_depth();
                     OrderStatus::Completed
                 } else {
                     OrderStatus::Working
                 }
             }
-            Wait(ticks) => todo!(),
-            While(cond, order) => {
-                let cond = self.evaluate_condition(&cond, id, &drone.pos, camera)?;
-
-                if cond {
-                    self.execute_order(*order, id, camera)?;
-                    OrderStatus::Working
-                } else {
+            Wait(_, end) => {
+                if end < self.tick {
                     OrderStatus::Completed
+                } else {
+                    OrderStatus::Working
                 }
             },
-            If(cond, order) => {
-                let cond = self.evaluate_condition(&cond, id, &drone.pos, camera)?;
+            While(cond, order) => {
+                if depth > drone.get_routine_depth() {
+                    let cond = self.evaluate_condition(&cond, id, &drone.pos, camera)?;
+                    let drone = self.get_drone_mut(id)?;
 
-                if cond {
-                    self.execute_order(*order, id, camera)?
-                } else {
-                    OrderStatus::Completed
+                    if cond {
+                        drone.add_depth();
+                    } else {
+                        drone.decrease_depth();
+                        return Ok(OrderStatus::Completed)
+                    }
                 }
+
+                self.execute_order(*order, id, depth + 1, camera)?;
+                OrderStatus::Working
+            },
+            If(cond, order) => {
+                if depth > drone.get_routine_depth() {
+                    let cond = self.evaluate_condition(&cond, id, &drone.pos, camera)?;
+                    let drone = self.get_drone_mut(id)?;
+
+                    if cond {
+                        drone.add_depth();
+                    } else {
+                        drone.decrease_depth();
+                        return Ok(OrderStatus::Completed)
+                    }
+                }
+
+                self.execute_order(*order, id, depth + 1, camera)?
             },
             Send(signal) => {
                 for tile in self.get_tiles_in_radius(&drone.pos, 3) {
@@ -452,6 +512,7 @@ impl GameState {
             Switch(order) => {
                 let drone = self.get_drone_mut(id)?;
                 drone.order = Some(*order);
+                drone.routine_depth.clear();
                 OrderStatus::Working
             }
             _ => todo!()
@@ -494,10 +555,17 @@ impl GameState {
     }
 
     pub fn get_routine(&self, id:RoutineId) -> Result<&Routine, RuntimeError> {
-        self.routines.get(&id).ok_or (RuntimeError::NoSuchRoutine(id))
+        self.routines.get(&id).ok_or(RuntimeError::NoSuchRoutine(id))
     }
     pub fn get_routine_mut(&mut self, id:RoutineId) -> Result<&mut Routine, RuntimeError> {
         self.routines.get_mut(&id).ok_or(RuntimeError::NoSuchRoutine(id))
+    }
+
+    pub fn get_group(&self, id:DroneGroupId) -> Result<&DroneGroup, RuntimeError> {
+        self.drone_groups.get(&id).ok_or(RuntimeError::NoSuchGroup(id))
+    }
+    pub fn get_group_mut(&mut self, id:DroneGroupId) -> Result<&mut DroneGroup, RuntimeError> {
+        self.drone_groups.get_mut(&id).ok_or(RuntimeError::NoSuchGroup(id))
     }
 
     pub fn get_named_input(&self, name:String) -> Result<&Expression, RuntimeError> {

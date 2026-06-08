@@ -3,7 +3,7 @@ use std::{io, thread, time::{Duration, Instant, SystemTime, UNIX_EPOCH}};
 use crossterm::{event::{self, Event, KeyCode, KeyEventKind, KeyModifiers}, execute, terminal::{EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode}};
 use ratatui::{Frame, Terminal, layout::{Constraint, Direction, Layout, Rect}, prelude::CrosstermBackend, widgets::{Block, Borders, Paragraph, Wrap}};
 
-use crate::{command, gamestate::GameState, routine::Routine, world::{Position, Tile, World}};
+use crate::{command, gamestate::GameState, item, routine::Routine, world::{Position, Tile, World}};
 
 pub struct Camera {
     pub position: Position,
@@ -13,7 +13,9 @@ pub struct Camera {
 
 pub struct UiState {
     pub command: String,
+    pub last_command: String,
     pub command_output: String,
+    pub cursor_pos: usize,
 
     pub world_area: Rect, 
 
@@ -32,7 +34,9 @@ pub fn game_loop(game_state:&mut GameState) -> std::io::Result<()> {
 
     let mut ui_state = UiState {
         command: "".into(),
+        last_command: "".into(),
         command_output: "".into(),
+        cursor_pos: 0,
         world_area: Rect::default(),
         message: "".into(),
         message_index: 0,
@@ -93,12 +97,16 @@ fn update_game(game_state:&mut GameState, ui_state:&mut UiState, camera:&mut Cam
 }
 
 fn center_cursor(camera: &mut Camera, ui: &UiState) {
-    camera.cursor.x = camera.position.x + (ui.world_area.width as i32 - 2)/2;
-    camera.cursor.y = camera.position.y + (ui.world_area.height as i32 - 2)/2;
+    //camera.cursor.x = camera.position.x + (ui.world_area.width as i32 - 2)/2;
+    //camera.cursor.y = camera.position.y + (ui.world_area.height as i32 - 2)/2;
+    camera.cursor = camera.position.clone();
 }
 
-fn try_autocomplete(command: &mut String, game_state: &mut GameState) {
+fn try_autocomplete(ui: &mut UiState, game_state: &GameState) {
+    let command = &mut ui.command;
+
     let Some(prefix) = command.split_whitespace().last() else {
+        *command = ui.last_command.clone();
         return;
     };
 
@@ -121,6 +129,13 @@ fn try_autocomplete(command: &mut String, game_state: &mut GameState) {
     }
 }
 
+fn char_to_byte_idx(s: &str, char_idx: usize) -> usize {
+    s.char_indices()
+        .nth(char_idx)
+        .map(|(b, _)| b)
+        .unwrap_or(s.len())
+}
+
 fn handle_input(camera: &mut Camera, ui: &mut UiState, game_state:&mut GameState, should_quit:&mut bool) -> std::io::Result<()> {
     while event::poll(Duration::ZERO)? {
 
@@ -133,7 +148,10 @@ fn handle_input(camera: &mut Camera, ui: &mut UiState, game_state:&mut GameState
                     continue;
                 }
 
-                let speed = if key.modifiers.contains(KeyModifiers::SHIFT) { 5 } else { 1 };
+                let shift = key.modifiers.contains(KeyModifiers::SHIFT);
+                let ctrl = key.modifiers.contains(KeyModifiers::CONTROL); 
+
+                let speed = if shift { 5 } else { 1 };
                 let move_cursor = camera.movement_type;
 
                 match key.code {
@@ -143,7 +161,19 @@ fn handle_input(camera: &mut Camera, ui: &mut UiState, game_state:&mut GameState
                     }
                     
                     KeyCode::Tab => {
-                        try_autocomplete(&mut ui.command, game_state);
+                        try_autocomplete(ui, game_state);
+                        ui.cursor_pos = ui.command.chars().count();
+                    }
+
+                    KeyCode::Left if ctrl => {
+                        if ui.cursor_pos > 0 {
+                            ui.cursor_pos -= 1;
+                        }
+                    }
+                    KeyCode::Right if ctrl => {
+                        if ui.cursor_pos < ui.command.chars().count() {
+                            ui.cursor_pos += 1;
+                        }
                     }
 
                     KeyCode::Left => {
@@ -179,7 +209,19 @@ fn handle_input(camera: &mut Camera, ui: &mut UiState, game_state:&mut GameState
                     }
 
                     KeyCode::Backspace => {
-                        ui.command.pop();
+                        if ui.cursor_pos > 0 {
+                            let byte_idx = char_to_byte_idx(&ui.command, ui.cursor_pos - 1);
+                            ui.command.remove(byte_idx);
+                            ui.cursor_pos -= 1;
+                        }
+                    }
+
+                    KeyCode::Delete => {
+                        if ui.cursor_pos < ui.command.chars().count() {
+                            let byte_idx = char_to_byte_idx(&ui.command, ui.cursor_pos);
+                            ui.command.remove(byte_idx);
+                            // cursor_pos stays the same
+                        }
                     }
 
                     KeyCode::Enter => {
@@ -191,11 +233,15 @@ fn handle_input(camera: &mut Camera, ui: &mut UiState, game_state:&mut GameState
                             camera
                         );
 
+                        ui.last_command = ui.command.clone();
                         ui.command.clear();
+                        ui.cursor_pos = 0;
                     }
 
                     KeyCode::Char(c) => {
-                        ui.command.push(c);
+                        let byte_idx = char_to_byte_idx(&ui.command, ui.cursor_pos);
+                        ui.command.insert(byte_idx, c);
+                        ui.cursor_pos += 1;
                     }
 
                     _ => {}
@@ -287,19 +333,22 @@ fn render(
     );
 }
 
+fn millis() -> u128 {
+    SystemTime::now()
+        .duration_since(
+            UNIX_EPOCH
+        )
+        .unwrap()
+        .as_millis()
+}
+
 fn draw_world(
     frame: &mut Frame,
     area: Rect,
     game_state: &GameState,
     camera: &Camera,
 ) {
-    let millis =
-    SystemTime::now()
-        .duration_since(
-            UNIX_EPOCH
-        )
-        .unwrap()
-        .as_millis();
+    let millis = millis();
 
     let world = &game_state.world;
 
@@ -316,8 +365,8 @@ fn draw_world(
 
         for screen_x in 0..width {
 
-            let world_x = camera.position.x + screen_x;
-            let world_y = camera.position.y + screen_y;
+            let world_x = camera.position.x + screen_x - width/2;
+            let world_y = camera.position.y + screen_y - height/2;
 
             // Cursor
             if world_x == camera.cursor.x
@@ -336,9 +385,16 @@ fn draw_world(
                 continue;
             }
 
+            // Fog
             if !game_state.is_tile_known(&position) {
                 line += "~";
                 continue
+            }
+            
+            // Item
+            if game_state.items.contains_key(&position) {
+                line += "*";
+                continue;
             }
 
             // Tile
@@ -348,6 +404,12 @@ fn draw_world(
                     y: world_y
                 }
             );
+
+            // Signal
+            if !matches!(tile, Tile::Wall) && game_state.signals.contains_key(&position) {
+                line += "!";
+                continue;
+            }
 
             line += match tile {
                 Tile::Wall => "#",
@@ -388,6 +450,26 @@ fn get_stats(
     stats += "\nNAMES:\n";
     for (name, expr) in &game_state.named_inputs {
         stats += format!("{}: {}\n", name, expr).as_str();
+    }
+
+    stats += "\nItems:\n";
+    if let Some(items) = game_state.items.get(&camera.cursor) {
+        for stack in items {
+            let Ok(item) = item::get_item(stack.id) else { continue };
+            stats += format!("{}: {}\n", item.name, stack.count).as_str();
+        }
+    }
+
+    stats += "\nDrones:\n";
+    if let Some(drones) = game_state.pos_to_drone.get(&camera.cursor) {
+        for id in drones {
+            let Ok(drone) = game_state.get_drone(*id) else { continue };
+            let order_message = match &drone.order {
+                None => format!("No order"),
+                Some(order) => format!("{}", order)
+            };
+            stats += format!("Drone {}: {}\n", id, order_message).as_str();
+        }
     }
 
     stats
@@ -457,10 +539,18 @@ fn draw_command(
     area: Rect,
     ui_state: &UiState,
 ) {
+    //let millis = millis();
+    //let blink = (millis / 500) % 2 == 0; 
+
+    let mut command = ui_state.command.clone();
+    //if blink {
+        command.insert(char_to_byte_idx(command.as_str(), ui_state.cursor_pos), '|');
+    //}
+
     let text=format!(
         "{}\n> {}",
         ui_state.command_output,
-        ui_state.command
+        command
     );
 
     frame.render_widget(

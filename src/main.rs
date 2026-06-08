@@ -39,6 +39,8 @@ fn main() -> std::io::Result<()> {
 
     game_state.known_chunks.insert(ChunkPos{x:0,y:0}, world::KnownChunk::Full);
 
+    game_state.create_item(&pos!(2,2), item::hash_name("testitem"), 15);
+
     println!("Finished main setup");
 
     terminal::game_loop(&mut game_state)
