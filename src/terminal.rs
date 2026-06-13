@@ -3,7 +3,7 @@ use std::{io, thread, time::{Duration, Instant, SystemTime, UNIX_EPOCH}};
 use crossterm::{event::{self, Event, KeyCode, KeyEventKind, KeyModifiers}, execute, terminal::{EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode}};
 use ratatui::{Frame, Terminal, layout::{Constraint, Direction, Layout, Rect}, prelude::CrosstermBackend, widgets::{Block, Borders, Paragraph, Wrap}};
 
-use crate::{command, gamestate::GameState, item, routine::Routine, world::{Position, Tile, World}};
+use crate::{command, gamestate::{ErrorAlert, GameState}, item, routine::Routine, world::{Position, Tile, World}};
 
 pub struct Camera {
     pub position: Position,
@@ -333,7 +333,7 @@ fn render(
     );
 }
 
-fn millis() -> u128 {
+pub fn millis() -> u128 {
     SystemTime::now()
         .duration_since(
             UNIX_EPOCH
@@ -415,6 +415,7 @@ fn draw_world(
                 Tile::Wall => "#",
                 Tile::Empty => "_",
                 Tile::Ground => ".",
+                Tile::Building(_) => "%",
             };
         }
 
@@ -454,8 +455,8 @@ fn get_stats(
 
     stats += "\nItems:\n";
     if let Some(items) = game_state.items.get(&camera.cursor) {
-        for stack in items {
-            let Ok(item) = item::get_item(stack.id) else { continue };
+        for stack in &items.items {
+            let Ok(item) = game_state.registry.get_item(&stack.id) else { continue };
             stats += format!("{}: {}\n", item.name, stack.count).as_str();
         }
     }
@@ -469,6 +470,23 @@ fn get_stats(
                 Some(order) => format!("{}", order)
             };
             stats += format!("Drone {}: {}\n", id, order_message).as_str();
+        }
+    }
+
+    stats += "\nGrids:\n";
+    for (id, grid) in &game_state.grids {
+        stats += format!("{}- Power: {}\n", id, grid.power).as_str();
+    }
+    
+    stats += "\nERRORS:\n";
+    for err in &game_state.errors {
+        match err {
+            ErrorAlert::DroneError(id, err) => {
+                stats += format!("Drone {}: {}\n", id, err).as_str();
+            }
+            ErrorAlert::BuildingError(id, err) => {
+                stats += format!("Building {}: {}\n", id, err).as_str();
+            }
         }
     }
 

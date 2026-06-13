@@ -1,0 +1,166 @@
+use crate::{command::RuntimeError, drone::MAX_BATTERY, gamestate::{GameState, Tick}, item::Inventory, power::{PowerGridConnectionId, PowerGridId}, recipe::{Recipe, RecipeId, RecipeIngredient}, routine::SignalId, world::{self, Position, Tile}};
+
+pub type BuildingId = u32;
+
+#[derive(Debug, Clone)]
+pub struct Building {
+    pub kind: BuildingKind,
+    pub power: Option<PowerGridConnectionId>,
+}
+
+#[derive(Debug, Clone)]
+pub enum BuildingKind {
+    Pylon(Option<SignalId>),
+    Crafter{
+        recipe: Option<RecipeId>, 
+        end: Tick, 
+        inventory: Inventory,
+        kind: CrafterKind,
+    },
+    Charger,
+}
+
+#[derive(Debug, Clone, Default)]
+pub enum CrafterKind {
+    #[default] Assembler,
+    Generator,
+}
+
+impl GameState {
+
+    pub fn create_building(&mut self, pos:Position, building: Building) -> BuildingId {
+        let id = self.next_building_id;
+        self.next_building_id += 1;
+
+        self.buildings.insert(id, building);
+
+        // Add tile
+        let chunk_pos = self.world.world_to_chunk(&pos);
+        let idx = world::tile_index(pos.x, pos.y, self.world.chunk_width);
+
+        let tiles = &mut self.world.chunks.get_mut(&chunk_pos).unwrap().tiles;
+        tiles.remove(idx);
+        tiles.insert(idx, Tile::Building(id));
+
+        id
+    }
+
+    pub fn get_building(&self, id: BuildingId) -> Result<&Building, RuntimeError> {
+        self.buildings.get(&id).ok_or(RuntimeError::NoSuchBuilding(id))
+    }
+
+    pub fn get_building_mut(&mut self, id: BuildingId) -> Result<&mut Building, RuntimeError> {
+        self.buildings.get_mut(&id).ok_or(RuntimeError::NoSuchBuilding(id))
+    }
+
+    pub fn tick_building(&mut self, id: BuildingId, pos:Position) -> Result<(), RuntimeError> {
+        let building = self.get_building(id)?.clone();
+        match building.kind {
+            BuildingKind::Pylon(signal) => {
+                let Some(signal) = signal else {
+                    return Ok(())
+                };
+                for pos in self.get_tiles_in_radius(&pos, 3) {
+                    self.send_signal(signal, &pos, 1);
+                }
+            },
+            BuildingKind::Charger => {
+                let Some(drones) = self.pos_to_drone.get(&pos).cloned() else {
+                    return Ok(())
+                };
+
+                for drone_id in drones {
+                    let drone = self.get_drone(drone_id)?;
+
+                    let difference = MAX_BATTERY - drone.battery;
+                    if difference >= 0 { continue }
+                    let to_charge = if difference < 5 { difference } else { 5 };
+
+                    let Some(connection) = building.power else { continue };
+                    let power = *self.get_power_in_connection(connection)?;
+                    if power >= to_charge {
+                        self.add_power_in_connection(connection, -to_charge)?;
+                        self.get_drone_mut(drone_id)?.battery += to_charge;
+                    }
+                }
+            }
+            BuildingKind::Crafter { recipe, end, .. } => {
+                if end > self.tick {
+                    return Ok(())
+                }
+
+                let Some(recipe_id) = recipe else {
+                    return Ok(())
+                };
+                let recipe = self.registry.get_recipe(&recipe_id)?.clone();
+
+                let tick = self.tick;
+                let power = match building.power {
+                    None => None,
+                    Some(id) => Some(*self.get_power_in_connection(id)?)
+                };
+
+                // Add outputs for completed recipe
+                if end == tick {
+                    let mut item_outputs = Vec::new();
+                    let mut power_output = 0;
+
+                    for output in recipe.outputs {
+                        use RecipeIngredient::*;
+                        match output {
+                            Item(stack) => item_outputs.push(stack.clone()),
+                            Power(power) => power_output += power,
+                        }
+                    }
+
+                    let inventory = match &mut self.get_building_mut(id)?.kind {
+                        BuildingKind::Crafter{inventory, ..} => inventory,
+                        _ => unreachable!(),
+                    };
+
+                    inventory.add_all(item_outputs);
+                    if let Some(power) = building.power {
+                        self.add_power_in_connection(power, power_output)?;
+                    }
+                }
+
+                // Check for inputs for next round of recipe
+                let mut item_inputs = Vec::new();
+                let mut power_input = 0;
+
+                for input in recipe.inputs {
+                    use RecipeIngredient::*;
+                    match input {
+                        Item(stack) => item_inputs.push(stack.clone()),
+                        Power(power) => power_input += power,
+                    }
+                }
+
+                let has_enough_power = match power {
+                    None => power_input <= 0,
+                    Some(power) => power >= power_input,
+                };
+
+                let (end, inventory) = match &mut self.get_building_mut(id)?.kind {
+                    BuildingKind::Crafter{inventory, end, ..} => (end, inventory),
+                    _ => unreachable!(),
+                };
+
+                if has_enough_power && inventory.contains_all(&item_inputs) {
+                    *end = tick + recipe.duration;
+
+                    // Remove input items
+                    inventory.remove_all(item_inputs);
+                    
+                    // Remove power
+                    if let Some(power) = building.power {
+                        self.add_power_in_connection(power, -power_input)?;
+                    }
+                }
+                
+            },
+        }
+        Ok(())
+    }
+
+}

@@ -2,6 +2,8 @@ use rand::prelude::*;
 
 use std::{collections::{HashMap, HashSet}, fmt};
 
+use crate::{building::BuildingId, gamestate::Registry};
+
 #[derive(Debug, Clone, Default, Eq, Hash, PartialEq)]
 pub struct Position {
     pub x:i32,
@@ -39,7 +41,7 @@ macro_rules! pos {
     };
 }
 
-#[derive(Debug, Clone, Eq, Hash, PartialEq)]
+#[derive(Debug, Clone, Eq, Hash, PartialEq, PartialOrd, Ord)]
 pub struct ChunkPos {
     pub x:i32,
     pub y:i32,
@@ -61,24 +63,44 @@ pub struct Path {
     pub points: Vec<Position>
 }
 
+#[derive(Debug, Clone, Eq, Hash, PartialEq)]
 pub enum Tile {
     Wall,
     Empty,
     Ground,
+    Building(BuildingId),
+}
+
+#[derive(Debug, Clone, Eq, Hash, PartialEq)]
+pub enum Biome {
+    Maze,
+    Random,
+    Rooms,
 }
 
 pub type ChunkId = i32;
+
+pub const CHUNK_SIZE: i32 = 16;
 
 pub struct Chunk {
     pub id:ChunkId,
     pub pos: ChunkPos,
     pub tiles: Vec<Tile>,
+    pub biome: Biome,
 }
 
 pub fn tile_index(x: i32, y: i32, width: i32) -> usize {
     (y * width + x) as usize
 }
 
+pub fn index_pos(idx: usize, width: i32) -> RelativePos {
+    let width = width as usize;
+    let x = idx % width;
+    let y = idx / width;
+    RelativePos{x:x as i32,y:y as i32}
+}
+
+#[derive(Default)]
 pub struct World {
     pub chunks: HashMap<ChunkPos, Chunk>,
     pub generated: HashSet<ChunkPos>,
@@ -86,16 +108,20 @@ pub struct World {
     pub chunk_height: i32,
 
     pub last_chunk_id: ChunkId,
+    pub seed: u64,
 }
 
 impl World {
-    pub fn new(chunk_width:i32, chunk_height:i32) -> Self {
-        World {
+    pub fn new(chunk_width:i32, chunk_height:i32, seed: u64, registry: &Registry) -> Self {
+        let mut world = World {
             chunks:HashMap::new(),
             generated:HashSet::new(),
             chunk_width,chunk_height,
             last_chunk_id:0,
-        }
+            seed,
+        };
+        world.try_generate(ChunkPos{x:0,y:0}, registry);
+        world
     }
 
     pub fn chunk_to_world(&self, chunk_pos:&ChunkPos) -> Position {
@@ -115,29 +141,88 @@ impl World {
         Position{x:relative.x + chunk_world.x, y:relative.y + chunk_world.y}
     }
 
-    pub fn try_generate(&mut self, chunk: ChunkPos) {
+    pub fn try_generate(&mut self, chunk: ChunkPos, registry: &Registry) {
         if !self.generated.contains(&chunk) {
-            self.generate(chunk)
+            self.generate_rooms(chunk)
         }
     }
 
-    pub fn generate(&mut self, chunk_pos:ChunkPos) {
+    pub fn generate_tile(&self, biome: &Biome, x:i32, y:i32, chunk_pos:&ChunkPos, rng:&mut ThreadRng) -> Tile {
+        match biome {
+            Biome::Random => {
+                if rng.random_bool(1.0 / 6.0) {
+                    Tile::Wall
+                } else {
+                    Tile::Ground
+                }
+            }
+            Biome::Maze => {
+                if self.is_maze_wall(x, y, chunk_pos, CHUNK_SIZE) {
+                    Tile::Wall
+                } else {
+                    Tile::Ground
+                }
+            }
+            _ => todo!()
+        }
+    }
+
+    pub fn is_maze_wall(&self, x: i32, y: i32, chunk_pos: &ChunkPos, chunk_size: i32) -> bool {
+        // Seed from chunk position only - so all tiles in a chunk share the same line
+        let seed = self.chunk_seed(chunk_pos);
+        let mut chunk_rng = SmallRng::seed_from_u64(seed);
+
+        let is_horizontal = chunk_rng.random_bool(0.5);
+        // Pick the wall line's fixed coordinate within [0, chunk_size)
+        let wall_line = chunk_rng.random_range(0..chunk_size);
+
+        // Local coords within the chunk
+        let local_x = x.rem_euclid(chunk_size);
+        let local_y = y.rem_euclid(chunk_size);
+
+        if is_horizontal {
+            local_y == wall_line   // one full row of walls
+        } else {
+            local_x == wall_line   // one full column of walls
+        }
+    }
+
+    /// Mix chunk coordinates into a stable u64 seed.
+    pub fn chunk_seed(&self, chunk_pos: &ChunkPos) -> u64 {
+        let cx = chunk_pos.x as u64;
+        let cy = chunk_pos.y as u64;
+
+        // Szudzik pairing with wrapping arithmetic
+        let paired = if cx >= cy {
+            cx.wrapping_mul(cx).wrapping_add(cx).wrapping_add(cy)
+        } else {
+            cy.wrapping_mul(cy).wrapping_add(cx)
+        };
+
+        // xor-shift mix to spread bits
+        let mut h = paired ^ 0x9e3779b97f4a7c15 ^ self.seed;
+        h = (h ^ (h >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
+        h = (h ^ (h >> 27)).wrapping_mul(0x94d049bb133111eb);
+        h ^ (h >> 31)
+    }
+
+    pub fn generate(&mut self, chunk_pos:ChunkPos, registry: &Registry) {
         let mut rng = rand::rng();
+
+        let biome = Biome::Maze;
 
         let mut chunk = Chunk {
             id: self.last_chunk_id,
             pos: chunk_pos.clone(),
             tiles: Vec::new(),
+            biome: biome.clone(),
         };
 
         // Add random walls
         for y in 0..self.chunk_height {
             for x in 0..self.chunk_width {
-                if rng.random_bool(1.0 / 6.0) {
-                    chunk.tiles.push(Tile::Wall)
-                } else {
-                    chunk.tiles.push(Tile::Ground)
-                }
+                let tile = self.generate_tile(&biome, x, y, &chunk_pos, &mut rng);
+                chunk.tiles.push(tile)
             }
         }
 

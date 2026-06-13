@@ -1,6 +1,6 @@
 use rand::RngExt;
 
-use crate::{command::Order, gamestate::{GameState, Routines}, item::ItemStack, routine::RoutineInstance, world::Position};
+use crate::{command::Order, gamestate::{GameState, Routines}, item::ItemStack, power::Power, routine::RoutineInstance, world::Position};
 
 pub type DroneId = u32;
 pub type DroneGroupId = u32;
@@ -30,9 +30,11 @@ pub struct Drone {
     pub flags: Flag,
     pub order: Option<Order>,
     pub routine_depth: Vec<DroneOrderIndex>,
-    pub battery: i32,
+    pub battery: Power,
     pub held_item: Option<ItemStack>,
 }
+
+pub const MAX_BATTERY: Power = 1000;
 
 impl Drone {
 
@@ -42,7 +44,7 @@ impl Drone {
             flags: 0,
             order: None,
             routine_depth: Vec::new(),
-            battery: 100,
+            battery: MAX_BATTERY,
             held_item: None,
         }
     }
@@ -121,7 +123,7 @@ impl Drone {
                 }
             }
         }
-        panic!("WASNT A ROUTINE IDX AT DEPTH {}", depth)
+        panic!("WASNT A ROUTINE IDX AT DEPTH {}: \n {:?}", depth, self.routine_depth)
     }
 
     pub fn inc_routine_idx(&mut self) {
@@ -130,30 +132,6 @@ impl Drone {
         };
         *idx += 1;
     }
-/*
-    pub fn get_next_order(&self, game_state: &GameState) -> Option<Order> {
-        if self.routine_depth.is_empty() {
-            return None
-        }
-
-        let mut current = Order::NoOp;
-        for index in &self.routine_depth {
-            let next = match &current {
-                Order::Do(routine) => {
-                    let routine = game_state.get_routine(routine.id).unwrap();
-                    routine.orders.get(*index).unwrap().clone()
-                }
-                Order::Loop(sub) | Order::If(_, sub) | 
-                Order::While(_, sub) => {
-                    *sub.clone()
-                }
-                other => other.clone()
-            };
-            current = next;
-        }
-
-        Some(current)
-    } */
 
 }
 

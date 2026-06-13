@@ -1,6 +1,23 @@
+use core::fmt;
 use std::collections::{HashMap, HashSet};
 
-use crate::{command::{Condition, DroneProvider, Expression, NumberProvider, Order, PositionProvider, RuntimeError}, drone::{Drone, DroneAction, DroneGroup, DroneGroupId, DroneId, DroneOrderIndex, FLAG_PAUSED}, event::Event, item::{ItemId, ItemStack}, pos, routine::{Routine, RoutineId, SignalId}, terminal::{Camera, UiState}, world::{ChunkId, ChunkPos, KnownChunk, Position, Tile, World}};
+use crate::{building::{Building, BuildingId, BuildingKind, CrafterKind}, command::{Condition, DroneProvider, Expression, NumberProvider, Order, OrderProvider, PositionProvider, RuntimeError}, drone::{Drone, DroneAction, DroneGroup, DroneGroupId, DroneId, DroneOrderIndex, FLAG_PAUSED}, event::Event, item::{Inventory, Item, ItemId, ItemStack}, pos, power::{PowerGrid, PowerGridConnection, PowerGridConnectionId, PowerGridId}, recipe::{Recipe, RecipeId}, routine::{Routine, RoutineId, SignalId}, terminal::{Camera, UiState}, world::{self, ChunkId, ChunkPos, KnownChunk, Position, Tile, World}};
+
+
+#[derive(Debug, Clone)]
+pub enum RegistryError {
+    NoSuchItem(ItemId),
+    NoSuchRecipe(RecipeId),
+}
+impl fmt::Display for RegistryError {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        use RegistryError::*;
+        match self {
+            NoSuchItem(id) => write!(f, "NO SUCH ITEM ID: {}", id),
+            NoSuchRecipe(id) => write!(f, "NO SUCH RECIPE ID: {}", id),
+        }
+    }
+}
 
 pub type Tick = u128;
 
@@ -13,12 +30,40 @@ pub enum OrderStatus {
 
 #[derive(Debug, Clone, Eq, PartialEq, Hash)]
 pub struct Signal {
-    id: SignalId,
-    end: Tick,
+    pub id: SignalId,
+    pub end: Tick,
 }
 
+#[derive(Debug, Clone)]
+pub enum ErrorAlert {
+    DroneError(DroneId, RuntimeError),
+    BuildingError(BuildingId, RuntimeError),
+}
+
+#[derive(Default)]
+pub struct Registry {
+    pub items: HashMap<ItemId, Item>,
+    pub recipes: HashMap<RecipeId, Recipe>,
+}
+
+impl Registry {
+    pub fn new() -> Self {
+        Registry {
+            items: HashMap::new(),
+            recipes: HashMap::new(),
+        }
+    }
+
+    pub fn init(&mut self) {
+        self.init_items();
+        self.init_recipes();
+    }
+}
+
+#[derive(Default)]
 pub struct GameState {
     pub world: World,
+    pub registry: Registry,
     
     pub tick: Tick,
     pub events: HashMap<Tick, Vec<Event>>,
@@ -28,7 +73,7 @@ pub struct GameState {
     pub last_drone_id: DroneId,
     pub pos_to_drone: HashMap<Position, HashSet<DroneId>>,
 
-    pub items: HashMap<Position, Vec<ItemStack>>,
+    pub items: HashMap<Position, Inventory>,
     
     pub selected_drones: HashSet<DroneId>,
     pub selected_drone_group: Option<DroneGroupId>,
@@ -36,12 +81,21 @@ pub struct GameState {
     pub known_chunks: HashMap<ChunkPos, KnownChunk>,
 
     pub signals: HashMap<Position, Vec<Signal>>,
+
+    pub buildings: HashMap<BuildingId, Building>,
+    pub next_building_id: BuildingId,
+    pub grids: HashMap<PowerGridId, PowerGrid>,
+    pub next_grid_id: PowerGridId,
+    pub grid_connections: HashMap<PowerGridConnectionId, PowerGridConnection>,
+    pub next_grid_connection_id: PowerGridConnectionId,
     
     pub routines: HashMap<RoutineId, Routine>,
     pub editing_routine: Option<RoutineId>,
     pub last_routine_id: RoutineId,
 
     pub named_inputs: HashMap<String, Expression>,
+
+    pub errors: Vec<ErrorAlert>,
 
     pub paused: bool,
 }
@@ -50,25 +104,36 @@ pub type Routines = HashMap<RoutineId, Routine>;
 
 impl GameState {
 
-    pub fn new(world:World) -> Self {
+    pub fn new(world:World, registry:Registry) -> Self {
         GameState{
-            world,
-            tick:0,
-            events:HashMap::new(),
-            drones: HashMap::new(),
-            drone_groups: HashMap::new(),
-            selected_drones: HashSet::new(),
-            selected_drone_group: None,
-            pos_to_drone: HashMap::new(),
-            known_chunks: HashMap::new(),
-            items: HashMap::new(),
-            signals: HashMap::new(),
-            routines: HashMap::new(),
-            last_routine_id: 0,
-            named_inputs: HashMap::new(),
-            editing_routine:None,
-            paused: false,
-            last_drone_id: 0,
+            world, registry,
+            ..Default::default()
+        }
+    }
+
+    pub fn tick_tile(&mut self, pos: Position) {
+        let tile = self.world.get_tile(&pos).clone();
+        match tile {
+            Tile::Building(id) => {
+                if let Err(error) = self.tick_building(id, pos) {
+                    self.errors.push(ErrorAlert::BuildingError(id, error))
+                }
+            }
+            _ => {}
+        }
+    }
+
+    pub fn process_chunks(&mut self) {
+        let mut sorted: Vec<ChunkPos> = self.world.chunks.keys().cloned().collect();
+        sorted.sort();
+
+        for chunk_pos in sorted {
+            let chunk = self.world.chunks.get(&chunk_pos).unwrap();
+            for idx in 0..chunk.tiles.len() {
+                let relative = world::index_pos(idx, self.world.chunk_width);
+                let pos = self.world.relative_to_world(&relative, &chunk_pos);
+                self.tick_tile(pos);
+            }
         }
     }
 
@@ -98,11 +163,16 @@ impl GameState {
 
     pub fn tick(&mut self, ui:&mut UiState, camera:&mut Camera) {
         self.tick += 1;
+        self.errors.clear();
+
         for id in 0..self.last_drone_id {
             if self.drones.contains_key(&id) {
-                self.tick_drone(id, camera);
+                if let Err(error) = self.tick_drone(id, camera) {
+                    self.errors.push(ErrorAlert::DroneError(id, error))
+                }
             }
         }
+
         self.clear_signals();
     }
 
@@ -113,8 +183,8 @@ impl GameState {
         });
     }
 
-    pub fn send_signal(&mut self, id: SignalId, pos: &Position) {
-        let end = self.tick + 10;
+    pub fn send_signal(&mut self, id: SignalId, pos: &Position, duration: Tick) {
+        let end = self.tick + duration;
         let signal = Signal{id, end};
 
         self.signals
@@ -140,8 +210,8 @@ impl GameState {
 
         self.items
             .entry(pos.clone())
-            .or_insert_with(Vec::new)
-            .push(stack);
+            .or_insert_with(Inventory::new)
+            .add(stack);
     }
 
     pub fn is_tile_known(&self, pos: &Position) -> bool {
@@ -161,43 +231,58 @@ impl GameState {
             Tile::Wall => "Wall",
             Tile::Ground => "Ground",
             Tile::Empty => "Empty",
+            Tile::Building(id) => {
+                let building = self.get_building(*id).unwrap();
+                match &building.kind {
+                    BuildingKind::Charger => "Charger",
+                    BuildingKind::Pylon(_) => "Pylon",
+                    BuildingKind::Crafter { kind, .. } => match kind {
+                        CrafterKind::Generator => "Generator",
+                        CrafterKind::Assembler => "Assembler",
+                    },
+                }
+            },
             //_ => todo!()
         }
     }
 
-    pub fn tile_blocks_scanner(tile: &Tile) -> bool {
+    pub fn does_tile_block_scanner(tile: &Tile) -> bool {
         matches!(tile, Tile::Wall | Tile::Empty)
     }
 
-    pub fn get_tiles_in_radius(&self, center:&Position, radius:u8) -> HashSet<Position> {
-        let mut seen = HashSet::new();
-        let mut next = vec![center.clone()];
-        let mut index = 0;
+    pub fn get_tiles_in_radius(&self, center: &Position, radius: u8) -> Vec<Position> {
+        let r = radius as i32;
+        let size = (r * 2 + 1) as usize;
+        let mut seen = vec![false; size * size]; // flat grid, no hashing
+        let mut result = Vec::new();
+        let mut queue = Vec::new();
 
-        for _ in 0..radius {
-            let len = next.len();
-            while index < len {
-                let pos = next[index].clone();
-                index += 1;
+        let idx = |dx: i32, dy: i32| (dy + r) as usize * size + (dx + r) as usize;
 
-                if seen.contains(&pos) {
-                    continue;
+        seen[idx(0, 0)] = true;
+        queue.push((0i32, 0i32));
+        let mut head = 0;
+
+        while head < queue.len() {
+            let (dx, dy) = queue[head];
+            head += 1;
+
+            result.push(pos!(center.x + dx, center.y + dy));
+
+            if Self::does_tile_block_scanner(self.world.get_tile(&pos!(center.x + dx, center.y + dy))) {
+                continue;
+            }
+
+            // Add adjacent if unseen
+            for (ndx, ndy) in [(dx, dy-1), (dx, dy+1), (dx+1, dy), (dx-1, dy)] {
+                if ndx*ndx + ndy*ndy <= r*r && !seen[idx(ndx, ndy)] {
+                    seen[idx(ndx, ndy)] = true;
+                    queue.push((ndx, ndy));
                 }
-
-                seen.insert(pos.clone());
-
-                if Self::tile_blocks_scanner(self.world.get_tile(&pos)) {
-                    continue;
-                }
-
-                next.push(pos!(pos.x, pos.y - 1));
-                next.push(pos!(pos.x, pos.y + 1));
-                next.push(pos!(pos.x + 1, pos.y));
-                next.push(pos!(pos.x - 1, pos.y));
             }
         }
 
-        seen
+        result
     }
 
     pub fn know_tile(&mut self, pos:Position) {
@@ -218,7 +303,16 @@ impl GameState {
         }
     } 
 
-    pub fn try_move(&mut self, id: DroneId, pos:Position) {
+    pub fn check_destination(&self, pos:&Position) -> Result<(), RuntimeError> {
+        match self.world.get_tile(pos) {
+            Tile::Wall => Err(RuntimeError::DestinationWall(pos.clone())),
+            _ => Ok(())
+        }
+    }
+
+    pub fn try_move(&mut self, id: DroneId, pos:Position) -> Result<(), RuntimeError> {
+        self.check_destination(&pos)?;
+
         let old_pos = &self.drones.get(&id).unwrap().pos;
         
         match self.pos_to_drone.get_mut(old_pos) {
@@ -243,15 +337,17 @@ impl GameState {
         
         // Know new tiles
         let chunk = self.world.world_to_chunk(&pos);
-        self.world.try_generate(ChunkPos{x:chunk.x, y:chunk.y + 1});
-        self.world.try_generate(ChunkPos{x:chunk.x, y:chunk.y - 1});
-        self.world.try_generate(ChunkPos{x:chunk.x + 1, y:chunk.y});
-        self.world.try_generate(ChunkPos{x:chunk.x - 1, y:chunk.y});
+        self.world.try_generate(ChunkPos{x:chunk.x, y:chunk.y + 1}, &self.registry);
+        self.world.try_generate(ChunkPos{x:chunk.x, y:chunk.y - 1}, &self.registry);
+        self.world.try_generate(ChunkPos{x:chunk.x + 1, y:chunk.y}, &self.registry);
+        self.world.try_generate(ChunkPos{x:chunk.x - 1, y:chunk.y}, &self.registry);
 
         let vis = self.get_tiles_in_radius(&pos, 4);
         for tile in vis {
             self.know_tile(tile);
         }
+
+        Ok(())
     }
 
     pub fn tick_drone(&mut self, id: DroneId, camera:&mut Camera) -> Result<(), RuntimeError>{
@@ -269,7 +365,7 @@ impl GameState {
                 drone.routine_depth.clear();
                 drone.order = None
             },
-            //Err(_) => drone.set_flag(FLAG_PAUSED),
+            Err(err) => return Err(err),
             _ => {}
         }
 
@@ -295,6 +391,17 @@ impl GameState {
                 .distance_to(&self.evaluate_pos(pos2, origin, camera)?)
             ),
             Battery => Ok(self.get_drone(drone)?.battery as i64)
+        }
+    }
+
+    pub fn evaluate_order(&self, order: &OrderProvider) -> Result<Order, RuntimeError> {
+        match order {
+            OrderProvider::Order(order) => Ok(order.clone()),
+            OrderProvider::OrderOf(drone) => {
+                let drone = self.evaluate_drone(drone)?;
+                let order = &self.get_drone(drone)?.order;
+                Ok(order.clone().unwrap_or(Order::NoOp))
+            }
         }
     }
     
@@ -323,6 +430,18 @@ impl GameState {
             Recieve(signal) => {
                 Ok(self.get_signals(origin).contains(signal))
             },
+            IsTile(pos, tile) => {
+                let pos = self.evaluate_pos(pos, origin, camera)?;
+                if !self.is_tile_known(&pos) {
+                    return Err(RuntimeError::TileUnknown(pos))
+                }
+                Ok(matches!(self.world.get_tile(&pos), tile))
+            }
+            OrderMatches(ord1, ord2) => {
+                let ord1 = self.evaluate_order(&ord1)?;
+                let ord2 = self.evaluate_order(&ord2)?;
+                Ok(ord1 == ord2)
+            }
         }
     }
 
@@ -350,18 +469,29 @@ impl GameState {
                     drone.add_depth();
                 }
 
+                // Move x
                 let pos = self.evaluate_pos(&pos, &drone.pos, camera)?;
-                if pos.x > drone.pos.x {
-                    self.try_move(id, pos!(drone.pos.x + 1, drone.pos.y));
+                let res_x = if pos.x > drone.pos.x {
+                    Some(self.try_move(id, pos!(drone.pos.x + 1, drone.pos.y)))
                 } else if pos.x < drone.pos.x {
-                    self.try_move(id, pos!(drone.pos.x - 1, drone.pos.y));
-                }
+                    Some(self.try_move(id, pos!(drone.pos.x - 1, drone.pos.y)))
+                } else { None };
 
+                // Move y
                 let drone_pos = self.get_drone(id)?.pos.clone();
-                if pos.y > drone_pos.y {
-                    self.try_move(id, pos!(drone_pos.x, drone_pos.y + 1));
+                let res_y = if pos.y > drone_pos.y {
+                    Some(self.try_move(id, pos!(drone_pos.x, drone_pos.y + 1)))
                 } else if pos.y < drone.pos.y {
-                    self.try_move(id, pos!(drone_pos.x, drone_pos.y - 1));
+                    Some(self.try_move(id, pos!(drone_pos.x, drone_pos.y - 1)))
+                } else { None };
+
+                // If both obstructed, cry out in pain
+                match (res_x, res_y) {
+                    (None, Some(Err(err))) | (Some(Err(err)), None) |
+                    (Some(Err(err)), Some(Err(_))) => {
+                        return Err(err)
+                    }
+                    _ => {}
                 }
 
                 let drone_pos = self.get_drone(id)?.pos.clone();
@@ -380,8 +510,10 @@ impl GameState {
                     let drone = self.get_drone_mut(id)?;
                     drone.add_depth();
                 }
+                
+                let order = self.evaluate_order(&order)?;
 
-                match self.execute_order(*order, id, depth + 1, camera)? {
+                match self.execute_order(order, id, depth + 1, camera)? {
                     OrderStatus::Break => {
 
                         let drone = self.get_drone_mut(id)?;
@@ -399,6 +531,7 @@ impl GameState {
                 }
                 
                 // Execute order at routine index
+                let drone = self.get_drone(id)?;
                 let mut routine_index = *drone.get_routine_idx(depth);
                 let routine = self.routines.get(&routine.id).cloned().unwrap();
                 let order = routine.orders.get(routine_index).unwrap();
@@ -410,13 +543,17 @@ impl GameState {
                         let drone = self.get_drone_mut(id)?;
                         drone.inc_routine_idx();
                         routine_index += 1;
-
+                    }
+                    OrderStatus::Break => {
+                        let drone = self.get_drone_mut(id)?;
+                        drone.decrease_depth();
+                        return Ok(OrderStatus::Break)
                     }
                     _ => {}
                 }
 
                 // Determine if routine is finished
-                let drone = self.drones.get_mut(&id).unwrap();
+                let drone = self.get_drone_mut(id)?;
                 if routine.orders.len() <= routine_index {
                     drone.decrease_depth();
                     OrderStatus::Completed
@@ -443,8 +580,10 @@ impl GameState {
                         return Ok(OrderStatus::Completed)
                     }
                 }
+                
+                let order = self.evaluate_order(&order)?;
 
-                self.execute_order(*order, id, depth + 1, camera)?;
+                self.execute_order(order, id, depth + 1, camera)?;
                 OrderStatus::Working
             },
             If(cond, order) => {
@@ -459,12 +598,14 @@ impl GameState {
                         return Ok(OrderStatus::Completed)
                     }
                 }
+                
+                let order = self.evaluate_order(&order)?;
 
-                self.execute_order(*order, id, depth + 1, camera)?
+                self.execute_order(order, id, depth + 1, camera)?
             },
             Send(signal) => {
                 for tile in self.get_tiles_in_radius(&drone.pos, 3) {
-                    self.send_signal(signal, &tile);
+                    self.send_signal(signal, &tile, 10);
                 }
                 OrderStatus::Completed
             },
@@ -510,11 +651,13 @@ impl GameState {
                 OrderStatus::Completed
             }
             Switch(order) => {
+                let order = self.evaluate_order(&order)?;
                 let drone = self.get_drone_mut(id)?;
-                drone.order = Some(*order);
+                drone.order = Some(order);
                 drone.routine_depth.clear();
                 OrderStatus::Working
             }
+            Throw(error) => return Err(RuntimeError::Throw(error)),
             _ => todo!()
         };
         Ok(res)

@@ -1,6 +1,6 @@
 use std::{collections::HashMap, fmt, iter::Peekable, vec::IntoIter};
 
-use crate::{drone::{DroneAction, DroneGroupId, DroneId}, gamestate::{GameState, Tick}, routine::{Routine, RoutineId, RoutineInstance, RoutineVariable, SignalId}, terminal::Camera, world::{Path, Position}};
+use crate::{building::BuildingId, drone::{DroneAction, DroneGroupId, DroneId}, gamestate::{GameState, RegistryError, Tick}, power::PowerGridId, routine::{Routine, RoutineId, RoutineInstance, RoutineVariable, SignalId}, terminal::Camera, world::{Path, Position, Tile}};
 
 #[derive(Debug, Clone)]
 pub enum ParseError {
@@ -34,12 +34,18 @@ pub enum RuntimeError {
     NoSuchDrone(DroneId),
     NoSuchRoutine(RoutineId),
     NoSuchGroup(DroneGroupId),
+    NoSuchBuilding(BuildingId),
+    NoSuchGrid(PowerGridId),
     InvalidPosition(Position),
     ////InvalidPath(Path),
     NameNotFound(String),
     AlreadyExistsRoutine(RoutineId),
     Parse(ParseError),
+    Registry(RegistryError),
     RoutineIndexOOB(usize),
+    DestinationWall(Position),
+    TileUnknown(Position),
+    Throw(String),
 }
 impl fmt::Display for RuntimeError {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
@@ -49,18 +55,24 @@ impl fmt::Display for RuntimeError {
             NoSuchDrone(id) => write!(f, "DRONE DOES NOT EXIST: {}", *id),
             NoSuchRoutine(id) => write!(f, "ROUTINE DOES NOT EXIST: {}", *id),
             NoSuchGroup(id) => write!(f, "GROUP DOES NOT EXIST: {}", *id),
+            NoSuchBuilding(id) => write!(f, "BUILDING DOES NOT EXIST: {}", *id),
+            NoSuchGrid(id) => write!(f, "POWER GRID DOES NOT EXIST: {}", *id),
             AlreadyExistsRoutine(id) => write!(f, "ROUTINE ALREADY EXISTS: {}", *id),
             InvalidPosition(position) => write!(f, "INVALID POSITION: ({},{})", position.x, position.y),
             //InvalidPath(path) => write!(f, "INVALID PATH: {}", todo!()),
             NameNotFound(name) => write!(f, "NAME NOT FOUND: {}", name),
             Parse(err) => write!(f, "{}", err),
+            Registry(err) => write!(f, "{}", err),
             RoutineIndexOOB(index) => write!(f, "{} OUT OF BOUNDS", index),
+            DestinationWall(pos) => write!(f, "{} IS A WALL", pos),
+            TileUnknown(pos) => write!(f, "{} IS UNKNOWN", pos),
+            Throw(message) => write!(f, "{}", message),
         }
     }
 }
 
 pub enum ParsedCommand {
-    Order(DroneProvider, Order),
+    Order(DroneProvider, OrderProvider),
     Select(DroneProvider),
     GroupAdd(DroneProvider, DroneGroupId),
     GroupRemove(DroneProvider, DroneGroupId),
@@ -79,8 +91,8 @@ pub enum ParsedCommand {
 pub enum RoutineEditCommand {
     Finish,
     Remove(Option<usize>),
-    Add(Option<usize>, Order),
-    Replace(usize, Order),
+    Add(Option<usize>, OrderProvider),
+    Replace(usize, OrderProvider),
 }
 
 pub enum CamCommand {
@@ -118,6 +130,21 @@ impl fmt::Display for NumberProvider {
 }
 
 #[derive(Debug, Clone, Eq, Hash, PartialEq)]
+pub enum OrderProvider {
+    Order(Order),
+    OrderOf(DroneProvider),
+}
+impl fmt::Display for OrderProvider {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        use OrderProvider::*;
+        match self {
+            Order(ord) => write!(f, "{}", ord),
+            OrderOf(drone) => write!(f, "Order of drone {}", drone),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Eq, Hash, PartialEq)]
 pub enum Condition {
     LT(NumberProvider, NumberProvider),
     LTE(NumberProvider, NumberProvider),
@@ -127,6 +154,8 @@ pub enum Condition {
     And(Box<Condition>, Box<Condition>),
     Bool(bool),
     Recieve(SignalId),
+    IsTile(PositionProvider, Tile),
+    OrderMatches(Box<OrderProvider>, Box<OrderProvider>),
 }
 impl fmt::Display for Condition {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
@@ -140,6 +169,8 @@ impl fmt::Display for Condition {
             Or(cond1, cond2) => write!(f, "({} or {})", cond1, cond2),
             Bool(val) => write!(f, "{}", val),
             Recieve(signal) => write!(f, "Recieve {}", signal),
+            IsTile(pos, tile) => write!(f, "Is {:?} at {}", tile, pos),
+            OrderMatches(ord1, ord2) => write!(f, "Orders match: {}, {}", *ord1, *ord2),
         }
     }
 }
@@ -233,13 +264,14 @@ pub enum Order {
     NoOp,
     Wait(Tick, Tick),
     Move(PositionProvider),
-    Loop(Box<Order>),
-    While(Condition, Box<Order>),
+    Loop(Box<OrderProvider>),
+    While(Condition, Box<OrderProvider>),
     Do(RoutineInstance),
-    If(Condition, Box<Order>),
-    Switch(Box<Order>),
+    If(Condition, Box<OrderProvider>),
+    Switch(Box<OrderProvider>),
     Send(SignalId),
     Act(DroneAction),
+    Throw(String),
     Break,
 }
 impl fmt::Display for Order {
@@ -247,7 +279,7 @@ impl fmt::Display for Order {
         use Order::*;
         match self {
             NoOp => write!(f, "NoOp"),
-            Wait(ticks, end) => write!(f, "Wait {} ticks", ticks),
+            Wait(ticks, _) => write!(f, "Wait {} ticks", ticks),
             Move(pos) => write!(f, "Move to {}", pos),
             Loop(order) => write!(f, "Loop \"{}\"", *order),
             While(cond, order) => write!(f, "{} while {}", *order, cond),
@@ -257,7 +289,8 @@ impl fmt::Display for Order {
             Act(DroneAction::Charge) => write!(f, "Charge"),
             Switch(order) => write!(f, "Switch order to \"{}\"", order),
             Send(signal) => write!(f, "Send Signal {}", signal),
-            _ => todo!()
+            Throw(error) => write!(f, "Throw {}", error),
+            other => write!(f, "{:?}", other),
         }
     }
 }
@@ -321,6 +354,34 @@ pub fn parse_expression(tokens: &mut Tokens, game_state: &GameState, camera: &Ca
                     invalid => return Err(ParseError::Unexpected(invalid, "delta Y".into()))
                 };
                 Expression::Position(PositionProvider::Vec(Position{x:x,y:y}))
+            }
+            "up" => {
+                let dist = match parse_expression(tokens, game_state, camera)? {
+                    Expression::Number(NumberProvider::Num(val)) => val as i32,
+                    invalid => return Err(ParseError::Unexpected(invalid, "distance".into()))
+                };
+                Expression::Position(PositionProvider::Vec(Position{x:0,y:-dist}))
+            }
+            "down" => {
+                let dist = match parse_expression(tokens, game_state, camera)? {
+                    Expression::Number(NumberProvider::Num(val)) => val as i32,
+                    invalid => return Err(ParseError::Unexpected(invalid, "distance".into()))
+                };
+                Expression::Position(PositionProvider::Vec(Position{x:0,y:dist}))
+            }
+            "left" => {
+                let dist = match parse_expression(tokens, game_state, camera)? {
+                    Expression::Number(NumberProvider::Num(val)) => val as i32,
+                    invalid => return Err(ParseError::Unexpected(invalid, "distance".into()))
+                };
+                Expression::Position(PositionProvider::Vec(Position{x:-dist,y:0}))
+            }
+            "right" => {
+                let dist = match parse_expression(tokens, game_state, camera)? {
+                    Expression::Number(NumberProvider::Num(val)) => val as i32,
+                    invalid => return Err(ParseError::Unexpected(invalid, "distance".into()))
+                };
+                Expression::Position(PositionProvider::Vec(Position{x:dist,y:0}))
             }
             "target" => {
                 let id = match parse_expression(tokens, game_state, camera)? {
@@ -388,10 +449,17 @@ pub fn parse_expression(tokens: &mut Tokens, game_state: &GameState, camera: &Ca
     Ok(expr)
 }
 
-pub fn parse_order(tokens: &mut Tokens, game_state: &GameState, camera: &Camera) -> Result<Order, ParseError> {
-    let routine = match tokens.next() {
+pub fn parse_order(tokens: &mut Tokens, game_state: &GameState, camera: &Camera) -> Result<OrderProvider, ParseError> {
+    let order = match tokens.next() {
         None => return Err(ParseError::NoOrder),
         Some(keyword) => match keyword.as_str() {
+            "orderof" => {
+                let drone = match parse_expression(tokens, game_state, camera)? {
+                    Expression::Drone(val) => val,
+                    invalid => return Err(ParseError::Unexpected(invalid, "drone".into()))
+                };
+                return Ok(OrderProvider::OrderOf(drone))
+            }
             "move" => {
                 let pos = match parse_expression(tokens, game_state, camera)? {
                     Expression::Position(val) => val,
@@ -419,8 +487,8 @@ pub fn parse_order(tokens: &mut Tokens, game_state: &GameState, camera: &Camera)
                 let order = parse_order(tokens, game_state, camera)?;
                 Order::Switch(Box::new(order))
             }
-            "stopall" => {
-                Order::Switch(Box::new(Order::NoOp))
+            "stop" => {
+                Order::Switch(Box::new(OrderProvider::Order(Order::NoOp)))
             }
             "send" => {
                 let signal = match parse_expression(tokens, game_state, camera)? {
@@ -450,10 +518,14 @@ pub fn parse_order(tokens: &mut Tokens, game_state: &GameState, camera: &Camera)
             "use" => Order::Act(DroneAction::Use),
             "pickup" => Order::Act(DroneAction::PickUp),
             "drop" => Order::Act(DroneAction::Drop),
+            "throw" => {
+                let error = expect_next(tokens, "error")?;
+                Order::Throw(error)
+            }
             invalid => return Err(ParseError::InvalidOrder(invalid.into()))
         }
     };
-    Ok(routine)
+    Ok(OrderProvider::Order(order))
 }
 
 pub fn parse_condition(tokens:&mut Tokens, game_state: &GameState, camera: &Camera) -> Result<Condition, ParseError> {
@@ -470,6 +542,14 @@ pub fn parse_condition(tokens:&mut Tokens, game_state: &GameState, camera: &Came
                 invalid => return Err(ParseError::Unexpected(invalid, "Signal".into())),
             };
             return Ok(Condition::Recieve(signal))
+        }
+        "iswall" => {
+            tokens.next();
+            let pos = match parse_expression(tokens, game_state, camera)? {
+                Expression::Position(val) => val,
+                invalid => return Err(ParseError::Unexpected(invalid, "Position".into())),
+            };
+            return Ok(Condition::IsTile(pos, Tile::Wall))
         }
         _ => {}
     }
@@ -594,7 +674,7 @@ pub fn parse_command(tokens: &mut Tokens, game_state: &GameState, camera: &Camer
                 Expression::Position(val) => val,
                 invalid => return Err(ParseError::Unexpected(invalid, "Destination".into()))
             };
-            ParsedCommand::Order(drone, Order::Move(pos))
+            ParsedCommand::Order(drone, OrderProvider::Order(Order::Move(pos)))
         }
         "send" => {
             let signal = match parse_expression(tokens, game_state, camera)? {
@@ -631,7 +711,7 @@ pub fn parse_command(tokens: &mut Tokens, game_state: &GameState, camera: &Camer
                     }
                     name
                 }
-                invalid => return Err(ParseError::Unexpected(invalid, "Drone".into()))
+                invalid => return Err(ParseError::Unexpected(invalid, "Name".into()))
             };
             ParsedCommand::Name(input, name)
         }
@@ -687,6 +767,7 @@ pub fn execute(command: ParsedCommand, game_state: &mut GameState, camera: &mut 
     let result = match command {
         Order(id, order) => {
             let id = game_state.evaluate_drone(&id)?;
+            let order = game_state.evaluate_order(&order)?;
             let drone = game_state.get_drone_mut(id)?;
             let result = format!("Set drone {} order to: {}", id, order);
 
@@ -714,7 +795,7 @@ pub fn execute(command: ParsedCommand, game_state: &mut GameState, camera: &mut 
         }
         Send(signal, position) => {
             let pos = game_state.evaluate_pos(&position, &camera.cursor.clone(), camera)?;
-            game_state.send_signal(signal, &pos);
+            game_state.send_signal(signal, &pos, 10);
             format!("Sent signal {}", signal)
         }
         Name(expression, name) => {
@@ -754,6 +835,7 @@ pub fn execute(command: ParsedCommand, game_state: &mut GameState, camera: &mut 
         }
         RoutineEdit(RoutineEditCommand::Add(index, order)) => {
             let id = game_state.editing_routine.unwrap();
+            let order = game_state.evaluate_order(&order)?;
             let routine = game_state.get_routine_mut(id)?;
             let result = format!("Added to routine {}: {}", id, order);
             match index {
@@ -771,6 +853,7 @@ pub fn execute(command: ParsedCommand, game_state: &mut GameState, camera: &mut 
         }
         RoutineEdit(RoutineEditCommand::Replace(index, order)) => {
             let id = game_state.editing_routine.unwrap();
+            let order = game_state.evaluate_order(&order)?;
             let routine = game_state.get_routine_mut(id)?;
             let result = format!("Replaced order {} in routine {} with {}", index, id, order);
             if index >= routine.orders.len() {
