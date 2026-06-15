@@ -3,12 +3,14 @@ use std::{io, thread, time::{Duration, Instant, SystemTime, UNIX_EPOCH}};
 use crossterm::{event::{self, Event, KeyCode, KeyEventKind, KeyModifiers}, execute, terminal::{EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode}};
 use ratatui::{Frame, Terminal, layout::{Constraint, Direction, Layout, Rect}, prelude::CrosstermBackend, widgets::{Block, Borders, Paragraph, Wrap}};
 
-use crate::{command, gamestate::{ErrorAlert, GameState}, item, routine::Routine, world::{Position, Tile, World}};
+use crate::{command::{self, EvaluateContext, PositionProvider}, gamestate::{ErrorAlert, GameState}, item, pos, routine::Routine, world::{Position, Tile, World}};
 
 pub struct Camera {
     pub position: Position,
     pub cursor: Position,
-    pub movement_type: bool,
+
+    pub camera_target: PositionProvider,
+    pub cursor_target: PositionProvider,
 }
 
 pub struct UiState {
@@ -27,9 +29,10 @@ pub struct UiState {
 
 pub fn game_loop(game_state:&mut GameState) -> std::io::Result<()> {
     let mut camera = Camera {
-        position: Position{x:0,y:0},
-        cursor: Position{x:0,y:0},
-        movement_type: false,
+        position: pos!(0,0),
+        cursor: pos!(0,0),
+        camera_target: PositionProvider::Cursor,
+        cursor_target: PositionProvider::Coord(pos!(0,0)),
     };
 
     let mut ui_state = UiState {
@@ -60,6 +63,12 @@ pub fn game_loop(game_state:&mut GameState) -> std::io::Result<()> {
 
     while !should_quit {
 
+        // game update at fixed rate
+        if last_tick.elapsed() >= tick_rate {
+            update_game(game_state, &mut ui_state, &mut camera);
+            last_tick = Instant::now();
+        }
+
         // input handling
         handle_input(
             &mut camera,
@@ -68,12 +77,7 @@ pub fn game_loop(game_state:&mut GameState) -> std::io::Result<()> {
             &mut should_quit
         )?;
 
-        // game update at fixed rate
-        if last_tick.elapsed() >= tick_rate {
-            update_game(game_state, &mut ui_state, &mut camera);
-            last_tick = Instant::now();
-        }
-
+        // draw world
         terminal.draw(|frame| {
             render(frame, &game_state, &camera, &mut ui_state);
         })?;
@@ -94,12 +98,6 @@ pub fn game_loop(game_state:&mut GameState) -> std::io::Result<()> {
 fn update_game(game_state:&mut GameState, ui_state:&mut UiState, camera:&mut Camera) {
     game_state.tick(ui_state, camera);
     game_state.process_events(ui_state, camera);
-}
-
-fn center_cursor(camera: &mut Camera, ui: &UiState) {
-    //camera.cursor.x = camera.position.x + (ui.world_area.width as i32 - 2)/2;
-    //camera.cursor.y = camera.position.y + (ui.world_area.height as i32 - 2)/2;
-    camera.cursor = camera.position.clone();
 }
 
 fn try_autocomplete(ui: &mut UiState, game_state: &GameState) {
@@ -152,7 +150,6 @@ fn handle_input(camera: &mut Camera, ui: &mut UiState, game_state:&mut GameState
                 let ctrl = key.modifiers.contains(KeyModifiers::CONTROL); 
 
                 let speed = if shift { 5 } else { 1 };
-                let move_cursor = camera.movement_type;
 
                 match key.code {
 
@@ -177,35 +174,23 @@ fn handle_input(camera: &mut Camera, ui: &mut UiState, game_state:&mut GameState
                     }
 
                     KeyCode::Left => {
-                        if move_cursor {
-                            camera.cursor.x -= speed;
-                        } else {
-                            camera.position.x -= speed;
-                        }
+                        let new_pos = pos!(camera.cursor.x - speed, camera.cursor.y);
+                        camera.cursor_target = PositionProvider::Coord(new_pos);
                     }
 
                     KeyCode::Right => {
-                        if move_cursor {
-                            camera.cursor.x += speed;
-                        } else {
-                            camera.position.x += speed;
-                        }
+                        let new_pos = pos!(camera.cursor.x + speed, camera.cursor.y);
+                        camera.cursor_target = PositionProvider::Coord(new_pos);
                     }
 
                     KeyCode::Up => {
-                        if move_cursor {
-                            camera.cursor.y -= speed;
-                        } else {
-                            camera.position.y -= speed;
-                        }
+                        let new_pos = pos!(camera.cursor.x, camera.cursor.y - speed);
+                        camera.cursor_target = PositionProvider::Coord(new_pos);
                     }
 
                     KeyCode::Down => {
-                        if move_cursor {
-                            camera.cursor.y += speed;
-                        } else {
-                            camera.position.y += speed;
-                        }
+                        let new_pos = pos!(camera.cursor.x, camera.cursor.y + speed);
+                        camera.cursor_target = PositionProvider::Coord(new_pos);
                     }
 
                     KeyCode::Backspace => {
@@ -252,9 +237,19 @@ fn handle_input(camera: &mut Camera, ui: &mut UiState, game_state:&mut GameState
         }
     }
 
-    if !camera.movement_type {
-        center_cursor(camera, ui);
-    }
+    // Update cursor pos
+    let context = EvaluateContext{
+        camera: Some(&camera), origin: Some(&camera.cursor), ..Default::default()
+    };
+    let new_cursor = game_state.evaluate_pos(&camera.cursor_target, &context).unwrap();
+    camera.cursor = new_cursor;
+    
+    // Update camera pos
+    let context = EvaluateContext{
+        camera: Some(&camera), origin: Some(&camera.position), ..Default::default()
+    };
+    let new_camera = game_state.evaluate_pos(&camera.camera_target, &context).unwrap();
+    camera.position = new_camera;
 
     Ok(())
 }
@@ -393,7 +388,7 @@ fn draw_world(
             
             // Item
             if game_state.items.contains_key(&position) {
-                line += "*";
+                line += "჻";
                 continue;
             }
 
@@ -406,17 +401,13 @@ fn draw_world(
             );
 
             // Signal
-            if !matches!(tile, Tile::Wall) && game_state.signals.contains_key(&position) {
+            if !matches!(tile, Tile::Wall | Tile::Building(_)) && game_state.signals.contains_key(&position) {
                 line += "!";
                 continue;
             }
 
-            line += match tile {
-                Tile::Wall => "#",
-                Tile::Empty => "_",
-                Tile::Ground => ".",
-                Tile::Building(_) => "%",
-            };
+            // Tile
+            line += game_state.get_tile_icon(&position);
         }
 
         lines.push(line);
@@ -470,6 +461,11 @@ fn get_stats(
                 Some(order) => format!("{}", order)
             };
             stats += format!("Drone {}: {}\n", id, order_message).as_str();
+
+            if let Some(item) = drone.held_item {
+                let item_name = game_state.registry.get_item(&item.id).unwrap().name;
+                stats += format!("\tHolding {}: {}\n", item_name, item.count).as_str();
+            }
         }
     }
 

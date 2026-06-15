@@ -2,7 +2,7 @@ use rand::prelude::*;
 
 use std::{collections::{HashMap, HashSet}, fmt};
 
-use crate::{building::BuildingId, gamestate::Registry};
+use crate::{building::{self, BuildingId}, gamestate::{GameState, Registry}};
 
 #[derive(Debug, Clone, Default, Eq, Hash, PartialEq)]
 pub struct Position {
@@ -69,6 +69,62 @@ pub enum Tile {
     Empty,
     Ground,
     Building(BuildingId),
+}
+
+impl GameState {
+    pub fn get_tile_type(&self, pos:&Position) -> &str {
+        if !self.is_tile_known(pos) {
+            return "Unknown"
+        }
+        use building::BuildingKind::*;
+        use building::CrafterKind::*;
+        
+        let tile = self.world.get_tile(pos);
+        match tile {
+            Tile::Wall => "Wall",
+            Tile::Ground => "Ground",
+            Tile::Empty => "Empty",
+            Tile::Building(id) => {
+                let building = self.get_building(*id).unwrap();
+                match &building.kind {
+                    Charger => "Charger",
+                    Pylon(_) => "Pylon",
+                    Crafter { kind, .. } => match kind {
+                        Generator => "Generator",
+                        Assembler => "Assembler",
+                    },
+                }
+            },
+            //_ => todo!()
+        }
+    }
+
+    pub fn  get_tile_icon(&self, pos:&Position) -> &str {
+        if !self.is_tile_known(pos) {
+            return "~"
+        }
+        use building::BuildingKind::*;
+        use building::CrafterKind::*;
+        
+        let tile = self.world.get_tile(pos);
+        match tile {
+            Tile::Wall => "#",
+            Tile::Ground => " ",
+            Tile::Empty => "_",
+            Tile::Building(id) => {
+                let building = self.get_building(*id).unwrap();
+                match &building.kind {
+                    Charger => "↯",
+                    Pylon(_) => "◈",
+                    Crafter { kind, .. } => match kind {
+                        Generator => "❋",
+                        Assembler => "⚙",
+                    },
+                }
+            },
+            //_ => todo!()
+        }
+    }
 }
 
 #[derive(Debug, Clone, Eq, Hash, PartialEq)]

@@ -1,6 +1,6 @@
 use rand::RngExt;
 
-use crate::{command::Order, gamestate::{GameState, Routines}, item::ItemStack, power::Power, routine::RoutineInstance, world::Position};
+use crate::{command::{ItemProvider, Order, ResolvedItem}, gamestate::{GameState, Routines}, item::ItemStack, power::Power, routine::RoutineInstance, world::Position};
 
 pub type DroneId = u32;
 pub type DroneGroupId = u32;
@@ -12,9 +12,9 @@ pub const FLAG_PAUSED: Flag = 0b0000_0001;
 #[derive(Debug, Clone, Eq, PartialEq, Hash)]
 pub enum DroneAction {
     Charge,
-    Use,
-    PickUp, Drop,
-
+    Use(ItemProvider),
+    PickUp(ItemProvider), 
+    Drop(ItemProvider),
 }
 
 #[derive(Debug, Clone)]
@@ -133,6 +133,18 @@ impl Drone {
         *idx += 1;
     }
 
+    pub fn has_item(&self, item:&ResolvedItem) -> bool {
+        let Some(held_item) = self.held_item else {
+            return false
+        };
+
+        match (item.id, item.count) {
+            (None, None) => true,
+            (Some(item), None) => held_item.id == item,
+            (None, Some(count)) => held_item.count >= count,
+            (Some(item), Some(count)) => held_item.id == item && held_item.count >= count,
+        }
+    }
 }
 
 pub struct DroneGroup {

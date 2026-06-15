@@ -128,11 +128,11 @@ impl Default for Item {
 
 impl Registry {
 
-    pub fn item_from_name(&self, name:&str) -> ItemId {
+    pub fn item_from_name(&self, name:&str) -> Result<ItemId, RuntimeError> {
         self.items.iter()
             .find(|(_,i)| i.name == name)
             .map(|(id,_)| *id)
-            .expect(format!("Couldnt find {}", name).as_str())
+            .ok_or(RuntimeError::NameNotFound(name.into()))
     }
 
     pub fn get_item(&self, item_id: &ItemId) -> Result<&Item, RuntimeError> {

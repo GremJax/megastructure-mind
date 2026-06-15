@@ -19,11 +19,11 @@ pub struct Recipe {
 
 impl Registry {
 
-    pub fn recipe_from_name(&self, name:&str) -> RecipeId {
+    pub fn recipe_from_name(&self, name:&str) -> Result<RecipeId, RuntimeError> {
         self.recipes.iter()
             .find(|(_,i)| i.name == name)
             .map(|(id,_)| *id)
-            .expect(format!("Couldnt find {}", name).as_str())
+            .ok_or(RuntimeError::NameNotFound(name.into()))
     }
     
     pub fn get_recipe(&self, recipe_id: &RecipeId) -> Result<&Recipe, RuntimeError> {
@@ -42,7 +42,7 @@ impl Registry {
         self.register_recipe(Recipe{
             name: "test_power_gen",
             inputs: vec![Item(ItemStack{
-                id: self.item_from_name("test_item"),
+                id: self.item_from_name("test_item").unwrap(),
                 count: 1,
             })],
             duration: 0,

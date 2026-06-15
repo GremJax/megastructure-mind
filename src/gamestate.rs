@@ -1,7 +1,7 @@
 use core::fmt;
-use std::collections::{HashMap, HashSet};
+use std::{cmp::max, collections::{HashMap, HashSet}};
 
-use crate::{building::{Building, BuildingId, BuildingKind, CrafterKind}, command::{Condition, DroneProvider, Expression, NumberProvider, Order, OrderProvider, PositionProvider, RuntimeError}, drone::{Drone, DroneAction, DroneGroup, DroneGroupId, DroneId, DroneOrderIndex, FLAG_PAUSED}, event::Event, item::{Inventory, Item, ItemId, ItemStack}, pos, power::{PowerGrid, PowerGridConnection, PowerGridConnectionId, PowerGridId}, recipe::{Recipe, RecipeId}, routine::{Routine, RoutineId, SignalId}, terminal::{Camera, UiState}, world::{self, ChunkId, ChunkPos, KnownChunk, Position, Tile, World}};
+use crate::{building::{Building, BuildingId, BuildingKind, CrafterKind}, command::{Condition, DroneProvider, EvaluateContext, Expression, NumberProvider, Order, OrderProvider, PositionProvider, RuntimeError}, drone::{Drone, DroneAction, DroneGroup, DroneGroupId, DroneId, DroneOrderIndex, FLAG_PAUSED}, event::Event, item::{Inventory, Item, ItemId, ItemStack}, pos, power::{PowerGrid, PowerGridConnection, PowerGridConnectionId, PowerGridId}, recipe::{Recipe, RecipeId}, routine::{Routine, RoutineId, SignalId}, terminal::{Camera, UiState}, world::{self, ChunkId, ChunkPos, KnownChunk, Position, Tile, World}};
 
 
 #[derive(Debug, Clone)]
@@ -164,6 +164,8 @@ impl GameState {
     pub fn tick(&mut self, ui:&mut UiState, camera:&mut Camera) {
         self.tick += 1;
         self.errors.clear();
+        
+        self.process_chunks();
 
         for id in 0..self.last_drone_id {
             if self.drones.contains_key(&id) {
@@ -174,6 +176,7 @@ impl GameState {
         }
 
         self.clear_signals();
+        self.items.retain(|_,inv|!inv.items.is_empty());
     }
 
     pub fn clear_signals(&mut self) {
@@ -205,9 +208,7 @@ impl GameState {
         set
     }
 
-    pub fn create_item(&mut self, pos: &Position, id: ItemId, count: u32) {
-        let stack = ItemStack{ id, count };
-
+    pub fn put_item_on_ground(&mut self, pos: &Position, stack: ItemStack) {
         self.items
             .entry(pos.clone())
             .or_insert_with(Inventory::new)
@@ -219,30 +220,6 @@ impl GameState {
             None => false,
             Some(KnownChunk::Full) => true,
             Some(KnownChunk::Partial(known)) => known.contains(&self.world.world_to_relative(pos)),
-        }
-    }
-
-    pub fn get_tile_type(&self, pos:&Position) -> &str {
-        if !self.is_tile_known(pos) {
-            return "Unknown"
-        }
-        let tile = self.world.get_tile(pos);
-        match tile {
-            Tile::Wall => "Wall",
-            Tile::Ground => "Ground",
-            Tile::Empty => "Empty",
-            Tile::Building(id) => {
-                let building = self.get_building(*id).unwrap();
-                match &building.kind {
-                    BuildingKind::Charger => "Charger",
-                    BuildingKind::Pylon(_) => "Pylon",
-                    BuildingKind::Crafter { kind, .. } => match kind {
-                        CrafterKind::Generator => "Generator",
-                        CrafterKind::Assembler => "Assembler",
-                    },
-                }
-            },
-            //_ => todo!()
         }
     }
 
@@ -372,92 +349,17 @@ impl GameState {
         Ok(())
     }
 
-    pub fn evaluate_pos(&self, pos: &PositionProvider, origin: &Position, camera: &Camera) -> Result<Position, RuntimeError> {
-        use PositionProvider::*;
-        match pos {
-            Coord(pos) => Ok(pos.clone()),
-            Vec(vec) => Ok(Position{x:vec.x + origin.x, y:vec.y + origin.y}),
-            Target(id) => Ok(self.get_drone(self.evaluate_drone(id)?)?.pos.clone()),
-            Cursor => Ok(camera.cursor.clone()),
-        }
-    }
-    
-    pub fn evaluate_num(&self, num: &NumberProvider, drone: DroneId, origin: &Position, camera: &Camera) -> Result<i64, RuntimeError> {
-        use NumberProvider::*;
-        match num {
-            Num(val) => Ok(*val),
-            Distance(pos1, pos2) => Ok(
-                self.evaluate_pos(pos1, origin, camera)?
-                .distance_to(&self.evaluate_pos(pos2, origin, camera)?)
-            ),
-            Battery => Ok(self.get_drone(drone)?.battery as i64)
-        }
-    }
-
-    pub fn evaluate_order(&self, order: &OrderProvider) -> Result<Order, RuntimeError> {
-        match order {
-            OrderProvider::Order(order) => Ok(order.clone()),
-            OrderProvider::OrderOf(drone) => {
-                let drone = self.evaluate_drone(drone)?;
-                let order = &self.get_drone(drone)?.order;
-                Ok(order.clone().unwrap_or(Order::NoOp))
-            }
-        }
-    }
-    
-    pub fn evaluate_condition(&self, cond: &Condition, drone: DroneId, origin: &Position, camera: &Camera) -> Result<bool, RuntimeError> {
-        use Condition::*;
-        match cond {
-            LT(num1, num2) => {
-                Ok(self.evaluate_num(num1, drone, origin, camera)? < self.evaluate_num(num2, drone, origin, camera)?)
-            },
-            LTE(num1, num2) => {
-                Ok(self.evaluate_num(num1, drone, origin, camera)? <= self.evaluate_num(num2, drone, origin, camera)?)
-            },
-            Equal(num1, num2) => {
-                Ok(self.evaluate_num(num1, drone, origin, camera)? == self.evaluate_num(num2, drone, origin, camera)?)
-            },
-            Not(cond) => {
-                Ok(!self.evaluate_condition(cond, drone, origin, camera)?)
-            },
-            Or(cond1, cond2) => {
-                Ok(self.evaluate_condition(cond1, drone, origin, camera)? || self.evaluate_condition(cond2, drone, origin, camera)?)
-            },
-            And(cond1, cond2) => {
-                Ok(self.evaluate_condition(cond1, drone, origin, camera)? && self.evaluate_condition(cond2, drone, origin, camera)?)
-            },
-            Bool(val) => Ok(*val),
-            Recieve(signal) => {
-                Ok(self.get_signals(origin).contains(signal))
-            },
-            IsTile(pos, tile) => {
-                let pos = self.evaluate_pos(pos, origin, camera)?;
-                if !self.is_tile_known(&pos) {
-                    return Err(RuntimeError::TileUnknown(pos))
-                }
-                Ok(matches!(self.world.get_tile(&pos), tile))
-            }
-            OrderMatches(ord1, ord2) => {
-                let ord1 = self.evaluate_order(&ord1)?;
-                let ord2 = self.evaluate_order(&ord2)?;
-                Ok(ord1 == ord2)
-            }
-        }
-    }
-
-    pub fn evaluate_drone(&self, drone: &DroneProvider) -> Result<DroneId, RuntimeError> {
-        use DroneProvider::*;
-        match drone {
-            Id(id) => Ok(*id),
-            _ => todo!(),
-        }
-    }
-
     pub fn execute_order(&mut self, order: Order, id: DroneId, depth: usize, camera: &Camera) -> Result<OrderStatus, RuntimeError> {
         let drone = self.get_drone(id)?.clone();
         if drone.battery <= 0 {
             return Err(RuntimeError::BatteryLow)
         }
+
+        let context = &EvaluateContext{
+            drone:Some(id),
+            origin:Some(&drone.pos),
+            camera:Some(camera),
+        };
         
         use Order::*;
         let res = match order {
@@ -470,7 +372,7 @@ impl GameState {
                 }
 
                 // Move x
-                let pos = self.evaluate_pos(&pos, &drone.pos, camera)?;
+                let pos = self.evaluate_pos(&pos, context)?;
                 let res_x = if pos.x > drone.pos.x {
                     Some(self.try_move(id, pos!(drone.pos.x + 1, drone.pos.y)))
                 } else if pos.x < drone.pos.x {
@@ -511,7 +413,7 @@ impl GameState {
                     drone.add_depth();
                 }
                 
-                let order = self.evaluate_order(&order)?;
+                let order = self.evaluate_order(&order, context)?;
 
                 match self.execute_order(order, id, depth + 1, camera)? {
                     OrderStatus::Break => {
@@ -570,7 +472,7 @@ impl GameState {
             },
             While(cond, order) => {
                 if depth > drone.get_routine_depth() {
-                    let cond = self.evaluate_condition(&cond, id, &drone.pos, camera)?;
+                    let cond = self.evaluate_condition(&cond, context)?;
                     let drone = self.get_drone_mut(id)?;
 
                     if cond {
@@ -581,14 +483,14 @@ impl GameState {
                     }
                 }
                 
-                let order = self.evaluate_order(&order)?;
+                let order = self.evaluate_order(&order, context)?;
 
                 self.execute_order(order, id, depth + 1, camera)?;
                 OrderStatus::Working
             },
             If(cond, order) => {
                 if depth > drone.get_routine_depth() {
-                    let cond = self.evaluate_condition(&cond, id, &drone.pos, camera)?;
+                    let cond = self.evaluate_condition(&cond, context)?;
                     let drone = self.get_drone_mut(id)?;
 
                     if cond {
@@ -599,7 +501,7 @@ impl GameState {
                     }
                 }
                 
-                let order = self.evaluate_order(&order)?;
+                let order = self.evaluate_order(&order, context)?;
 
                 self.execute_order(order, id, depth + 1, camera)?
             },
@@ -650,8 +552,122 @@ impl GameState {
 
                 OrderStatus::Completed
             }
+            Act(DroneAction::Drop(item)) => {
+                let Some(held_item) = drone.held_item else {
+                    return Ok(OrderStatus::Completed)
+                };
+                
+                let item = self.evaluate_item(&item, context)?;
+                
+                let to_drop = match (item.id, item.count) {
+                    (None, None) => held_item,
+                    (Some(id), None) => 
+                        if held_item.id == id {
+                            held_item
+                        } else { return Ok(OrderStatus::Completed) }
+                    (None, Some(count)) => ItemStack{id:held_item.id, count:max(held_item.count, count)},
+                    (Some(id), Some(count)) => 
+                        if held_item.id == id {
+                            ItemStack{id:held_item.id, count:max(held_item.count, count)}
+                        } else { return Ok(OrderStatus::Completed) }
+                };
+
+                // Add to world
+                let tile = self.world.get_tile(&drone.pos).clone();
+                match tile {
+                    Tile::Building(id) => {
+                        let building = self.get_building_mut(id)?;
+                        match &mut building.kind {
+                            // Add to building inventory
+                            BuildingKind::Crafter{inventory, ..} => {
+                                inventory.add(to_drop);
+                            }
+                            _ => return Err(RuntimeError::DestinationFull(drone.pos))
+                        }
+                    }
+                    Tile::Ground => {
+                        // Drop item on ground
+                        self.put_item_on_ground(&drone.pos, to_drop);
+                    }
+                    _ => return Err(RuntimeError::DestinationFull(drone.pos))
+                }
+
+                // Remove from drone
+                let drone = self.get_drone_mut(id)?;
+                if to_drop.count >= held_item.count {
+                    drone.held_item = None
+                } else {
+                    drone.held_item.unwrap().count -= to_drop.count
+                }
+
+                OrderStatus::Completed
+            }
+            Act(DroneAction::PickUp(item)) => {
+                
+                // Validate hand
+                let item = self.evaluate_item(&item, context)?;
+                if let (Some(held_item), Some(id)) = (drone.held_item, item.id) {
+                    if held_item.id != id {
+                        return Err(RuntimeError::ItemIdMismatch(id, held_item.id))
+                    }
+                };
+
+                // Get world inventory
+                let tile = self.world.get_tile(&drone.pos).clone();
+                let inventory = match tile {
+                    Tile::Building(id) => {
+                        let building = self.get_building_mut(id)?;
+                        match &mut building.kind {
+                            BuildingKind::Crafter{inventory, ..} => {
+                                inventory
+                            }
+                            _ => return Ok(OrderStatus::Completed)
+                        }
+                    }
+                    Tile::Ground => {
+                        let Some(inv) = self.items.get_mut(&drone.pos) else {
+                            return Ok(OrderStatus::Completed)
+                        };
+                        inv
+                    }
+                    _ => return Ok(OrderStatus::Completed)
+                };
+                if inventory.items.is_empty() {
+                    return Ok(OrderStatus::Completed)
+                }
+
+                let to_pickup = match (item.id, item.count) {
+                    (None, None) => inventory.items.first().unwrap().clone(),
+                    (Some(id), None) => {
+                        if let Some(item) = inventory.items.iter().find(|i|i.id == id) {
+                            item.clone()
+                        } else { return Ok(OrderStatus::Completed) }
+                    }
+                    (None, Some(count)) => {
+                        let item = inventory.items.first().unwrap();
+                        ItemStack{id:item.id, count:max(item.count, count)}
+                    }
+                    (Some(id), Some(count)) => {
+                        if let Some(item) = inventory.items.iter().find(|i|i.id == id) {
+                            ItemStack{id:item.id, count:max(item.count, count)}
+                        } else { return Ok(OrderStatus::Completed) }
+                    }
+                };
+
+                // Remove from inventory
+                inventory.remove(to_pickup);
+
+                // Add to drone
+                let drone = self.get_drone_mut(id)?;
+                match &mut drone.held_item {
+                    None => drone.held_item = Some(to_pickup),
+                    Some(inv) => inv.count += to_pickup.count,
+                }
+
+                OrderStatus::Completed
+            }
             Switch(order) => {
-                let order = self.evaluate_order(&order)?;
+                let order = self.evaluate_order(&order, context)?;
                 let drone = self.get_drone_mut(id)?;
                 drone.order = Some(order);
                 drone.routine_depth.clear();

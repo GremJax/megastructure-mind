@@ -1,4 +1,4 @@
-use crate::{building::{Building, BuildingKind, CrafterKind}, event::Event, gamestate::{GameState, Registry}, item::Inventory, power::{PowerGrid, PowerGridConnection}, world::{CHUNK_SIZE, ChunkPos, Position, World}};
+use crate::{building::{Building, BuildingKind, CrafterKind}, event::Event, gamestate::{GameState, Registry}, item::{Inventory, ItemStack}, power::{PowerGrid, PowerGridConnection}, world::{CHUNK_SIZE, ChunkPos, Position, World}};
 
 pub mod drone;
 pub mod routine;
@@ -37,10 +37,12 @@ fn main() -> std::io::Result<()> {
 
     game_state.known_chunks.insert(ChunkPos{x:0,y:0}, world::KnownChunk::Full);
 
-    game_state.create_item(
-        &pos!(2,2), 
-        game_state.registry.item_from_name("test_item"), 
-        15
+    game_state.put_item_on_ground(
+        &pos!(4,2), 
+        ItemStack{
+            id: game_state.registry.item_from_name("test_item").unwrap(), 
+            count:15
+        }
     );
 
     let grid = PowerGrid{
@@ -66,7 +68,7 @@ fn main() -> std::io::Result<()> {
     let generator = Building {
         power: Some(0),
         kind: BuildingKind::Crafter{
-            recipe: Some(game_state.registry.recipe_from_name("test_power_gen")),
+            recipe: Some(game_state.registry.recipe_from_name("test_power_gen").unwrap()),
             end: 0,
             inventory: Inventory::new(),
             kind: CrafterKind::Generator,

@@ -73,7 +73,7 @@ impl GameState {
                     let drone = self.get_drone(drone_id)?;
 
                     let difference = MAX_BATTERY - drone.battery;
-                    if difference >= 0 { continue }
+                    if difference <= 0 { continue }
                     let to_charge = if difference < 5 { difference } else { 5 };
 
                     let Some(connection) = building.power else { continue };
