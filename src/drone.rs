@@ -1,13 +1,12 @@
 use rand::RngExt;
 
-use crate::{command::{ItemProvider, Order, ResolvedItem}, gamestate::{GameState, Routines}, item::ItemStack, power::Power, routine::RoutineInstance, world::Position};
+use crate::{command::{Expression, ItemProvider, ResolvedItem, RuntimeError}, gamestate::{GameState, Routines}, item::ItemStack, power::Power, routine::{JumpDest, Routine, RoutineId, VariableDefinitions}, world::Position};
 
 pub type DroneId = u32;
 pub type DroneGroupId = u32;
 
 pub type Flag = u8;
-
-pub const FLAG_PAUSED: Flag = 0b0000_0001;
+pub const FLAG_PAUSED: Flag     = 0b0000_0001;
 
 #[derive(Debug, Clone, Eq, PartialEq, Hash)]
 pub enum DroneAction {
@@ -18,9 +17,9 @@ pub enum DroneAction {
 }
 
 #[derive(Debug, Clone)]
-pub enum DroneOrderIndex {
-    RoutineIdx(usize),
-    Depth(usize),
+pub struct DroneOrderIndex {
+    pub routine: RoutineId,
+    pub line: usize,
 }
 
 #[derive(Debug, Clone)]
@@ -28,8 +27,8 @@ pub struct Drone {
     pub id: DroneId,
     pub pos: Position,
     pub flags: Flag,
-    pub order: Option<Order>,
-    pub routine_depth: Vec<DroneOrderIndex>,
+    pub order: Option<DroneOrderIndex>,
+    pub variables: VariableDefinitions,
     pub battery: Power,
     pub held_item: Option<ItemStack>,
 }
@@ -43,7 +42,7 @@ impl Drone {
             id, pos,
             flags: 0,
             order: None,
-            routine_depth: Vec::new(),
+            variables: VariableDefinitions::default(),
             battery: MAX_BATTERY,
             held_item: None,
         }
@@ -68,69 +67,20 @@ impl Drone {
         self.flags &= !flag
     }
 
-    pub fn get_routine_depth(&self) -> usize {
-        let mut depth = 0;
-
-        use DroneOrderIndex::*;
-        for index in &self.routine_depth {
-            match index {
-                Depth(amount) => depth += amount,
-                RoutineIdx(_) => depth += 1,
+    pub fn jump(&mut self, dest:JumpDest) -> Result<(), RuntimeError> {
+        let order = match (dest.routine, dest.line) {
+            (Some(routine), Some(line)) => Some(DroneOrderIndex{routine, line}),
+            (Some(routine), None) => Some(DroneOrderIndex{routine, line:0}),
+            (None, Some(line)) => {
+                let Some(order) = &self.order else {
+                    return Err(RuntimeError::NoRoutine(self.id));
+                };
+                Some(DroneOrderIndex{routine:order.routine, line})
             }
-        }
-        depth
-    }
-
-    pub fn add_depth(&mut self) {
-        use DroneOrderIndex::*;
-
-        if let Some(Depth(depth)) = self.routine_depth.last_mut() {
-            *depth += 1;
-        } else {
-            self.routine_depth.push(Depth(1));
-        }
-    }
-
-    pub fn decrease_depth(&mut self) {
-        use DroneOrderIndex::*;
-
-        match self.routine_depth.last_mut() {
-            Some(RoutineIdx(_)) => {
-                self.routine_depth.pop();
-            }
-            Some(Depth(depth)) => {
-                *depth -= 1;
-                if *depth <= 0 {
-                    self.routine_depth.pop();
-                }
-            }
-            _ => {}
-        }
-    }
-
-    pub fn get_routine_idx(&self, depth: usize) -> &usize {
-        let mut depth = depth;
-
-        use DroneOrderIndex::*;
-        for index in &self.routine_depth {
-            match index {
-                Depth(amount) => depth -= amount,
-                RoutineIdx(idx) => {
-                    depth -= 1;
-                    if depth <= 0 {
-                        return idx;
-                    }
-                }
-            }
-        }
-        panic!("WASNT A ROUTINE IDX AT DEPTH {}: \n {:?}", depth, self.routine_depth)
-    }
-
-    pub fn inc_routine_idx(&mut self) {
-        let Some(DroneOrderIndex::RoutineIdx(idx)) = self.routine_depth.last_mut() else {
-            panic!("LAST DEPTH WASNT ROUTINE: {:?}", self.routine_depth)
+            (None, None) => None
         };
-        *idx += 1;
+        self.order = order;
+        Ok(())
     }
 
     pub fn has_item(&self, item:&ResolvedItem) -> bool {
@@ -151,5 +101,4 @@ pub struct DroneGroup {
     pub name: String,
     pub id: DroneGroupId,
     pub drone_ids: Vec<DroneId>,
-    pub routine: RoutineInstance,
 }

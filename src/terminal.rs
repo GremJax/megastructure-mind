@@ -493,7 +493,10 @@ fn get_stats(
             let Ok(drone) = game_state.get_drone(*id) else { continue };
             let order_message = match &drone.order {
                 None => format!("No order"),
-                Some(order) => format!("{}", order)
+                Some(order) => {
+                    let order = game_state.get_order(order.routine, order.line).unwrap();
+                    format!("Order: {}", order)
+                }
             };
             stats += format!("Drone {}: {}\n", id, order_message).as_str();
 
@@ -534,14 +537,6 @@ fn get_routine_string(
     }
 
     string += "\nCommands: Finish, Add [order], Replace [index] [order], Remove [index?], Insert [index?] [order]\n";
-
-    string += "\nVariables:\n";
-    for variable in &routine.variables {
-        string += variable.as_str();
-    }
-    if routine.variables.is_empty() {
-        string += "None";
-    }
 
     string
 }

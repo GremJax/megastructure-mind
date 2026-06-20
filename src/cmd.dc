@@ -1,37 +1,6 @@
 routine create
-name wallcrawlright
-finish
+name wallcrawl
 
-routine create
-name wallcrawldown
-finish
 
-routine create
-name wallcrawlup
-add move up 1
-add if not iswall up 1 switch do wallcrawlup
-add if not iswall right 1 switch do wallcrawlright
-add if iswall up 1 switch do wallcrawldown
-finish
 
-routine create
-name wallcrawlleft
-add move left 1
-add if not iswall left 1 switch do wallcrawlleft
-add if not iswall up 1 switch do wallcrawlup
-add if iswall left 1 switch do wallcrawlright
-finish
-
-routine edit wallcrawldown
-add move down 1
-add if not iswall down 1 switch do wallcrawldown
-add if not iswall left 1 switch do wallcrawlleft
-add if iswall down 1 switch do wallcrawlup
-finish
-
-routine edit wallcrawlright
-add move right 1
-add if not iswall right 1 switch do wallcrawlright
-add if not iswall down 1 switch do wallcrawldown
-add if iswall right 1 switch do wallcrawlleft
 finish
