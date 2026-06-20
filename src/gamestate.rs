@@ -26,6 +26,7 @@ pub enum OrderStatus {
     Working,
     Completed,
     Break,
+    Return,
 }
 
 #[derive(Debug, Clone, Eq, PartialEq, Hash)]
@@ -376,6 +377,7 @@ impl GameState {
         use Order::*;
         let res = match order {
             Break => OrderStatus::Break,
+            Return => OrderStatus::Return,
             NoOp => OrderStatus::Completed,
             Move(pos) => {
                 if depth > drone.get_routine_depth() {
@@ -478,6 +480,11 @@ impl GameState {
                         drone.decrease_depth();
                         return Ok(OrderStatus::Break)
                     }
+                    OrderStatus::Return => {
+                        let drone = self.get_drone_mut(id)?;
+                        drone.decrease_depth();
+                        return Ok(OrderStatus::Completed)
+                    }
                     _ => {}
                 }
 
@@ -523,14 +530,23 @@ impl GameState {
                     if cond {
                         drone.add_depth();
                     } else {
-                        drone.decrease_depth();
+                        //drone.decrease_depth();
                         return Ok(OrderStatus::Completed)
                     }
                 }
                 
                 let order = self.evaluate_order(&order, context)?;
 
-                self.execute_order(order, depth + 1, context)?
+                let result = self.execute_order(order, depth + 1, context)?;
+                match result {
+                    OrderStatus::Working => {},
+                    _ => {
+                        // Complete
+                        let drone = self.get_drone_mut(id)?;
+                        drone.decrease_depth();
+                    }
+                }
+                result
             },
             Send(signal) => {
                 for tile in self.get_tiles_in_radius(&drone.pos, 3) {

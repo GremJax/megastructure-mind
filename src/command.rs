@@ -1,4 +1,4 @@
-use std::{collections::HashMap, fmt, iter::Peekable, vec::IntoIter};
+use std::{collections::HashMap, fmt, fs::File, io::Read, iter::Peekable, vec::IntoIter};
 
 use crate::{building::BuildingId, drone::{DroneAction, DroneGroupId, DroneId}, gamestate::{GameState, RegistryError, Tick}, item::{ItemId, ItemStack}, power::PowerGridId, routine::{Routine, RoutineId, RoutineInstance, RoutineVariable, SignalId}, terminal::Camera, world::{Path, Position, Tile}};
 
@@ -49,6 +49,7 @@ pub enum RuntimeError {
     ItemIdMismatch(ItemId, ItemId),
     TileUnknown(Position),
     Throw(String),
+    FileNotFound(String),
 }
 impl fmt::Display for RuntimeError {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
@@ -73,6 +74,7 @@ impl fmt::Display for RuntimeError {
             ItemIdMismatch(expected, invalid) => write!(f, "EXPECTED ITEM {}, GOT ITEM {}", expected, invalid),
             TileUnknown(pos) => write!(f, "{} IS UNKNOWN", pos),
             Throw(message) => write!(f, "{}", message),
+            FileNotFound(file) => write!(f, "FILE NOT FOUND: {}", file),
         }
     }
 }
@@ -111,6 +113,8 @@ pub enum ParsedCommand {
     RoutineDelete(RoutineId),
 
     Cam(CamCommand),
+
+    Import(String),
 }
 
 pub enum RoutineEditCommand {
@@ -354,7 +358,7 @@ pub enum Order {
     Send(SignalId),
     Act(DroneAction),
     Throw(String),
-    Break,
+    Break, Return,
 }
 impl fmt::Display for Order {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
@@ -367,6 +371,7 @@ impl fmt::Display for Order {
             While(cond, order) => write!(f, "{} while {}", *order, cond),
             Do(routine) => write!(f, "Do Routine {}", routine.id),
             Break => write!(f, "Break loop"),
+            Return => write!(f, "Return early"),
             If(cond, order) => write!(f, "{} if {}", order, cond),
             Act(DroneAction::Charge) => write!(f, "Charge"),
             Switch(order) => write!(f, "Switch order to \"{}\"", order),
@@ -378,7 +383,7 @@ impl fmt::Display for Order {
 }
 
 const WHITESPACE: &[char] = &[
-    ' ', ',', '(', ')', '{', '}', '\n', '\t', ';'
+    ' ', ',', '(', ')', '{', '}', '\n', '\t', ';', '\r'
 ];
 
 pub fn tokenize(command: String) -> Tokens {
@@ -681,6 +686,7 @@ pub fn parse_order(tokens: &mut Tokens, game_state: &GameState, camera: &Camera)
                 Order::Loop(Box::new(order))
             }
             "break" => Order::Break,
+            "return" => Order::Return,
             "noop" => Order::NoOp,
             "if" => {
                 let cond = parse_condition(tokens, game_state, camera)?;
@@ -934,6 +940,10 @@ pub fn parse_command(tokens: &mut Tokens, game_state: &GameState, camera: &Camer
                 invalid => return Err(ParseError::InvalidCommand(invalid.into()))
             }
         }
+        "import" => {
+            let file = expect_next(tokens, "filename")?;
+            ParsedCommand::Import(file)
+        }
         invalid => return Err(ParseError::InvalidCommand(invalid.into()))
     };
     match tokens.next() {
@@ -1071,6 +1081,28 @@ pub fn execute(command: ParsedCommand, game_state: &mut GameState, camera: &mut 
             result
         }
         Cam(CamCommand::Speed(speed)) => todo!(),
+
+        Import(file_name) => {
+            let path = format!("src/{}",file_name);
+            let mut file = File::open(path).map_err(|_|RuntimeError::FileNotFound(file_name.clone()))?;
+
+            let mut string = String::new();
+            file.read_to_string(&mut string).map_err(|_|RuntimeError::FileNotFound(file_name.clone()))?;
+
+            let mut num_errors = 0;
+            let mut errors = Vec::new();
+            for command in string.as_str().split('\n') {
+                if command == "" { continue }
+                let res = handle_command(command.into(), game_state, camera);
+
+                if res.is_err() {
+                    num_errors += 1;
+                    errors.push(res.err().unwrap())
+                }
+            }
+
+            format!("File {} imported with {} errors: {:?}", file_name, num_errors, errors)
+        }
 
     };
     Ok(result)
