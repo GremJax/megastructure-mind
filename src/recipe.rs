@@ -45,7 +45,7 @@ impl Registry {
                 id: self.item_from_name("test_item").unwrap(),
                 count: 1,
             })],
-            duration: 0,
+            duration: 1,
             outputs: vec![Power(10)],
             kind: CrafterKind::Generator,
         });

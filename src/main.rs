@@ -1,4 +1,4 @@
-use crate::{building::{Building, BuildingKind, CrafterKind}, event::Event, gamestate::{GameState, Registry}, item::{Inventory, ItemStack}, power::{PowerGrid, PowerGridConnection}, world::{CHUNK_SIZE, ChunkPos, Position, World}};
+use crate::{building::{Building, BuildingKind, BuildingStatus, CrafterKind}, event::Event, gamestate::{GameState, Registry}, item::{Inventory, ItemStack}, power::{PowerGrid, PowerGridConnection}, world::{CHUNK_SIZE, ChunkPos, Position, World}};
 
 pub mod drone;
 pub mod routine;
@@ -12,17 +12,16 @@ pub mod room;
 pub mod recipe;
 pub mod building;
 pub mod power;
+pub mod audio;
 
 fn main() -> std::io::Result<()> {
     println!("Hello, world!");
 
-    let mut registry = Registry::new();
-    registry.init();
-
     let seed = terminal::millis() as u64;
-    let world = World::new(CHUNK_SIZE, CHUNK_SIZE, seed, &registry);
+    let mut game_state = GameState::new(seed);
+    game_state.try_generate(ChunkPos{x:0,y:0});
 
-    let mut game_state = GameState::new(world, registry);
+
     game_state.spawn_drone(pos!(2,2));
     game_state.spawn_drone(pos!(2,1));
     game_state.spawn_drone(pos!(1,1));
@@ -45,44 +44,32 @@ fn main() -> std::io::Result<()> {
         }
     );
 
-    let grid = PowerGrid{
-        id: 0,
-        power: 100,
-    };
-    game_state.grids.insert(0, grid);
-
-    let generator_connection = PowerGridConnection{
-        id: 0,
-        grid: 0,
-        connections: vec![1],
-    };
-    game_state.grid_connections.insert(0, generator_connection);
-
-    let charger_connection = PowerGridConnection{
-        id: 1,
-        grid: 0,
-        connections: vec![0],
-    };
-    game_state.grid_connections.insert(1, charger_connection);
-
     let generator = Building {
-        power: Some(0),
+        power: None,
         kind: BuildingKind::Crafter{
             recipe: Some(game_state.registry.recipe_from_name("test_power_gen").unwrap()),
             end: 0,
             inventory: Inventory::new(),
             kind: CrafterKind::Generator,
         },
+        status: BuildingStatus::Idle,
     };
     let charger = Building {
-        power: Some(1),
-        kind: BuildingKind::Charger
+        power: None,
+        kind: BuildingKind::Charger,
+        status: BuildingStatus::Idle,
     };
 
     game_state.create_building(pos!(10, 5), generator);
     game_state.create_building(pos!(5, 10), charger);
 
+    game_state.create_connection(0, 1);
+    game_state.add_power_in_building(0, 100);
+
     println!("Finished main setup");
+
+    audio::init_audio();
+    audio::play_music("Background1.wav");
 
     terminal::game_loop(&mut game_state)
 }

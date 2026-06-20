@@ -82,6 +82,7 @@ pub enum ContextError {
     Drone, 
     Camera,
     Origin,
+    Variable(RoutineVariable),
 }
 impl fmt::Display for ContextError {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
@@ -90,6 +91,7 @@ impl fmt::Display for ContextError {
             Drone => write!(f, "NOT A CONTEXT WITH DRONE INFO"),
             Camera => write!(f, "NOT A CONTEXT WITH CAMERA INFO"),
             Origin => write!(f, "NOT A CONTEXT WITH ORIGIN POINT"),
+            Variable(var) => write!(f, "UNDEFINED VARIABLE: {}", var),
         }
     }
 }
@@ -130,8 +132,8 @@ type Tokens = Peekable<IntoIter<String>>;
 pub static COMMAND_KEYWORDS: &[&str] = &[
     "drone", "routine", "do", "signal", "move", "order",
     "pos", "name", "loop", "if", "battery", "cam", "recieve", "send",
-    "add","insert","finish","remove","edit","create","replace",
-    "help", "cursor", "getpos", "target", 
+    "add","insert","finish","remove","edit","create", "replace",
+    "help", "cursor", "getpos", "target", "define", "var",
 ];
 
 #[derive(Debug, Clone, Eq, Hash, PartialEq)]
@@ -139,6 +141,7 @@ pub enum NumberProvider {
     Num(i64),
     Distance(PositionProvider, PositionProvider),
     Battery,
+    Variable(RoutineVariable),
 }
 impl fmt::Display for NumberProvider {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
@@ -147,15 +150,17 @@ impl fmt::Display for NumberProvider {
             Num(val) => write!(f, "{}", val),
             Distance(pos1, pos2) => write!(f, "{}->{}", pos1, pos2),
             Battery => write!(f, "Battery"),
+            Variable(var) => write!(f, "var {}", var),
             _ => todo!()
         }
     }
 }
 
-#[derive(Debug, Clone, Eq, Hash, PartialEq)]
+#[derive(Debug, Clone, Eq, PartialEq)]
 pub enum OrderProvider {
     Order(Order),
     OrderOf(DroneProvider),
+    Variable(RoutineVariable),
 }
 impl fmt::Display for OrderProvider {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
@@ -163,6 +168,7 @@ impl fmt::Display for OrderProvider {
         match self {
             Order(ord) => write!(f, "{}", ord),
             OrderOf(drone) => write!(f, "Order of drone {}", drone),
+            Variable(var) => write!(f, "var {}", var),
         }
     }
 }
@@ -172,7 +178,8 @@ pub enum ItemProvider {
     Name(String),
     Id(ItemId),
     All,
-    MinCount(NumberProvider, Box<ItemProvider>)
+    MinCount(NumberProvider, Box<ItemProvider>),
+    Variable(RoutineVariable),
 }
 impl fmt::Display for ItemProvider {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
@@ -182,6 +189,7 @@ impl fmt::Display for ItemProvider {
             Id(id) => write!(f, "Item {}", id),
             All => write!(f, "All items"),
             MinCount(count, item) => write!(f, "up to {} of {}", count, item),
+            Variable(var) => write!(f, "var {}", var),
         }
     }
 }
@@ -192,7 +200,7 @@ pub struct ResolvedItem {
     pub count: Option<u32>,
 }
 
-#[derive(Debug, Clone, Eq, Hash, PartialEq)]
+#[derive(Debug, Clone, Eq, PartialEq)]
 pub enum Condition {
     LT(NumberProvider, NumberProvider),
     LTE(NumberProvider, NumberProvider),
@@ -205,6 +213,7 @@ pub enum Condition {
     IsTile(PositionProvider, Tile),
     OrderMatches(Box<OrderProvider>, Box<OrderProvider>),
     Has(ItemProvider),
+    Variable(RoutineVariable),
 }
 impl fmt::Display for Condition {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
@@ -221,6 +230,7 @@ impl fmt::Display for Condition {
             IsTile(pos, tile) => write!(f, "Is {:?} at {}", tile, pos),
             OrderMatches(ord1, ord2) => write!(f, "Orders match: {}, {}", *ord1, *ord2),
             Has(item) => write!(f, "Has {}", item),
+            Variable(var) => write!(f, "var {}", var),
         }
     }
 }
@@ -231,6 +241,7 @@ pub enum PositionProvider {
     Vec(Position),
     Target(DroneProvider),
     Cursor,
+    Variable(RoutineVariable),
 }
 impl fmt::Display for PositionProvider {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
@@ -240,6 +251,7 @@ impl fmt::Display for PositionProvider {
             Vec(pos) => write!(f, "<{}, {}>", pos.x, pos.y),
             Target(id) => write!(f, "Drone {}", id),
             Cursor => write!(f, "Cursor"),
+            Variable(var) => write!(f, "var {}", var),
             _ => todo!()
         }
     }
@@ -251,6 +263,7 @@ pub enum DroneProvider {
     At(Box<PositionProvider>),
     AnyFromGroup(DroneGroupId),
     Selected,
+    Variable(RoutineVariable),
 }
 impl fmt::Display for DroneProvider {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
@@ -260,13 +273,15 @@ impl fmt::Display for DroneProvider {
             Selected => write!(f, "Selected"),
             At(pos) => write!(f, "Drone at {}", *pos),
             AnyFromGroup(group) => write!(f, "Any from {}", group),
+            Variable(var) => write!(f, "var {}", var),
             _ => todo!()
         }
     }
 }
 
-#[derive(Debug, Clone, Eq, Hash, PartialEq)]
+#[derive(Debug, Clone, Eq, PartialEq)]
 pub enum Expression {
+    Order(OrderProvider),
     Routine(RoutineInstance),
     Position(PositionProvider),
     Signal(SignalId),
@@ -285,7 +300,20 @@ impl fmt::Display for Expression {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         use Expression::*;
         match self {
-            Routine(inst) => write!(f, "Routine {}", inst.id),
+            Order(val) => write!(f, "{}", val),
+            Routine(inst) => {
+                let mut output = format!("Routine {}", inst.id);
+
+                if !inst.inputs.is_empty() {
+                    output += "( ";
+                    for (var, expr) in &inst.inputs {
+                        output += format!("{}: {},", var, expr).as_str();
+                    }
+                    output += ")";
+                }
+
+                write!(f, "{}", output)
+            }
             Position(val) => write!(f, "{}", val),
             Signal(val) => write!(f, "Signal {}", val),
             Number(val) => write!(f, "{}", val),
@@ -313,7 +341,7 @@ pub enum OrderKind {
     Scan,
 }
 
-#[derive(Debug, Clone, Eq, Hash, PartialEq)]
+#[derive(Debug, Clone, Eq, PartialEq)]
 pub enum Order {
     NoOp,
     Wait(Tick, Tick),
@@ -349,10 +377,88 @@ impl fmt::Display for Order {
     }
 }
 
+const WHITESPACE: &[char] = &[
+    ' ', ',', '(', ')', '{', '}', '\n', '\t', ';'
+];
+
 pub fn tokenize(command: String) -> Tokens {
     let lower = command.to_lowercase();
-    let parts: Vec<_> = lower.split_whitespace().map(|s|s.into()).collect();
-    parts.into_iter().peekable()
+    let mut tokens = Vec::new();
+    let mut token = String::new();
+    let mut quote = false;
+
+    for c in lower.chars() {
+        if c == '\"' {
+            quote = !quote;
+            continue
+        }
+
+        if !quote && WHITESPACE.contains(&c) {
+            if !token.is_empty() {
+                tokens.push(token.clone());
+                token.clear();
+            }
+            continue
+        }
+
+        token.push(c);
+    }
+
+    if !token.is_empty() {
+        tokens.push(token.clone());
+    }
+
+    tokens.into_iter().peekable()
+}
+
+impl Expression {
+    pub fn expect_pos(self, loc: &str) -> Result<PositionProvider, ParseError> {
+        match self {
+            Expression::Position(val) => Ok(val),
+            Expression::Variable(var) => Ok(PositionProvider::Variable(var)),
+            invalid => Err(ParseError::Unexpected(invalid, loc.into()))
+        }
+    }
+
+    pub fn expect_num(self, loc: &str) -> Result<NumberProvider, ParseError> {
+        match self {
+            Expression::Number(val) => Ok(val),
+            Expression::Variable(var) => Ok(NumberProvider::Variable(var)),
+            invalid => Err(ParseError::Unexpected(invalid, loc.into()))
+        }
+    }
+
+    pub fn expect_drone(self, loc: &str) -> Result<DroneProvider, ParseError> {
+        match self {
+            Expression::Drone(val) => Ok(val),
+            Expression::Variable(var) => Ok(DroneProvider::Variable(var)),
+            invalid => Err(ParseError::Unexpected(invalid, loc.into()))
+        }
+    }
+
+    pub fn expect_string(self, loc: &str) -> Result<String, ParseError> {
+        match self {
+            Expression::String(val) => Ok(val),
+            invalid => Err(ParseError::Unexpected(invalid, loc.into()))
+        }
+    }
+
+    pub fn expect_item(self, loc: &str) -> Result<ItemProvider, ParseError> {
+        match self {
+            Expression::Item(val) => Ok(val),
+            Expression::Variable(var) => Ok(ItemProvider::Variable(var)),
+            invalid => Err(ParseError::Unexpected(invalid, loc.into()))
+        }
+    }
+
+    pub fn expect_order(self, loc: &str) -> Result<OrderProvider, ParseError> {
+        match self {
+            Expression::Order(val) => Ok(val),
+            Expression::Variable(var) => Ok(OrderProvider::Variable(var)),
+            invalid => Err(ParseError::Unexpected(invalid, loc.into()))
+        }
+    }
+
 }
 
 pub fn parse_expression(tokens: &mut Tokens, game_state: &GameState, camera: &Camera) -> Result<Expression, ParseError> {
@@ -371,10 +477,7 @@ pub fn parse_expression(tokens: &mut Tokens, game_state: &GameState, camera: &Ca
                 Expression::Position(PositionProvider::Coord(camera.position.clone()))
             }
             "var" => {
-                let var = match parse_expression(tokens, game_state, camera)? {
-                    Expression::String(val) => val,
-                    invalid => return Err(ParseError::Unexpected(invalid, "Variable name".into()))
-                };
+                let var = parse_expression(tokens, game_state, camera)?.expect_string("Variable name")?;
                 Expression::Variable(var)
             }
             "pos" => {
@@ -444,10 +547,7 @@ pub fn parse_expression(tokens: &mut Tokens, game_state: &GameState, camera: &Ca
                 Expression::Position(PositionProvider::Vec(Position{x:dist,y:0}))
             }
             "target" => {
-                let id = match parse_expression(tokens, game_state, camera)? {
-                    Expression::Drone(val) => val,
-                    invalid => return Err(ParseError::Unexpected(invalid, "Drone Id".into()))
-                };
+                let id = parse_expression(tokens, game_state, camera)?.expect_drone("Drone Id")?;
                 Expression::Position(PositionProvider::Target(id))
             }
             "itemname" => {
@@ -458,14 +558,8 @@ pub fn parse_expression(tokens: &mut Tokens, game_state: &GameState, camera: &Ca
                 Expression::Item(ItemProvider::All)
             }
             "itemcount" => {
-                let count = match parse_expression(tokens, game_state, camera)? {
-                    Expression::Number(val) => val,
-                    invalid => return Err(ParseError::Unexpected(invalid, "Item Count".into()))
-                };
-                let item = match parse_expression(tokens, game_state, camera)? {
-                    Expression::Item(val) => val,
-                    invalid => return Err(ParseError::Unexpected(invalid, "Item".into()))
-                };
+                let count = parse_expression(tokens, game_state, camera)?.expect_num("Item Count")?;
+                let item = parse_expression(tokens, game_state, camera)?.expect_item("Item")?;
                 Expression::Item(ItemProvider::MinCount(count, Box::new(item)))
             }
             "drone" => {
@@ -493,28 +587,33 @@ pub fn parse_expression(tokens: &mut Tokens, game_state: &GameState, camera: &Ca
             "routine" => {
                 let id = match parse_expression(tokens, game_state, camera)? {
                     Expression::Number(NumberProvider::Num(val)) => val as RoutineId,
+                    Expression::Routine(inst) => inst.id,
                     invalid => return Err(ParseError::Unexpected(invalid, "Routine Id".into()))
                 };
-                let inputs = Vec::new();
+
+                let mut inputs = HashMap::new();
+                while let Some(next) = tokens.peek() {
+                    match next.as_str() {
+                        "def" | "define" => {
+                            tokens.next();
+                            let name = expect_next(tokens, "Variable name")?;
+                            let value = parse_expression(tokens, game_state, camera)?;
+                            inputs.insert(name, value);
+                        }
+                        _ => break,
+                    }
+                }
+                
                 Expression::Routine(RoutineInstance { id, inputs })
             }
             "battery" => Expression::Number(NumberProvider::Battery),
             "distance" => {
-                let pos1 = match parse_expression(tokens, game_state, camera)? {
-                    Expression::Position(val) => val,
-                    invalid => return Err(ParseError::Unexpected(invalid, "First position".into()))
-                };
-                let pos2 = match parse_expression(tokens, game_state, camera)? {
-                    Expression::Position(val) => val,
-                    invalid => return Err(ParseError::Unexpected(invalid, "Second position".into()))
-                };
+                let pos1 = parse_expression(tokens, game_state, camera)?.expect_pos("First position")?;
+                let pos2 = parse_expression(tokens, game_state, camera)?.expect_pos("Second position")?;
                 Expression::Number(NumberProvider::Distance(pos1, pos2))
             }
             "droneat" => {
-                let pos = match parse_expression(tokens, game_state, camera)? {
-                    Expression::Position(val) => val,
-                    invalid => return Err(ParseError::Unexpected(invalid, "Position".into()))
-                };
+                let pos = parse_expression(tokens, game_state, camera)?.expect_pos("Position")?;
                 Expression::Drone(DroneProvider::At(Box::new(pos)))
             }
             string => {
@@ -539,17 +638,11 @@ pub fn parse_order(tokens: &mut Tokens, game_state: &GameState, camera: &Camera)
         None => return Err(ParseError::NoOrder),
         Some(keyword) => match keyword.as_str() {
             "orderof" => {
-                let drone = match parse_expression(tokens, game_state, camera)? {
-                    Expression::Drone(val) => val,
-                    invalid => return Err(ParseError::Unexpected(invalid, "drone".into()))
-                };
+                let drone = parse_expression(tokens, game_state, camera)?.expect_drone("Drone")?;
                 return Ok(OrderProvider::OrderOf(drone))
             }
             "move" => {
-                let pos = match parse_expression(tokens, game_state, camera)? {
-                    Expression::Position(val) => val,
-                    invalid => return Err(ParseError::Unexpected(invalid, "Destination".into()))
-                };
+                let pos = parse_expression(tokens, game_state, camera)?.expect_pos("Destination")?;
                 Order::Move(pos)
             }
             "wait" => {
@@ -564,7 +657,7 @@ pub fn parse_order(tokens: &mut Tokens, game_state: &GameState, camera: &Camera)
             "do" => {
                 let inst = match parse_expression(tokens, game_state, camera)? {
                     Expression::Routine(val) => val,
-                    invalid => return Err(ParseError::Unexpected(invalid, "Destination".into()))
+                    invalid => return Err(ParseError::Unexpected(invalid, "Routine".into()))
                 };
                 Order::Do(inst)
             }
@@ -601,24 +694,15 @@ pub fn parse_order(tokens: &mut Tokens, game_state: &GameState, camera: &Camera)
             }
             "charge" => Order::Act(DroneAction::Charge),
             "use" => {
-                let item = match parse_expression(tokens, game_state, camera)? {
-                    Expression::Item(val) => val,
-                    invalid => return Err(ParseError::Unexpected(invalid, "Signal".into()))
-                };
+                let item = parse_expression(tokens, game_state, camera)?.expect_item("Item")?;
                 Order::Act(DroneAction::Use(item))
             }
             "pickup" => {
-                let item = match parse_expression(tokens, game_state, camera)? {
-                    Expression::Item(val) => val,
-                    invalid => return Err(ParseError::Unexpected(invalid, "Signal".into()))
-                };
+                let item = parse_expression(tokens, game_state, camera)?.expect_item("Item")?;
                 Order::Act(DroneAction::PickUp(item))
             }
             "drop" => {
-                let item = match parse_expression(tokens, game_state, camera)? {
-                    Expression::Item(val) => val,
-                    invalid => return Err(ParseError::Unexpected(invalid, "Signal".into()))
-                };
+                let item = parse_expression(tokens, game_state, camera)?.expect_item("Item")?;
                 Order::Act(DroneAction::Drop(item))
             }
             "throw" => {
@@ -656,10 +740,7 @@ pub fn parse_condition(tokens:&mut Tokens, game_state: &GameState, camera: &Came
         }
         "iswall" => {
             tokens.next();
-            let pos = match parse_expression(tokens, game_state, camera)? {
-                Expression::Position(val) => val,
-                invalid => return Err(ParseError::Unexpected(invalid, "Position".into())),
-            };
+            let pos = parse_expression(tokens, game_state, camera)?.expect_pos("Destination")?;
             return Ok(Condition::IsTile(pos, Tile::Wall))
         }
         _ => {}
@@ -671,10 +752,7 @@ pub fn parse_condition(tokens:&mut Tokens, game_state: &GameState, camera: &Came
         Expression::Number(left) => {
             let conditional = expect_next(tokens, "Conditional")?;
 
-            let right = match parse_expression(tokens, game_state, camera)? {
-                Expression::Number(val) => val,
-                invalid => return Err(ParseError::Unexpected(invalid, "Number".into())),
-            };
+            let right = parse_expression(tokens, game_state, camera)?.expect_num("Right")?;
 
             match conditional.as_str() {
                 ">" => Condition::LT(right, left),
@@ -724,7 +802,7 @@ pub fn parse_routine(tokens: &mut Tokens, game_state: &GameState, camera: &Camer
                 }
                 invalid => return Err(ParseError::Unexpected(invalid, "Name".into()))
             };
-            Ok(ParsedCommand::Name(Expression::Routine(RoutineInstance{id,inputs:Vec::new()}), name))
+            Ok(ParsedCommand::Name(Expression::Routine(RoutineInstance{id,inputs:HashMap::new()}), name))
         }
         "add" => {
             let order = parse_order(tokens, game_state, camera)?;
@@ -776,15 +854,8 @@ pub fn parse_command(tokens: &mut Tokens, game_state: &GameState, camera: &Camer
             ParsedCommand::Order(id, order)
         }
         "move" => {
-            let drone = match parse_expression(tokens, game_state, camera)? {
-                Expression::Number(NumberProvider::Num(val)) => DroneProvider::Id(val as DroneId),
-                Expression::Drone(id) => id,
-                invalid => return Err(ParseError::Unexpected(invalid, "Drone".into()))
-            };
-            let pos = match parse_expression(tokens, game_state, camera)? {
-                Expression::Position(val) => val,
-                invalid => return Err(ParseError::Unexpected(invalid, "Destination".into()))
-            };
+            let drone = parse_expression(tokens, game_state, camera)?.expect_drone("Drone")?;
+            let pos = parse_expression(tokens, game_state, camera)?.expect_pos("Destination")?;
             ParsedCommand::Order(drone, OrderProvider::Order(Order::Move(pos)))
         }
         "send" => {
@@ -806,10 +877,7 @@ pub fn parse_command(tokens: &mut Tokens, game_state: &GameState, camera: &Camer
             todo!()
         }
         "order" => {
-            let drone = match parse_expression(tokens, game_state, camera)? {
-                Expression::Drone(id) => id,
-                invalid => return Err(ParseError::Unexpected(invalid, "Drone".into()))
-            };
+            let drone = parse_expression(tokens, game_state, camera)?.expect_drone("Drone")?;
             let order = parse_order(tokens, game_state, camera)?;
             ParsedCommand::Order(drone, order)
         }
@@ -832,17 +900,11 @@ pub fn parse_command(tokens: &mut Tokens, game_state: &GameState, camera: &Camer
                     ParsedCommand::Cam(CamCommand::Mode)
                 }
                 "move" => {
-                    let pos = match parse_expression(tokens, game_state, camera)? {
-                        Expression::Position(pos) => pos,
-                        invalid => return Err(ParseError::Unexpected(invalid, "Position".into()))
-                    };
+                    let pos = parse_expression(tokens, game_state, camera)?.expect_pos("Destination")?;
                     ParsedCommand::Cam(CamCommand::Move(pos))
                 }
                 "movecursor" => {
-                    let pos = match parse_expression(tokens, game_state, camera)? {
-                        Expression::Position(pos) => pos,
-                        invalid => return Err(ParseError::Unexpected(invalid, "Position".into()))
-                    };
+                    let pos = parse_expression(tokens, game_state, camera)?.expect_pos("Destination")?;
                     ParsedCommand::Cam(CamCommand::Cursor(pos))
                 }
                 invalid => return Err(ParseError::InvalidCommand(invalid.into()))
@@ -941,7 +1003,7 @@ pub fn execute(command: ParsedCommand, game_state: &mut GameState, camera: &mut 
         RoutineEdit(RoutineEditCommand::Remove(index)) => {
             let id = game_state.editing_routine.unwrap();
             let routine = game_state.get_routine_mut(id)?;
-            match index {
+            let res = match index {
                 None => {
                     routine.orders.pop();
                     format!("Removed last order from routine {}", id)
@@ -953,13 +1015,16 @@ pub fn execute(command: ParsedCommand, game_state: &mut GameState, camera: &mut 
                     routine.orders.remove(index);
                     format!("Removed order {} from routine {}", index, id)
                 }
-            }
+            };
+            game_state.recalculate_variables(id);
+            res
         }
         RoutineEdit(RoutineEditCommand::Add(index, order)) => {
             let id = game_state.editing_routine.unwrap();
             let order = game_state.evaluate_order(&order, context)?;
             let routine = game_state.get_routine_mut(id)?;
             let result = format!("Added to routine {}: {}", id, order);
+
             match index {
                 None => {
                     routine.orders.push(order);
@@ -971,6 +1036,7 @@ pub fn execute(command: ParsedCommand, game_state: &mut GameState, camera: &mut 
                     routine.orders.insert(index, order);
                 }
             }
+            game_state.recalculate_variables(id);
             result
         }
         RoutineEdit(RoutineEditCommand::Replace(index, order)) => {
@@ -983,6 +1049,7 @@ pub fn execute(command: ParsedCommand, game_state: &mut GameState, camera: &mut 
             }
             routine.orders.remove(index);
             routine.orders.insert(index, order);
+            game_state.recalculate_variables(id);
             result
         }
         RoutineDelete(id) => {
@@ -1035,6 +1102,7 @@ pub struct EvaluateContext<'a> {
     pub camera: Option<&'a Camera>,
     pub origin: Option<&'a Position>,
     pub drone: Option<DroneId>,
+    pub variables: HashMap<RoutineVariable, Expression>,
 }
 
 impl EvaluateContext<'_> {
@@ -1047,9 +1115,46 @@ impl EvaluateContext<'_> {
     pub fn drone(&self) -> Result<DroneId, RuntimeError> {
         self.drone.ok_or(RuntimeError::Context(ContextError::Drone))
     }
+    pub fn variable(&self, var: &RoutineVariable) -> Result<&Expression, RuntimeError> {
+        self.variables.get(var).ok_or(RuntimeError::Context(ContextError::Variable(var.clone())))
+    }
 }
 
 impl GameState {
+    pub fn evaluate_variable_pos(&self, var: &RoutineVariable, context: &EvaluateContext) -> Result<Position, RuntimeError> {
+        let expr = context.variable(var)?.clone();
+        let val = expr.expect_pos(var.as_str()).map_err(|err|RuntimeError::Parse(err))?;
+        self.evaluate_pos(&val, context)
+    }
+    
+    pub fn evaluate_variable_drone(&self, var: &RoutineVariable, context: &EvaluateContext) -> Result<DroneId, RuntimeError> {
+        let expr = context.variable(var)?.clone();
+        let val = expr.expect_drone(var.as_str()).map_err(|err|RuntimeError::Parse(err))?;
+        self.evaluate_drone(&val, context)
+    }
+    
+    pub fn evaluate_variable_num(&self, var: &RoutineVariable, context: &EvaluateContext) -> Result<i64, RuntimeError> {
+        let expr = context.variable(var)?.clone();
+        let val = expr.expect_num(var.as_str()).map_err(|err|RuntimeError::Parse(err))?;
+        self.evaluate_num(&val, context)
+    }
+    
+    pub fn evaluate_variable_order(&self, var: &RoutineVariable, context: &EvaluateContext) -> Result<Order, RuntimeError> {
+        let expr = context.variable(var)?.clone();
+        let val = expr.expect_order(var.as_str()).map_err(|err|RuntimeError::Parse(err))?;
+        self.evaluate_order(&val, context)
+    }
+    
+    pub fn evaluate_variable_item(&self, var: &RoutineVariable, context: &EvaluateContext) -> Result<ResolvedItem, RuntimeError> {
+        let expr = context.variable(var)?.clone();
+        let val = expr.expect_item(var.as_str()).map_err(|err|RuntimeError::Parse(err))?;
+        self.evaluate_item(&val, context)
+    }
+    
+    pub fn evaluate_variable_cond(&self, var: &RoutineVariable, context: &EvaluateContext) -> Result<bool, RuntimeError> {
+        todo!()
+    }
+
     pub fn evaluate_pos(&self, pos: &PositionProvider, context: &EvaluateContext) -> Result<Position, RuntimeError> {
         use PositionProvider::*;
         match pos {
@@ -1062,7 +1167,8 @@ impl GameState {
             Cursor => {
                 let camera = context.camera()?;
                 Ok(camera.cursor.clone())
-            }
+            },
+            Variable(var) => Ok(self.evaluate_variable_pos(var, context)?),
         }
     }
     
@@ -1077,7 +1183,8 @@ impl GameState {
             Battery => {
                 let drone = context.drone()?;
                 Ok(self.get_drone(drone)?.battery as i64)
-            }
+            },
+            Variable(var) => Ok(self.evaluate_variable_num(var, context)?),
         }
     }
 
@@ -1088,7 +1195,8 @@ impl GameState {
                 let drone = self.evaluate_drone(drone, context)?;
                 let order = &self.get_drone(drone)?.order;
                 Ok(order.clone().unwrap_or(Order::NoOp))
-            }
+            },
+            OrderProvider::Variable(var) => Ok(self.evaluate_variable_order(var, context)?),
         }
     }
     
@@ -1135,7 +1243,8 @@ impl GameState {
                 let drone = self.get_drone(context.drone()?)?;
                 
                 Ok(drone.has_item(&item))
-            }
+            },
+            Variable(var) => Ok(self.evaluate_variable_cond(var, context)?),
         }
     }
 
@@ -1149,8 +1258,10 @@ impl GameState {
                     return Err(RuntimeError::NoSuchDrone(0))
                 };
                 drones.iter().find(|_|true).map(|i|*i).ok_or(RuntimeError::NoSuchDrone(0))
-            }
-            _ => todo!(),
+            },
+            Variable(var) => Ok(self.evaluate_variable_drone(var, context)?),
+            AnyFromGroup(_) => todo!(),
+            Selected => todo!(),
         }
     }
 
@@ -1170,6 +1281,7 @@ impl GameState {
                 let num = self.evaluate_num(num, context)?;
                 Ok(ResolvedItem{id:item.id, count:Some(num as u32)})
             },
+            Variable(var) => Ok(self.evaluate_variable_item(var, context)?),
         }
     }
 }

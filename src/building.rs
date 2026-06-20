@@ -3,9 +3,18 @@ use crate::{command::RuntimeError, drone::MAX_BATTERY, gamestate::{GameState, Ti
 pub type BuildingId = u32;
 
 #[derive(Debug, Clone)]
+pub enum BuildingStatus {
+    LowPower,
+    Working,
+    Idle,
+    AwaitingInput,
+}
+
+#[derive(Debug, Clone)]
 pub struct Building {
     pub kind: BuildingKind,
     pub power: Option<PowerGridConnectionId>,
+    pub status: BuildingStatus,
 }
 
 #[derive(Debug, Clone)]
@@ -29,6 +38,8 @@ pub enum CrafterKind {
 impl GameState {
 
     pub fn create_building(&mut self, pos:Position, building: Building) -> BuildingId {
+        self.items.remove(&pos);
+
         let id = self.next_building_id;
         self.next_building_id += 1;
 
@@ -86,10 +97,16 @@ impl GameState {
             }
             BuildingKind::Crafter { recipe, end, .. } => {
                 if end > self.tick {
+                    let building = self.get_building_mut(id)?;
+                    building.status = BuildingStatus::Working;
+
                     return Ok(())
                 }
 
                 let Some(recipe_id) = recipe else {
+                    let building = self.get_building_mut(id)?;
+                    building.status = BuildingStatus::Idle;
+
                     return Ok(())
                 };
                 let recipe = self.registry.get_recipe(&recipe_id)?.clone();
@@ -147,7 +164,7 @@ impl GameState {
                 };
 
                 if has_enough_power && inventory.contains_all(&item_inputs) {
-                    *end = tick + recipe.duration;
+                    *end = tick + 1.max(recipe.duration);
 
                     // Remove input items
                     inventory.remove_all(item_inputs);
@@ -157,6 +174,9 @@ impl GameState {
                         self.add_power_in_connection(power, -power_input)?;
                     }
                 }
+
+                let building = self.get_building_mut(id)?;
+                building.status = BuildingStatus::AwaitingInput;
                 
             },
         }

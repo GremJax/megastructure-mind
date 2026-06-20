@@ -2,7 +2,7 @@ use rand::prelude::*;
 
 use std::{collections::{HashMap, HashSet}, fmt};
 
-use crate::{building::{self, BuildingId}, gamestate::{GameState, Registry}};
+use crate::{building::{self, BuildingId}, gamestate::{GameState, Registry}, item::{Inventory, ItemPool, ItemPoolEntry}};
 
 #[derive(Debug, Clone, Default, Eq, Hash, PartialEq)]
 pub struct Position {
@@ -156,6 +156,12 @@ pub fn index_pos(idx: usize, width: i32) -> RelativePos {
     RelativePos{x:x as i32,y:y as i32}
 }
 
+impl GameState {
+    pub fn try_generate(&mut self, chunk: ChunkPos) {
+        self.world.try_generate(chunk, &self.registry, &mut self.items);
+    }
+}
+
 #[derive(Default)]
 pub struct World {
     pub chunks: HashMap<ChunkPos, Chunk>,
@@ -168,16 +174,14 @@ pub struct World {
 }
 
 impl World {
-    pub fn new(chunk_width:i32, chunk_height:i32, seed: u64, registry: &Registry) -> Self {
-        let mut world = World {
+    pub fn new(chunk_width:i32, chunk_height:i32, seed: u64) -> Self {
+        World {
             chunks:HashMap::new(),
             generated:HashSet::new(),
             chunk_width,chunk_height,
             last_chunk_id:0,
             seed,
-        };
-        world.try_generate(ChunkPos{x:0,y:0}, registry);
-        world
+        }
     }
 
     pub fn chunk_to_world(&self, chunk_pos:&ChunkPos) -> Position {
@@ -197,9 +201,36 @@ impl World {
         Position{x:relative.x + chunk_world.x, y:relative.y + chunk_world.y}
     }
 
-    pub fn try_generate(&mut self, chunk: ChunkPos, registry: &Registry) {
+    pub fn try_generate(&mut self, chunk: ChunkPos, registry: &Registry, items: &mut HashMap<Position, Inventory>) {
         if !self.generated.contains(&chunk) {
-            self.generate_rooms(chunk)
+            self.generate_rooms(chunk.clone());
+            self.litter_items(chunk, registry, items);
+        }
+    }
+
+    pub fn litter_items(&mut self, chunk: ChunkPos, registry: &Registry, items: &mut HashMap<Position, Inventory>) {
+        let mut rng = SmallRng::seed_from_u64(self.chunk_seed(&chunk));
+        let pool = ItemPool {
+            items: vec![
+                ItemPoolEntry{item:registry.item_from_name("junk").unwrap(), chance:0.5, count:20},
+                ItemPoolEntry{item:registry.item_from_name("metal_plate").unwrap(), chance:0.25, count:5},
+                ItemPoolEntry{item:registry.item_from_name("spring").unwrap(), chance:0.1, count:1},
+            ]
+        };
+        
+        let chunk = self.chunks.get(&chunk).unwrap();
+        for idx in 0..chunk.tiles.len() {
+            let tile = chunk.tiles.get(idx).unwrap();
+            match tile {
+                Tile::Ground => {
+                    let relative_pos = index_pos(idx, self.chunk_width);
+                    let world_pos = self.relative_to_world(&relative_pos, &chunk.pos);
+
+                    let query = pool.query(&mut rng);
+                    items.insert(world_pos, Inventory{items:query});
+                }
+                _ => {}
+            }
         }
     }
 

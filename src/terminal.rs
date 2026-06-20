@@ -3,7 +3,7 @@ use std::{io, thread, time::{Duration, Instant, SystemTime, UNIX_EPOCH}};
 use crossterm::{event::{self, Event, KeyCode, KeyEventKind, KeyModifiers}, execute, terminal::{EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode}};
 use ratatui::{Frame, Terminal, layout::{Constraint, Direction, Layout, Rect}, prelude::CrosstermBackend, widgets::{Block, Borders, Paragraph, Wrap}};
 
-use crate::{command::{self, EvaluateContext, PositionProvider}, gamestate::{ErrorAlert, GameState}, item, pos, routine::Routine, world::{Position, Tile, World}};
+use crate::{audio, building::BuildingKind, command::{self, EvaluateContext, PositionProvider}, gamestate::{ErrorAlert, GameState}, item, pos, routine::Routine, world::{Position, Tile, World}};
 
 pub struct Camera {
     pub position: Position,
@@ -150,6 +150,8 @@ fn handle_input(camera: &mut Camera, ui: &mut UiState, game_state:&mut GameState
                 let ctrl = key.modifiers.contains(KeyModifiers::CONTROL); 
 
                 let speed = if shift { 5 } else { 1 };
+
+                audio::play_sfx("click.wav");
 
                 match key.code {
 
@@ -437,7 +439,40 @@ fn get_stats(
     let rel_pos = game_state.world.world_to_relative(&camera.cursor);
     stats += format!("CHUNK RELATIVE POS: ({}, {})\n", rel_pos.x, rel_pos.y).as_str();
 
-    stats += format!("TILE TYPE: {}\n", game_state.get_tile_type(&camera.cursor)).as_str();
+    stats += format!("\nTILE TYPE: {}\n", game_state.get_tile_type(&camera.cursor)).as_str();
+    match game_state.world.get_tile(&camera.cursor) {
+        Tile::Building(id) => {
+            let building = game_state.get_building(*id).unwrap();
+            
+            match building.power {
+                Some(power) => {
+                    let connection = game_state.get_power_grid_connection(power).unwrap();
+                    stats += format!("\tGrid: {}\n", connection.grid).as_str();
+                }
+                None => stats += "\tUnpowered\n",
+            }
+
+            match &building.kind {
+                BuildingKind::Crafter { recipe, inventory, .. } => {
+                    stats += format!("\tStatus: {:?}\n", building.status).as_str();
+                    match recipe {
+                        Some(recipe) => {
+                            let recipe = game_state.registry.get_recipe(recipe).unwrap();
+                            stats += format!("\tRecipe: {}\n", recipe.name).as_str();
+                        }
+                        None => stats += "\tNo recipe set\n",
+                    }
+                    stats += "\tInventory:\n";
+                    for item in &inventory.items {
+                        let item_name = game_state.registry.get_item(&item.id).unwrap().name;
+                        stats += format!("\t{}: {}\n", item_name, item.count).as_str();
+                    }
+                }
+                _ => {}
+            }
+        }
+        _ => {}
+    }
 
     stats += "\nNAMES:\n";
     for (name, expr) in &game_state.named_inputs {
@@ -493,10 +528,21 @@ fn get_routine_string(
     routine: &Routine,
 ) -> String {
     let mut string = String::new();
+
     for (index, order) in routine.orders.iter().enumerate() {
         string += format!("{}: {}\n", index, order).as_str();
     }
-    string += "\nCommands: Finish, Add [order], Replace [index] [order], Remove [index?], Insert [index?] [order]";
+
+    string += "\nCommands: Finish, Add [order], Replace [index] [order], Remove [index?], Insert [index?] [order]\n";
+
+    string += "\nVariables:\n";
+    for variable in &routine.variables {
+        string += variable.as_str();
+    }
+    if routine.variables.is_empty() {
+        string += "None";
+    }
+
     string
 }
 

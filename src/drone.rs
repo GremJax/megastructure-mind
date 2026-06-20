@@ -128,7 +128,7 @@ impl Drone {
 
     pub fn inc_routine_idx(&mut self) {
         let Some(DroneOrderIndex::RoutineIdx(idx)) = self.routine_depth.last_mut() else {
-            panic!("AAAAAA THE LAST WASNT A ROUTINE")
+            panic!("LAST DEPTH WASNT ROUTINE: {:?}", self.routine_depth)
         };
         *idx += 1;
     }

@@ -1,7 +1,7 @@
 use core::fmt;
 use std::{cmp::max, collections::{HashMap, HashSet}};
 
-use crate::{building::{Building, BuildingId, BuildingKind, CrafterKind}, command::{Condition, DroneProvider, EvaluateContext, Expression, NumberProvider, Order, OrderProvider, PositionProvider, RuntimeError}, drone::{Drone, DroneAction, DroneGroup, DroneGroupId, DroneId, DroneOrderIndex, FLAG_PAUSED}, event::Event, item::{Inventory, Item, ItemId, ItemStack}, pos, power::{PowerGrid, PowerGridConnection, PowerGridConnectionId, PowerGridId}, recipe::{Recipe, RecipeId}, routine::{Routine, RoutineId, SignalId}, terminal::{Camera, UiState}, world::{self, ChunkId, ChunkPos, KnownChunk, Position, Tile, World}};
+use crate::{building::{Building, BuildingId, BuildingKind, CrafterKind}, command::{Condition, DroneProvider, EvaluateContext, Expression, NumberProvider, Order, OrderProvider, PositionProvider, RuntimeError}, drone::{Drone, DroneAction, DroneGroup, DroneGroupId, DroneId, DroneOrderIndex, FLAG_PAUSED}, event::Event, item::{Inventory, Item, ItemId, ItemStack}, pos, power::{PowerGrid, PowerGridConnection, PowerGridConnectionId, PowerGridId}, recipe::{Recipe, RecipeId}, routine::{Routine, RoutineId, SignalId}, terminal::{Camera, UiState}, world::{self, CHUNK_SIZE, ChunkId, ChunkPos, KnownChunk, Position, Tile, World}};
 
 
 #[derive(Debug, Clone)]
@@ -104,9 +104,17 @@ pub type Routines = HashMap<RoutineId, Routine>;
 
 impl GameState {
 
-    pub fn new(world:World, registry:Registry) -> Self {
+    pub fn new(seed: u64) -> Self {
+        let mut registry = Registry::new();
+        registry.init();
+
+        let mut items = HashMap::new();
+
+        let mut world = World::new(CHUNK_SIZE, CHUNK_SIZE, seed);
+        world.try_generate(ChunkPos{x:0,y:0}, &registry, &mut items);
+
         GameState{
-            world, registry,
+            world, registry, items,
             ..Default::default()
         }
     }
@@ -314,10 +322,10 @@ impl GameState {
         
         // Know new tiles
         let chunk = self.world.world_to_chunk(&pos);
-        self.world.try_generate(ChunkPos{x:chunk.x, y:chunk.y + 1}, &self.registry);
-        self.world.try_generate(ChunkPos{x:chunk.x, y:chunk.y - 1}, &self.registry);
-        self.world.try_generate(ChunkPos{x:chunk.x + 1, y:chunk.y}, &self.registry);
-        self.world.try_generate(ChunkPos{x:chunk.x - 1, y:chunk.y}, &self.registry);
+        self.try_generate(ChunkPos{x:chunk.x, y:chunk.y + 1});
+        self.try_generate(ChunkPos{x:chunk.x, y:chunk.y - 1});
+        self.try_generate(ChunkPos{x:chunk.x + 1, y:chunk.y});
+        self.try_generate(ChunkPos{x:chunk.x - 1, y:chunk.y});
 
         let vis = self.get_tiles_in_radius(&pos, 4);
         for tile in vis {
@@ -335,7 +343,14 @@ impl GameState {
             return Ok(())
         };
 
-        let result = self.execute_order(order, id, 1, camera);
+        let context = EvaluateContext {
+            camera: Some(camera),
+            origin: Some(&drone.pos.clone()),
+            drone: Some(id),
+            ..Default::default()
+        };
+
+        let result = self.execute_order(order, 1, &context);
         let drone = self.get_drone_mut(id)?;
         match result {
             Ok(OrderStatus::Completed) => {
@@ -349,17 +364,14 @@ impl GameState {
         Ok(())
     }
 
-    pub fn execute_order(&mut self, order: Order, id: DroneId, depth: usize, camera: &Camera) -> Result<OrderStatus, RuntimeError> {
+    pub fn execute_order(&mut self, order: Order, depth: usize, context: &EvaluateContext) -> Result<OrderStatus, RuntimeError> {
+        let id = context.drone()?;
+        let camera = context.camera()?;
         let drone = self.get_drone(id)?.clone();
+
         if drone.battery <= 0 {
             return Err(RuntimeError::BatteryLow)
         }
-
-        let context = &EvaluateContext{
-            drone:Some(id),
-            origin:Some(&drone.pos),
-            camera:Some(camera),
-        };
         
         use Order::*;
         let res = match order {
@@ -415,7 +427,7 @@ impl GameState {
                 
                 let order = self.evaluate_order(&order, context)?;
 
-                match self.execute_order(order, id, depth + 1, camera)? {
+                match self.execute_order(order, depth + 1, context)? {
                     OrderStatus::Break => {
 
                         let drone = self.get_drone_mut(id)?;
@@ -426,7 +438,7 @@ impl GameState {
                     _ => OrderStatus::Working,
                 }
             }
-            Do(routine) => {
+            Do(inst) => {
                 if depth > drone.get_routine_depth() {
                     let drone = self.get_drone_mut(id)?;
                     drone.routine_depth.push(DroneOrderIndex::RoutineIdx(0));
@@ -435,9 +447,24 @@ impl GameState {
                 // Execute order at routine index
                 let drone = self.get_drone(id)?;
                 let mut routine_index = *drone.get_routine_idx(depth);
-                let routine = self.routines.get(&routine.id).cloned().unwrap();
+
+                let routine = self.routines.get(&inst.id).cloned().unwrap();
                 let order = routine.orders.get(routine_index).unwrap();
-                let status = self.execute_order(order.clone(), id, depth + 1, camera)?;
+
+                // Make new context with variables
+                let mut variables = HashMap::new();
+                for (variable, expr) in &inst.inputs {
+                    variables.insert(variable.clone(), expr.clone());
+                }
+                let routine_context = EvaluateContext {
+                    camera: context.camera,
+                    origin: context.origin,
+                    drone: context.drone,
+                    variables
+                };
+
+                // Execute
+                let status = self.execute_order(order.clone(), depth + 1, &routine_context)?;
 
                 match status {
                     OrderStatus::Completed => {
@@ -485,7 +512,7 @@ impl GameState {
                 
                 let order = self.evaluate_order(&order, context)?;
 
-                self.execute_order(order, id, depth + 1, camera)?;
+                self.execute_order(order, depth + 1, context)?;
                 OrderStatus::Working
             },
             If(cond, order) => {
@@ -503,7 +530,7 @@ impl GameState {
                 
                 let order = self.evaluate_order(&order, context)?;
 
-                self.execute_order(order, id, depth + 1, camera)?
+                self.execute_order(order, depth + 1, context)?
             },
             Send(signal) => {
                 for tile in self.get_tiles_in_radius(&drone.pos, 3) {
@@ -734,7 +761,7 @@ impl GameState {
     pub fn create_routine(&mut self) -> RoutineId {
         let id = self.last_routine_id;
         self.last_routine_id += 1;
-        self.routines.insert(id, Routine{id, orders:Vec::new()});
+        self.routines.insert(id, Routine{id, ..Default::default()});
         id
     }
 

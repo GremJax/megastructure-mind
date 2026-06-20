@@ -1,6 +1,8 @@
 use core::hash;
 use std::{collections::{HashMap, HashSet}, fmt, hash::{DefaultHasher, Hash, Hasher}, sync::{LazyLock, atomic::{AtomicU64, Ordering}}};
 
+use rand::{RngExt, SeedableRng, rngs::SmallRng};
+
 use crate::{command::RuntimeError, drone::DroneId, gamestate::{GameState, Registry, RegistryError}, world::Position};
 
 pub enum ItemError {
@@ -93,6 +95,32 @@ impl Inventory {
     }
 }
 
+#[derive(Debug, Clone)]
+pub struct ItemPoolEntry {
+    pub item: ItemId,
+    pub chance: f64,    // chance to appear
+    pub count: u32,     // 1..=count random count
+}
+
+#[derive(Debug, Clone)]
+pub struct ItemPool {
+    pub items: Vec<ItemPoolEntry>,
+}
+
+impl ItemPool {
+    pub fn query(&self, rng: &mut SmallRng) -> Vec<ItemStack> {
+        let mut result = Vec::new();
+
+        for entry in &self.items {
+            if !rng.random_bool(entry.chance) { continue }
+            let count = rng.random_range(1..=entry.count);
+            result.push(ItemStack{id:entry.item, count})
+        }
+
+        result
+    }
+}
+
 pub struct ItemUseContext {
     pub item_stack: ItemStack,
     pub drone_id: DroneId,
@@ -151,6 +179,20 @@ impl Registry {
             name: "test_item",
             ..Default::default()
         });
+        
+        let _metal_plate = self.register_item(Item {
+            name: "metal_plate",
+            ..Default::default()
+        });
 
+        let _spring = self.register_item(Item {
+            name: "spring",
+            ..Default::default()
+        });
+
+        let _junk = self.register_item(Item {
+            name: "junk",
+            ..Default::default()
+        });
     }
 }
