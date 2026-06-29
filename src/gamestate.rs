@@ -1,7 +1,7 @@
 use core::fmt;
 use std::{cmp::max, collections::{HashMap, HashSet}};
 
-use crate::{building::{Building, BuildingId, BuildingKind, CrafterKind}, command::{Condition, DroneProvider, EvaluateContext, Expression, NumberProvider, OrderProvider, PositionProvider, RuntimeError}, drone::{Drone, DroneAction, DroneGroup, DroneGroupId, DroneId, DroneOrderIndex, FLAG_PAUSED}, event::Event, item::{Inventory, Item, ItemId, ItemStack}, pos, power::{PowerGrid, PowerGridConnection, PowerGridConnectionId, PowerGridId}, recipe::{Recipe, RecipeId}, routine::{Order, OrderStatus, Routine, RoutineId, SignalId}, terminal::{Camera, UiState}, world::{self, CHUNK_SIZE, ChunkId, ChunkPos, KnownChunk, Position, Tile, World}};
+use crate::{building::{Building, BuildingId, BuildingKind, CrafterKind}, command::{Condition, DroneProvider, EvaluateContext, Expression, NumberProvider, OrderProvider, PositionProvider, RuntimeError}, drone::{Drone, DroneAction, DroneGroup, DroneGroupId, DroneId, DroneOrder, FLAG_PAUSED}, event::{Event, EventKind}, item::{Inventory, Item, ItemId, ItemStack}, pos, power::{PowerGrid, PowerGridConnection, PowerGridConnectionId, PowerGridId}, recipe::{Recipe, RecipeId}, routine::{Order, OrderStatus, Routine, RoutineId, SignalId}, terminal::{Camera, UiState}, world::{self, CHUNK_SIZE, ChunkId, ChunkPos, KnownChunk, Position, Tile, World}};
 
 
 #[derive(Debug, Clone)]
@@ -87,6 +87,7 @@ pub struct GameState {
     pub last_routine_id: RoutineId,
 
     pub named_inputs: HashMap<String, Expression>,
+    pub known_commands: Vec<(String, String)>,
 
     pub errors: Vec<ErrorAlert>,
 
@@ -145,21 +146,22 @@ impl GameState {
         };
 
         for event in events {
-            event.execute(self, ui, camera);
+            let res = event.execute(self, ui, camera);
+            match res {
+                Ok(OrderStatus::Working) => {
+                    self.events.entry(self.tick + 1).or_insert_with(Vec::new).push(event);
+                }
+                _ => {}
+            };
         }
 
         self.events.remove(&self.tick);
     }
 
-    pub fn queue_event(&mut self, event:Event, tick:Tick) {
-        let queue = match self.events.get_mut(&tick) {
-            Some(queue) => queue,
-            None => {
-                self.events.insert(tick, Vec::new());
-                self.events.get_mut(&tick).unwrap()
-            }
-        };
-        queue.push(event);
+    pub fn queue_event(&mut self, kind:EventKind, tick:Tick) {
+        let tick = tick.max(self.tick + 1);
+        let event = Event{kind, start:tick};
+        self.events.entry(tick).or_insert_with(Vec::new).push(event);
     }
 
     pub fn tick(&mut self, ui:&mut UiState, camera:&mut Camera) {
@@ -209,7 +211,7 @@ impl GameState {
         set
     }
 
-    pub fn put_item_on_ground(&mut self, pos: &Position, stack: ItemStack) {
+    pub fn put_item_on_ground(&mut self, pos: &Position, stack: &ItemStack) {
         self.items
             .entry(pos.clone())
             .or_insert_with(Inventory::new)
@@ -338,8 +340,10 @@ impl GameState {
         let drone = self.drones.get(&id).unwrap();
         if drone.check_flag(FLAG_PAUSED) { return Ok(()) }
 
-        let Some(order) = drone.order.clone() else {
-            return Ok(())
+        let order = match drone.order.clone() {
+            DroneOrder::None => return Ok(()),
+            DroneOrder::Routine{routine, line} => self.get_order(routine, line)?,
+            DroneOrder::Order(order) => order
         };
 
         let context = EvaluateContext {
@@ -349,27 +353,32 @@ impl GameState {
             variables: drone.variables.clone(),
         };
 
-        let order = self.get_order(order.routine, order.line)?;
-
         let result = self.execute_order(&order, &context);
         match result {
             Ok(OrderStatus::Break) => {
                 let drone = self.get_drone_mut(id)?;
-                drone.order = None
+                drone.order = DroneOrder::None
             }, 
             Ok(OrderStatus::Completed) => {
                 let drone = self.get_drone(id)?;
-                if let Some(order) = &drone.order {
+                if let DroneOrder::Routine{routine, line} = &drone.order {
 
-                    let routine = self.get_routine(order.routine)?;
-                    if order.line + 1 >= routine.orders.len() {
+                    let routine = self.get_routine(*routine)?;
+                    if line + 1 >= routine.orders.len() {
                         let drone = self.get_drone_mut(id)?;
-                        drone.order = None
+                        drone.order = DroneOrder::None
 
                     } else {
+                        // Inc line
                         let drone = self.get_drone_mut(id)?;
-                        drone.order.as_mut().map(|order| order.line += 1);
+                        match &mut drone.order {
+                            DroneOrder::Routine{line, ..} => *line += 1,
+                            _ => unreachable!()
+                        }
                     }
+                } else {
+                    let drone = self.get_drone_mut(id)?;
+                    drone.order = DroneOrder::None
                 }
             }
             Err(err) => return Err(err),
@@ -427,8 +436,8 @@ impl GameState {
         self.drone_groups.get_mut(&id).ok_or(RuntimeError::NoSuchGroup(id))
     }
 
-    pub fn get_named_input(&self, name:String) -> Result<&Expression, RuntimeError> {
-        self.named_inputs.get(&name).ok_or(RuntimeError::NameNotFound(name))
+    pub fn get_named_input(&self, name:&String) -> Result<&Expression, RuntimeError> {
+        self.named_inputs.get(name).ok_or(RuntimeError::NameNotFound(name.clone()))
     }
 
     pub fn create_routine(&mut self) -> RoutineId {

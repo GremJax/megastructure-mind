@@ -1,4 +1,4 @@
-use crate::{command::RuntimeError, drone::MAX_BATTERY, gamestate::{GameState, Tick}, item::Inventory, power::{PowerGridConnectionId, PowerGridId}, recipe::{Recipe, RecipeId, RecipeIngredient}, routine::SignalId, world::{self, Position, Tile}};
+use crate::{command::RuntimeError, drone::MAX_BATTERY, gamestate::{GameState, Tick}, item::{Inventory, ItemStack}, power::{PowerGridConnectionId, PowerGridId}, recipe::{Recipe, RecipeId, RecipeIngredient}, routine::SignalId, world::{self, Position, Tile}};
 
 pub type BuildingId = u32;
 
@@ -125,7 +125,7 @@ impl GameState {
                     for output in recipe.outputs {
                         use RecipeIngredient::*;
                         match output {
-                            Item(stack) => item_outputs.push(stack.clone()),
+                            Item{id, count} => item_outputs.push(ItemStack{id, count, ..Default::default()}),
                             Power(power) => power_output += power,
                         }
                     }
@@ -148,7 +148,9 @@ impl GameState {
                 for input in recipe.inputs {
                     use RecipeIngredient::*;
                     match input {
-                        Item(stack) => item_inputs.push(stack.clone()),
+                        Item{id, count} => {
+                            item_inputs.push(ItemStack{id, count, ..Default::default()})
+                        }
                         Power(power) => power_input += power,
                     }
                 }

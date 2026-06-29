@@ -1,6 +1,26 @@
 routine create
-name wallcrawl
+name follow
+add move cursor
+add jump line 0
+finish
 
-
-
+routine create
+name search
+add move var startpos
+add pickup var inputitem
+add if has var inputitem line 16
+add if iswall right 1 line 6
+add move right 1
+add jump line 1
+add if iswall down 1 line 0
+add move down 1
+add pickup var inputitem
+add if has var inputitem line 16
+add if iswall left 1 line 13
+add move left 1
+add jump line 8
+add if iswall down 1 line 0
+add move down 1
+add jump line 1
+add jump var back
 finish

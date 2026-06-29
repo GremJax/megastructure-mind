@@ -115,10 +115,10 @@ impl GameState {
                 let building = self.get_building(*id).unwrap();
                 match &building.kind {
                     Charger => "↯",
-                    Pylon(_) => "◈",
+                    Pylon(_) => "P",//"◈",
                     Crafter { kind, .. } => match kind {
-                        Generator => "❋",
-                        Assembler => "⚙",
+                        Generator => "G",//"❋",
+                        Assembler => "A",//"⚙",
                     },
                 }
             },

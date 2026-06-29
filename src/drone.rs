@@ -1,6 +1,6 @@
 use rand::RngExt;
 
-use crate::{command::{Expression, ItemProvider, ResolvedItem, RuntimeError}, gamestate::{GameState, Routines}, item::ItemStack, power::Power, routine::{JumpDest, Routine, RoutineId, VariableDefinitions}, world::Position};
+use crate::{command::{Expression, ItemProvider, ResolvedItem, RuntimeError}, gamestate::{GameState, Routines}, item::ItemStack, power::Power, routine::{JumpDest, Order, Routine, RoutineId, VariableDefinitions}, world::Position};
 
 pub type DroneId = u32;
 pub type DroneGroupId = u32;
@@ -17,9 +17,19 @@ pub enum DroneAction {
 }
 
 #[derive(Debug, Clone)]
-pub struct DroneOrderIndex {
-    pub routine: RoutineId,
-    pub line: usize,
+pub enum DroneOrder {
+    Routine{routine: RoutineId, line: usize},
+    Order(Order),
+    None
+}
+
+impl Into<Option<(RoutineId, usize)>> for DroneOrder {
+    fn into(self) -> Option<(RoutineId, usize)> {
+        match self {
+            DroneOrder::Routine{routine, line} => Some((routine, line)),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -27,7 +37,7 @@ pub struct Drone {
     pub id: DroneId,
     pub pos: Position,
     pub flags: Flag,
-    pub order: Option<DroneOrderIndex>,
+    pub order: DroneOrder,
     pub variables: VariableDefinitions,
     pub battery: Power,
     pub held_item: Option<ItemStack>,
@@ -41,7 +51,7 @@ impl Drone {
         Drone{
             id, pos,
             flags: 0,
-            order: None,
+            order: DroneOrder::None,
             variables: VariableDefinitions::default(),
             battery: MAX_BATTERY,
             held_item: None,
@@ -69,22 +79,22 @@ impl Drone {
 
     pub fn jump(&mut self, dest:JumpDest) -> Result<(), RuntimeError> {
         let order = match (dest.routine, dest.line) {
-            (Some(routine), Some(line)) => Some(DroneOrderIndex{routine, line}),
-            (Some(routine), None) => Some(DroneOrderIndex{routine, line:0}),
+            (Some(routine), Some(line)) => DroneOrder::Routine{routine, line},
+            (Some(routine), None) => DroneOrder::Routine{routine, line:0},
             (None, Some(line)) => {
-                let Some(order) = &self.order else {
+                let DroneOrder::Routine{routine, ..} = &self.order else {
                     return Err(RuntimeError::NoRoutine(self.id));
                 };
-                Some(DroneOrderIndex{routine:order.routine, line})
+                DroneOrder::Routine{routine:*routine, line}
             }
-            (None, None) => None
+            (None, None) => DroneOrder::None
         };
         self.order = order;
         Ok(())
     }
 
     pub fn has_item(&self, item:&ResolvedItem) -> bool {
-        let Some(held_item) = self.held_item else {
+        let Some(held_item) = &self.held_item else {
             return false
         };
 

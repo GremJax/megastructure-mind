@@ -3,7 +3,7 @@ use std::{collections::{HashMap, HashSet}, fmt, hash::{DefaultHasher, Hash, Hash
 
 use rand::{RngExt, SeedableRng, rngs::SmallRng};
 
-use crate::{command::RuntimeError, drone::DroneId, gamestate::{GameState, Registry, RegistryError}, world::Position};
+use crate::{command::RuntimeError::{self, MissingAttribute}, drone::DroneId, event::EventKind, gamestate::{GameState, Registry, RegistryError}, world::Position};
 
 pub enum ItemError {
     NoSuchItem(ItemId),
@@ -23,10 +23,23 @@ impl fmt::Display for ItemError {
 
 pub type ItemId = u64;
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash)]
+#[derive(Debug, Clone, Eq, PartialEq, Hash, Default)]
 pub struct ItemStack {
     pub id: ItemId,
     pub count: u32,
+    pub attributes: Vec<ItemAttribute>,
+}
+
+#[derive(Debug, Clone, Eq, PartialEq, Hash)]
+pub enum ItemAttribute {
+    DataLog{
+        commands: Vec<(String, String)>,
+        message: String,
+    },
+    Weapon{
+        damage: u32,
+        range: u32,
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -59,23 +72,23 @@ impl Inventory {
         true
     }
 
-    pub fn add(&mut self, item: ItemStack) {
+    pub fn add(&mut self, item: &ItemStack) {
         for stack in &mut self.items {
             if stack.id == item.id {
                 stack.count += item.count;
                 return
             }
         }
-        self.items.push(item)
+        self.items.push(item.clone())
     }
 
     pub fn add_all(&mut self, items: Vec<ItemStack>) {
         for stack in items {
-            self.add(stack)
+            self.add(&stack)
         }
     }
 
-    pub fn remove(&mut self, item: ItemStack) {
+    pub fn remove(&mut self, item: &ItemStack) {
         for idx in 0..self.items.len() {
             let stack = self.items.get_mut(idx).unwrap();
             if stack.id == item.id {
@@ -90,7 +103,26 @@ impl Inventory {
 
     pub fn remove_all(&mut self, items: Vec<ItemStack>) {
         for stack in items {
-            self.remove(stack);
+            self.remove(&stack);
+        }
+    }
+
+    pub fn highest_rarity(&self, registry: &Registry) -> u8 {
+        self.items.iter()
+            .map(|i|i.id)
+            .map(|i| registry.get_item(&i).unwrap().rarity)
+            .max().unwrap_or(0)
+    }
+
+    pub fn ground_icon(&self, registry: &Registry) -> &'static str {
+        let rarity = self.highest_rarity(registry);
+
+        if rarity >= 2 {
+            "$"
+        } else if rarity >= 1 {
+            "%"
+        } else {
+            "჻"
         }
     }
 }
@@ -114,7 +146,7 @@ impl ItemPool {
         for entry in &self.items {
             if !rng.random_bool(entry.chance) { continue }
             let count = rng.random_range(1..=entry.count);
-            result.push(ItemStack{id:entry.item, count})
+            result.push(ItemStack{id:entry.item, count, ..Default::default()})
         }
 
         result
@@ -127,15 +159,16 @@ pub struct ItemUseContext {
     pub position: Position,
 }
 
-pub type ItemEvent = fn(&mut GameState, ItemUseContext) -> Result<(), RuntimeError>;
+pub type ItemEvent = fn(&mut GameState, &ItemUseContext) -> Result<(), RuntimeError>;
 
-pub const fn do_nothing(_:&mut GameState, _: ItemUseContext) -> Result<(), RuntimeError> { Ok(()) }
+pub const fn do_nothing(_:&mut GameState, _: &ItemUseContext) -> Result<(), RuntimeError> { Ok(()) }
 
 #[derive(Debug)]
 pub struct Item {
     pub name: &'static str,
 
     pub max_stack_size: u32,
+    pub rarity: u8,
 
     pub event_pickup: ItemEvent,
     pub event_use: ItemEvent,
@@ -147,11 +180,37 @@ impl Default for Item {
         Self { 
             name: Default::default(), 
             max_stack_size: 128, 
+            rarity: 0,
             event_pickup: do_nothing, 
             event_use: do_nothing, 
             event_drop: do_nothing 
         }
     }
+}
+
+pub fn use_data_log(game_state: &mut GameState, context: &ItemUseContext) -> Result<(), RuntimeError> {
+
+    for attribute in &context.item_stack.attributes {
+        match attribute {
+            ItemAttribute::DataLog { commands, message } => {
+
+                for command in commands {
+                    game_state.known_commands.push(command.clone())
+                }
+
+                game_state.queue_event(EventKind::ShowMessage(message.clone()), 0);
+
+                // Consume
+                let drone = game_state.get_drone_mut(context.drone_id)?;
+                drone.held_item = None;
+
+                return Ok(());
+            }
+            _ => {}
+        }
+    }
+
+    Err(MissingAttribute(context.item_stack.clone(), "DATA LOG".into()))
 }
 
 impl Registry {
@@ -192,6 +251,13 @@ impl Registry {
 
         let _junk = self.register_item(Item {
             name: "junk",
+            ..Default::default()
+        });
+
+        let _data_log = self.register_item(Item {
+            name: "data_log",
+            rarity: 2,
+            event_use: use_data_log,
             ..Default::default()
         });
     }

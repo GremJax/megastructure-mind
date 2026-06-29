@@ -6,7 +6,7 @@ use crate::building::BuildingKind;
 use crate::command::{Condition, ContextError, EvaluateContext, Expression, JumpDestProvider, OrderProvider, PositionProvider, RuntimeError};
 use crate::drone::DroneAction;
 use crate::gamestate::{GameState, Tick};
-use crate::item::ItemStack;
+use crate::item::{ItemStack, ItemUseContext};
 use crate::pos;
 use crate::world::{Tile, Position};
 
@@ -102,7 +102,10 @@ impl fmt::Display for Order {
             Jump(dest) => write!(f, "Jump to {}", dest),
             Send(signal) => write!(f, "Send Signal {}", signal),
             Throw(error) => write!(f, "Throw {}", error),
-            other => write!(f, "{:?}", other),
+            Act(DroneAction::PickUp(item)) => write!(f, "Pickup {}", item),
+            Act(DroneAction::Drop(item)) => write!(f, "Drop {}", item),
+            Act(DroneAction::Use(item)) => write!(f, "Use {}", item),
+            Define(var, expr) => write!(f, "Defined {} as {}", var, expr),
         }
     }
 }
@@ -232,7 +235,7 @@ impl GameState {
                 OrderStatus::Completed
             }
             Act(DroneAction::Drop(item)) => {
-                let Some(held_item) = drone.held_item else {
+                let Some(held_item) = &drone.held_item else {
                     return Ok(OrderStatus::Completed)
                 };
                 
@@ -244,10 +247,10 @@ impl GameState {
                         if held_item.id == id {
                             held_item
                         } else { return Ok(OrderStatus::Completed) }
-                    (None, Some(count)) => ItemStack{id:held_item.id, count:max(held_item.count, count)},
+                    (None, Some(count)) => &ItemStack{id:held_item.id, count:max(held_item.count, count), ..Default::default()},
                     (Some(id), Some(count)) => 
                         if held_item.id == id {
-                            ItemStack{id:held_item.id, count:max(held_item.count, count)}
+                            &ItemStack{id:held_item.id, count:max(held_item.count, count), ..Default::default()}
                         } else { return Ok(OrderStatus::Completed) }
                 };
 
@@ -266,7 +269,7 @@ impl GameState {
                     }
                     Tile::Ground => {
                         // Drop item on ground
-                        self.put_item_on_ground(&drone.pos, to_drop);
+                        self.put_item_on_ground(&drone.pos, &to_drop);
                     }
                     _ => return Err(RuntimeError::DestinationFull(drone.pos))
                 }
@@ -276,7 +279,7 @@ impl GameState {
                 if to_drop.count >= held_item.count {
                     drone.held_item = None
                 } else {
-                    drone.held_item.unwrap().count -= to_drop.count
+                    drone.held_item.as_mut().unwrap().count -= to_drop.count
                 }
 
                 OrderStatus::Completed
@@ -324,17 +327,17 @@ impl GameState {
                     }
                     (None, Some(count)) => {
                         let item = inventory.items.first().unwrap();
-                        ItemStack{id:item.id, count:max(item.count, count)}
+                        ItemStack{id:item.id, count:max(item.count, count), ..Default::default()}
                     }
                     (Some(id), Some(count)) => {
                         if let Some(item) = inventory.items.iter().find(|i|i.id == id) {
-                            ItemStack{id:item.id, count:max(item.count, count)}
+                            ItemStack{id:item.id, count:max(item.count, count), ..Default::default()}
                         } else { return Ok(OrderStatus::Completed) }
                     }
                 };
 
                 // Remove from inventory
-                inventory.remove(to_pickup);
+                inventory.remove(&to_pickup);
 
                 // Add to drone
                 let drone = self.get_drone_mut(id)?;
@@ -345,7 +348,35 @@ impl GameState {
 
                 OrderStatus::Completed
             }
-            Act(DroneAction::Use(item)) => todo!(),
+            Act(DroneAction::Use(item)) => {
+                let ordered_item = self.evaluate_item(item, context)?;
+                let Some(held_item) = &drone.held_item else {
+                    return Ok(OrderStatus::Completed)
+                };
+
+                let to_use = match (ordered_item.id, ordered_item.count) {
+                    (None, None) => held_item,
+                    (Some(id), None) => 
+                        if held_item.id == id {
+                            held_item
+                        } else { return Ok(OrderStatus::Completed) }
+                    (None, Some(count)) => &ItemStack{id:held_item.id, count:max(held_item.count, count), ..Default::default()},
+                    (Some(id), Some(count)) => 
+                        if held_item.id == id {
+                            &ItemStack{id:held_item.id, count:max(held_item.count, count), ..Default::default()}
+                        } else { return Ok(OrderStatus::Completed) }
+                };
+                
+                let item = self.registry.get_item(&to_use.id)?;
+                let context = ItemUseContext {
+                    item_stack: to_use.clone(),
+                    drone_id: drone.id,
+                    position: drone.pos,
+                };
+                (item.event_use)(self, &context)?;
+
+                OrderStatus::Completed
+            },
             Throw(error) => return Err(RuntimeError::Throw(error.clone())),
         };
         Ok(res)

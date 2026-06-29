@@ -3,7 +3,7 @@ use std::{io, thread, time::{Duration, Instant, SystemTime, UNIX_EPOCH}};
 use crossterm::{event::{self, Event, KeyCode, KeyEventKind, KeyModifiers}, execute, terminal::{EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode}};
 use ratatui::{Frame, Terminal, layout::{Constraint, Direction, Layout, Rect}, prelude::CrosstermBackend, widgets::{Block, Borders, Paragraph, Wrap}};
 
-use crate::{audio, building::BuildingKind, command::{self, EvaluateContext, PositionProvider}, gamestate::{ErrorAlert, GameState}, item, pos, routine::Routine, world::{Position, Tile, World}};
+use crate::{audio, building::BuildingKind, command::{self, EvaluateContext, PositionProvider, ViewCommand}, drone::{Drone, DroneOrder}, gamestate::{ErrorAlert, GameState}, item, pos, routine::Routine, world::{Position, Tile, World}};
 
 pub struct Camera {
     pub position: Position,
@@ -24,7 +24,7 @@ pub struct UiState {
     pub message: String,
     pub message_index: usize,
 
-    //pub show_menu: bool,
+    pub view_panel: ViewCommand,
 }
 
 pub fn game_loop(game_state:&mut GameState) -> std::io::Result<()> {
@@ -43,6 +43,7 @@ pub fn game_loop(game_state:&mut GameState) -> std::io::Result<()> {
         world_area: Rect::default(),
         message: "".into(),
         message_index: 0,
+        view_panel: ViewCommand::Default
     };
 
     enable_raw_mode()?;
@@ -56,7 +57,7 @@ pub fn game_loop(game_state:&mut GameState) -> std::io::Result<()> {
     let backend = CrosstermBackend::new(stdout);
     let mut terminal = Terminal::new(backend)?;
 
-    let tick_rate = Duration::from_millis(100);
+    let tick_rate = Duration::from_millis(60);
 
     let mut should_quit = false;
     let mut last_tick = Instant::now();
@@ -134,6 +135,28 @@ fn char_to_byte_idx(s: &str, char_idx: usize) -> usize {
         .unwrap_or(s.len())
 }
 
+fn delete_word_back(ui: &mut UiState) {
+    // Skip any trailing spaces first
+    while ui.cursor_pos > 0 {
+        let byte_idx = char_to_byte_idx(&ui.command, ui.cursor_pos - 1);
+        if ui.command[byte_idx..].starts_with(' ') {
+            ui.command.remove(byte_idx);
+            ui.cursor_pos -= 1;
+        } else {
+            break;
+        }
+    }
+    // Then delete the word
+    while ui.cursor_pos > 0 {
+        let byte_idx = char_to_byte_idx(&ui.command, ui.cursor_pos - 1);
+        if ui.command[byte_idx..].starts_with(' ') {
+            break;
+        }
+        ui.command.remove(byte_idx);
+        ui.cursor_pos -= 1;
+    }
+}
+
 fn handle_input(camera: &mut Camera, ui: &mut UiState, game_state:&mut GameState, should_quit:&mut bool) -> std::io::Result<()> {
     while event::poll(Duration::ZERO)? {
 
@@ -195,6 +218,9 @@ fn handle_input(camera: &mut Camera, ui: &mut UiState, game_state:&mut GameState
                         camera.cursor_target = PositionProvider::Coord(new_pos);
                     }
 
+                    KeyCode::Backspace | KeyCode::Char('w') if ctrl => {
+                        delete_word_back(ui);
+                    }
                     KeyCode::Backspace => {
                         if ui.cursor_pos > 0 {
                             let byte_idx = char_to_byte_idx(&ui.command, ui.cursor_pos - 1);
@@ -258,7 +284,7 @@ fn handle_input(camera: &mut Camera, ui: &mut UiState, game_state:&mut GameState
 
 fn process_command(command: String, game_state:&mut GameState, ui_state:&mut UiState, camera:&mut Camera) {
     
-    let result = match command::handle_command(command, game_state, camera) {
+    let result = match command::handle_command(command, game_state, camera, ui_state) {
         Err(err) => format!("{}",err),
         Ok(res) => res,
     };
@@ -315,6 +341,7 @@ fn render(
         sidebar_area,
         game_state,
         camera,
+        ui_state,
     );
 
     draw_message(
@@ -376,21 +403,23 @@ fn draw_world(
 
             let position = Position{x:world_x, y:world_y};
 
-            // Drone
-            if game_state.does_drone_exist(&position) {
-                line += "@";
-                continue;
-            }
-
             // Fog
             if !game_state.is_tile_known(&position) {
                 line += "~";
                 continue
             }
+
+            // Drone
+            if game_state.does_drone_exist(&position) {
+                line += "@";
+                continue;
+            }
             
             // Item
             if game_state.items.contains_key(&position) {
-                line += "჻";
+                let inv = game_state.items.get(&position).unwrap();
+                let icon = inv.ground_icon(&game_state.registry);
+                line += icon;
                 continue;
             }
 
@@ -471,6 +500,17 @@ fn get_stats(
                 _ => {}
             }
         }
+        Tile::Ground => {
+
+            if let Some(items) = game_state.items.get(&camera.cursor) {
+                stats += "Items:\n";
+                for stack in &items.items {
+                    let Ok(item) = game_state.registry.get_item(&stack.id) else { continue };
+                    stats += format!("{}: {}\n", item.name, stack.count).as_str();
+                }
+            }
+
+        }
         _ => {}
     }
 
@@ -479,28 +519,23 @@ fn get_stats(
         stats += format!("{}: {}\n", name, expr).as_str();
     }
 
-    stats += "\nItems:\n";
-    if let Some(items) = game_state.items.get(&camera.cursor) {
-        for stack in &items.items {
-            let Ok(item) = game_state.registry.get_item(&stack.id) else { continue };
-            stats += format!("{}: {}\n", item.name, stack.count).as_str();
-        }
-    }
-
     stats += "\nDrones:\n";
     if let Some(drones) = game_state.pos_to_drone.get(&camera.cursor) {
         for id in drones {
             let Ok(drone) = game_state.get_drone(*id) else { continue };
             let order_message = match &drone.order {
-                None => format!("No order"),
-                Some(order) => {
-                    let order = game_state.get_order(order.routine, order.line).unwrap();
+                DroneOrder::None => format!("No order"),
+                DroneOrder::Order(order) => {
+                    format!("Order: {}", order)
+                }
+                DroneOrder::Routine{routine, line} => {
+                    let order = game_state.get_order(*routine, *line).unwrap();
                     format!("Order: {}", order)
                 }
             };
             stats += format!("Drone {}: {}\n", id, order_message).as_str();
 
-            if let Some(item) = drone.held_item {
+            if let Some(item) = &drone.held_item {
                 let item_name = game_state.registry.get_item(&item.id).unwrap().name;
                 stats += format!("\tHolding {}: {}\n", item_name, item.count).as_str();
             }
@@ -541,17 +576,46 @@ fn get_routine_string(
     string
 }
 
+fn get_drone_order_string(
+    game_state: &GameState,
+    drone: &Drone,
+) -> String {
+    let mut string = String::new();
+
+    let DroneOrder::Routine{routine, line} = drone.order else {
+        return string
+    };
+
+    let routine = game_state.get_routine(routine).unwrap();
+
+    for (index, order) in routine.orders.iter().enumerate() {
+        if index == line {
+            string += ">"
+        } else {
+            string += " "
+        }
+        string += format!("{}: {}\n", index, order).as_str();
+    }
+
+    string
+}
+
 fn draw_sidebar(
     frame: &mut Frame,
     area: Rect,
     game_state: &GameState,
     camera: &Camera,
+    ui: &UiState,
 ) {
-    let (title, string) = match game_state.editing_routine {
-        None => ("Info".into(), get_stats(game_state, camera)),
-        Some(id) => {
+    let (title, string) = match ui.view_panel {
+        ViewCommand::Default => ("Data".into(), get_stats(game_state, camera)),
+        ViewCommand::Routine(id) => {
             let routine = game_state.get_routine(id).ok().unwrap();
             (format!("Routine {}", id), get_routine_string(routine))
+        }
+        ViewCommand::DroneOrder(id) => {
+            let drone = game_state.get_drone(id).ok().unwrap();
+            (format!("Drone {}", id), get_drone_order_string(game_state, drone))
         }
     };
 

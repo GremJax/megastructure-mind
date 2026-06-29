@@ -1,10 +1,10 @@
-use crate::{building::CrafterKind, command::RuntimeError, gamestate::{Registry, RegistryError, Tick}, item::ItemStack, power::Power};
+use crate::{building::CrafterKind, command::RuntimeError, gamestate::{Registry, RegistryError, Tick}, item::{ItemId, ItemStack}, power::Power};
 
 pub type RecipeId = u32;
 
 #[derive(Debug, Clone)]
 pub enum RecipeIngredient {
-    Item(ItemStack),
+    Item{id: ItemId, count: u32},
     Power(Power),
 }
 
@@ -41,10 +41,10 @@ impl Registry {
 
         self.register_recipe(Recipe{
             name: "test_power_gen",
-            inputs: vec![Item(ItemStack{
+            inputs: vec![Item{
                 id: self.item_from_name("test_item").unwrap(),
                 count: 1,
-            })],
+            }],
             duration: 1,
             outputs: vec![Power(10)],
             kind: CrafterKind::Generator,
