@@ -12,9 +12,16 @@ pub enum BuildingStatus {
 
 #[derive(Debug, Clone)]
 pub struct Building {
+    pub id: BuildingId,
     pub kind: BuildingKind,
     pub power: Option<PowerGridConnectionId>,
     pub status: BuildingStatus,
+}
+
+impl Building {
+    pub fn get_icon(&self) -> &str {
+        self.kind.get_icon()
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -29,10 +36,32 @@ pub enum BuildingKind {
     Charger,
 }
 
+impl BuildingKind {
+    pub fn get_icon(&self) -> &str {
+        use BuildingKind::*;
+        use CrafterKind::*;
+        match &self {
+            Charger => "↯",
+            Pylon(_) => "P",//"◈",
+            Crafter { kind, .. } => match kind {
+                Generator => "G",//"❋",
+                Assembler => "A",//"⚙",
+            },
+        }
+    }
+}
+
 #[derive(Debug, Clone, Default)]
 pub enum CrafterKind {
     #[default] Assembler,
     Generator,
+}
+
+#[derive(Debug, Clone)]
+pub struct Blueprint {
+    pub kind: BuildingKind,
+    pub power: Option<PowerGridConnectionId>,
+    pub materials: Inventory,
 }
 
 impl GameState {
@@ -42,6 +71,9 @@ impl GameState {
 
         let id = self.next_building_id;
         self.next_building_id += 1;
+
+        let mut building = building;
+        building.id = id;
 
         self.buildings.insert(id, building);
 

@@ -1,9 +1,9 @@
 use std::cmp::max;
 use std::collections::{HashMap, HashSet};
-use std::fmt;
+use std::fmt::{self, Display};
 
 use crate::building::BuildingKind;
-use crate::command::{Condition, ContextError, EvaluateContext, Expression, JumpDestProvider, OrderProvider, PositionProvider, RuntimeError};
+use crate::command::{Condition, ContextError, EvaluateContext, Expression, JumpDestProvider, OrderProvider, PositionProvider, RuntimeError, SignalProvider};
 use crate::drone::DroneAction;
 use crate::gamestate::{GameState, Tick};
 use crate::item::{ItemStack, ItemUseContext};
@@ -84,7 +84,7 @@ pub enum Order {
     Jump(JumpDestProvider),
     If(Condition, JumpDestProvider),
     Define(String, Box<Expression>),
-    Send(SignalId),
+    Send(SignalProvider),
     Act(DroneAction),
     Throw(String),
     Break, 
@@ -188,6 +188,9 @@ impl GameState {
                 }
             },
             Send(signal) => {
+                let Some(signal) = self.evaluate_signal(signal, context)? else {
+                    return Ok(OrderStatus::Completed)
+                };
                 for tile in self.get_tiles_in_radius(&drone.pos, 3) {
                     self.send_signal(signal.clone(), &tile, 10);
                 }
@@ -286,13 +289,7 @@ impl GameState {
             }
             Act(DroneAction::PickUp(item)) => {
                 
-                // Validate hand
                 let item = self.evaluate_item(&item, context)?;
-                if let (Some(held_item), Some(id)) = (drone.held_item, item.id) {
-                    if held_item.id != id {
-                        return Err(RuntimeError::ItemIdMismatch(id, held_item.id))
-                    }
-                };
 
                 // Get world inventory
                 let tile = self.world.get_tile(&drone.pos).clone();
@@ -333,6 +330,13 @@ impl GameState {
                         if let Some(item) = inventory.items.iter().find(|i|i.id == id) {
                             ItemStack{id:item.id, count:max(item.count, count), ..Default::default()}
                         } else { return Ok(OrderStatus::Completed) }
+                    }
+                };
+                
+                // Validate Hand
+                if let (Some(held_item), Some(id)) = (drone.held_item, item.id) {
+                    if held_item.id != id {
+                        return Ok(OrderStatus::Completed)
                     }
                 };
 
@@ -383,4 +387,22 @@ impl GameState {
     }
 }
 
-pub type SignalId = u32;
+#[derive(Debug, Default, Clone, Copy, Eq, PartialEq, Hash)]
+pub enum SignalId {
+    Signal(u32),
+    #[default] Cancer
+}
+impl Display for SignalId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        use SignalId::*;
+        match self {
+            Signal(signal) => write!(f,"{}",signal),
+            Cancer => write!(f, "CANCER")
+        }
+    }
+}
+impl From<u32> for SignalId {
+    fn from(value: u32) -> Self {
+        SignalId::Signal(value)
+    }
+}

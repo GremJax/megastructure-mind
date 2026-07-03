@@ -1,4 +1,4 @@
-use crate::{building::{Building, BuildingKind, BuildingStatus, CrafterKind}, event::{Event, EventKind}, gamestate::{GameState, Registry}, item::{Inventory, ItemAttribute, ItemStack}, power::{PowerGrid, PowerGridConnection}, world::{CHUNK_SIZE, ChunkPos, Position, World}};
+use crate::{building::{Blueprint, Building, BuildingKind, BuildingStatus, CrafterKind}, event::{Event, EventKind}, gamestate::{GameState, Registry}, item::{Inventory, ItemAttribute, ItemStack}, power::{PowerGrid, PowerGridConnection}, world::{CHUNK_SIZE, ChunkPos, Position, World}};
 
 pub mod drone;
 pub mod routine;
@@ -80,15 +80,24 @@ fn main() -> std::io::Result<()> {
             kind: CrafterKind::Generator,
         },
         status: BuildingStatus::Idle,
+        id:0
     };
     let charger = Building {
         power: None,
         kind: BuildingKind::Charger,
         status: BuildingStatus::Idle,
+        id:0
     };
 
     game_state.create_building(pos!(10, 5), generator);
     game_state.create_building(pos!(5, 10), charger);
+
+    let blueprint = Blueprint {
+        kind: BuildingKind::Crafter { recipe: None, end: 0, inventory: Inventory::new(), kind: CrafterKind::Assembler },
+        power: None,
+        materials: Inventory::new(),
+    };
+    game_state.blueprints.insert(pos!(10, 8), blueprint);
 
     game_state.create_connection(0, 1);
     game_state.add_power_in_building(0, 100);

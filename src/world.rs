@@ -103,8 +103,6 @@ impl GameState {
         if !self.is_tile_known(pos) {
             return "~"
         }
-        use building::BuildingKind::*;
-        use building::CrafterKind::*;
         
         let tile = self.world.get_tile(pos);
         match tile {
@@ -113,14 +111,7 @@ impl GameState {
             Tile::Empty => "_",
             Tile::Building(id) => {
                 let building = self.get_building(*id).unwrap();
-                match &building.kind {
-                    Charger => "↯",
-                    Pylon(_) => "P",//"◈",
-                    Crafter { kind, .. } => match kind {
-                        Generator => "G",//"❋",
-                        Assembler => "A",//"⚙",
-                    },
-                }
+                building.get_icon()
             },
             //_ => todo!()
         }

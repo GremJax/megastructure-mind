@@ -24,3 +24,22 @@ add move down 1
 add jump line 1
 add jump var back
 finish
+
+routine create
+name hoover
+add move var startpos
+add pickup any
+add if iswall right 1 line 5
+add move right 1
+add jump line 1
+add if iswall down 1 line 0
+add move down 1
+add pickup any
+add if iswall left 1 line 11
+add move left 1
+add jump line 7
+add if iswall down 1 line 0
+add move down 1
+add jump line 1
+add jump var back
+finish

@@ -414,6 +414,17 @@ fn draw_world(
                 line += "@";
                 continue;
             }
+
+            // Blueprints
+            if let Some(blueprint) = game_state.blueprints.get(&position) {
+                let icon = if blink {
+                    "/"
+                } else {
+                    blueprint.kind.get_icon()
+                };
+                line += icon;
+                continue
+            }
             
             // Item
             if game_state.items.contains_key(&position) {

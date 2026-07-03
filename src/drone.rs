@@ -1,6 +1,6 @@
 use rand::RngExt;
 
-use crate::{command::{Expression, ItemProvider, ResolvedItem, RuntimeError}, gamestate::{GameState, Routines}, item::ItemStack, power::Power, routine::{JumpDest, Order, Routine, RoutineId, VariableDefinitions}, world::Position};
+use crate::{command::{Expression, ItemProvider, ResolvedItem, RuntimeError}, gamestate::{GameState, Routines}, item::ItemStack, power::Power, routine::{JumpDest, Order, Routine, RoutineId, SignalId, VariableDefinitions}, world::Position};
 
 pub type DroneId = u32;
 pub type DroneGroupId = u32;
@@ -16,11 +16,11 @@ pub enum DroneAction {
     Drop(ItemProvider),
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub enum DroneOrder {
     Routine{routine: RoutineId, line: usize},
     Order(Order),
-    None
+    #[default] None
 }
 
 impl Into<Option<(RoutineId, usize)>> for DroneOrder {
@@ -32,15 +32,16 @@ impl Into<Option<(RoutineId, usize)>> for DroneOrder {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct Drone {
     pub id: DroneId,
-    pub pos: Position,
+    pub pos: Position, 
     pub flags: Flag,
     pub order: DroneOrder,
     pub variables: VariableDefinitions,
     pub battery: Power,
     pub held_item: Option<ItemStack>,
+    pub casting_signal: Option<SignalId>,
 }
 
 pub const MAX_BATTERY: Power = 1000;
@@ -50,11 +51,8 @@ impl Drone {
     pub fn new(id:DroneId, pos:Position) -> Self {
         Drone{
             id, pos,
-            flags: 0,
-            order: DroneOrder::None,
-            variables: VariableDefinitions::default(),
             battery: MAX_BATTERY,
-            held_item: None,
+            ..Default::default()
         }
     }
 

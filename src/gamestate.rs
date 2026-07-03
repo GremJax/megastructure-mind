@@ -1,7 +1,7 @@
 use core::fmt;
 use std::{cmp::max, collections::{HashMap, HashSet}};
 
-use crate::{building::{Building, BuildingId, BuildingKind, CrafterKind}, command::{Condition, DroneProvider, EvaluateContext, Expression, NumberProvider, OrderProvider, PositionProvider, RuntimeError}, drone::{Drone, DroneAction, DroneGroup, DroneGroupId, DroneId, DroneOrder, FLAG_PAUSED}, event::{Event, EventKind}, item::{Inventory, Item, ItemId, ItemStack}, pos, power::{PowerGrid, PowerGridConnection, PowerGridConnectionId, PowerGridId}, recipe::{Recipe, RecipeId}, routine::{Order, OrderStatus, Routine, RoutineId, SignalId}, terminal::{Camera, UiState}, world::{self, CHUNK_SIZE, ChunkId, ChunkPos, KnownChunk, Position, Tile, World}};
+use crate::{building::{Blueprint, Building, BuildingId, BuildingKind, CrafterKind}, command::{Condition, DroneProvider, EvaluateContext, Expression, NumberProvider, OrderProvider, PositionProvider, RuntimeError}, drone::{Drone, DroneAction, DroneGroup, DroneGroupId, DroneId, DroneOrder, FLAG_PAUSED}, event::{Event, EventKind}, item::{Inventory, Item, ItemId, ItemStack}, pos, power::{PowerGrid, PowerGridConnection, PowerGridConnectionId, PowerGridId}, recipe::{Recipe, RecipeId}, routine::{Order, OrderStatus, Routine, RoutineId, SignalId}, terminal::{Camera, UiState}, world::{self, CHUNK_SIZE, ChunkId, ChunkPos, KnownChunk, Position, Tile, World}};
 
 
 #[derive(Debug, Clone)]
@@ -65,6 +65,9 @@ pub struct GameState {
     pub drone_groups: HashMap<DroneGroupId, DroneGroup>,
     pub last_drone_id: DroneId,
     pub pos_to_drone: HashMap<Position, HashSet<DroneId>>,
+    
+    pub cancer_drones: HashMap<DroneId, Drone>,
+    pub pos_to_cancer_drone: HashMap<Position, HashSet<DroneId>>,
 
     pub items: HashMap<Position, Inventory>,
     
@@ -77,6 +80,8 @@ pub struct GameState {
 
     pub buildings: HashMap<BuildingId, Building>,
     pub next_building_id: BuildingId,
+    pub blueprints: HashMap<Position, Blueprint>,
+
     pub grids: HashMap<PowerGridId, PowerGrid>,
     pub next_grid_id: PowerGridId,
     pub grid_connections: HashMap<PowerGridConnectionId, PowerGridConnection>,
