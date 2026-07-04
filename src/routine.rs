@@ -4,7 +4,7 @@ use std::fmt::{self, Display};
 
 use crate::building::BuildingKind;
 use crate::command::{Condition, ContextError, EvaluateContext, Expression, JumpDestProvider, OrderProvider, PositionProvider, RuntimeError, SignalProvider};
-use crate::drone::DroneAction;
+use crate::drone::{DRONE_STACK_SIZE, DroneAction, DroneOrder};
 use crate::gamestate::{GameState, Tick};
 use crate::item::{ItemStack, ItemUseContext};
 use crate::pos;
@@ -15,40 +15,104 @@ pub type RoutineVariable = String;
 
 #[derive(Debug, Clone, Default)]
 pub struct VariableDefinitions {
-    pub variables: Vec<(RoutineVariable, Expression)>,
+    pub variables: Vec<(RoutineVariable, Vec<Expression>)>,
 }
 
 impl VariableDefinitions {
-    pub fn get(&self, var:&RoutineVariable) -> Result<&Expression, ContextError> {
+    pub fn get(&self, var:&RoutineVariable) -> Result<&Vec<Expression>, ContextError> {
+        self.get_optional(var).ok_or(ContextError::Variable(var.clone()))
+    }
+    
+    pub fn get_optional(&self, var:&RoutineVariable) -> Option<&Vec<Expression>> {
         self.variables.iter()
             .find(|(name, _)| name == var)
-            .ok_or(ContextError::Variable(var.clone()))
-            .map(|(_,expr)|expr)
+            .map(|(_, stack)| stack)
+    }
+    
+    pub fn get_mut(&mut self, var:&RoutineVariable) -> Option<&mut Vec<Expression>> {
+        self.variables.iter_mut()
+            .find(|(name, _)| name == var)
+            .map(|(_, stack)| stack)
     }
 
     pub fn set(&mut self, var:&RoutineVariable, expr:Expression) {
-        for idx in 0..self.variables.len() {
-            if var == &self.variables.get(idx).unwrap().0 {
-                self.variables.remove(idx);
-                self.variables.insert(idx, (var.clone(), expr));
-                return
-            }
-        }
-        self.variables.push((var.clone(), expr))
+        let Some(stack) = self.get_mut(var) else {
+            self.variables.push((var.clone(), vec![expr]));
+            return
+        };
+
+        stack.pop();
+        stack.push(expr);
+    }
+
+    pub fn pop(&mut self, var:&RoutineVariable) {
+        let Some(stack) = self.get_mut(var) else {
+            return
+        };
+
+        stack.pop();
+    }
+
+    pub fn push(&mut self, var:&RoutineVariable, expr:Expression) {
+        let Some(stack) = self.get_mut(var) else {
+            self.variables.push((var.clone(), vec![expr]));
+            return
+        };
+
+        stack.push(expr);
+    }
+
+    pub fn depth(&mut self, var:&RoutineVariable) -> usize {
+        self.get_optional(var).map_or(0, |stack| stack.iter().count())
     }
 }
+
+pub type RoutineLine = usize;
 
 #[derive(Debug, Clone, Default)]
 pub struct Routine {
     pub id: RoutineId,
     pub name: String,
     pub orders: Vec<Order>,
+    pub labels: Vec<(RoutineLine, String)>,
+}
+impl Routine {
+    pub fn get_label_dest(&self, label:&String) -> Result<JumpDest, RuntimeError> {
+        let line = self.labels.iter()
+            .find(|(_, lbl)| *lbl == *label)
+            .map(|(line, _)| line.clone())
+            .ok_or(RuntimeError::LabelNotFound(label.clone()))?;
+
+        Ok(JumpDest{ routine: Some(self.id), line: Some(line) })
+    }
+
+    pub fn get_line_label(&self, line: &RoutineLine) -> Option<&String> {
+        self.labels.iter()
+            .find(|(l, _)| *l == *line)
+            .map(|(_, label)| label)
+    }
+
+    pub fn remove_label(&mut self, label: String) {
+        self.labels.retain(|(_, lbl)| *lbl != label);
+    }
+
+    pub fn insert_label(&mut self, label: String, line: Option<RoutineLine>) -> Result<(), RuntimeError> {
+        if self.labels.iter()
+            .find(|(_, lbl)| *lbl == label).is_some() {
+                return Err(RuntimeError::AlreadyExistsLabel(label))
+        }
+
+        let line = line.unwrap_or_else(|| self.orders.iter().count());
+        self.labels.retain(|(l, _)| *l != line);
+        self.labels.push((line, label));
+        Ok(())
+    }
 }
 
 #[derive(Debug, Clone, Eq, PartialEq)]
 pub struct JumpDest {
     pub routine: Option<RoutineId>,
-    pub line: Option<usize>,
+    pub line: Option<RoutineLine>,
 }
 impl fmt::Display for JumpDest {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
@@ -72,22 +136,34 @@ impl fmt::Display for JumpDest {
 pub enum OrderStatus {
     Working,
     Completed,
+    Jumped,
     Break,
     Return,
 }
 
 #[derive(Debug, Clone, Eq, PartialEq)]
 pub enum Order {
-    NoOp,
+    NoOp, Halt,
     Wait(Tick, Tick),
-    Move(PositionProvider),
+
     Jump(JumpDestProvider),
     If(Condition, JumpDestProvider),
+
     Define(String, Box<Expression>),
+    Set(String, Box<Expression>),
+    
+    PushDef(String, Box<Expression>),
+    PushSet(String, Box<Expression>),
+    Pop(String),
+
     Send(SignalProvider),
+    Broadcast(SignalProvider),
+
+    Move(PositionProvider),
     Act(DroneAction),
+    //Join(GroupProvider),
+
     Throw(String),
-    Break, 
 }
 impl fmt::Display for Order {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
@@ -95,17 +171,28 @@ impl fmt::Display for Order {
         match self {
             NoOp => write!(f, "NoOp"),
             Wait(ticks, _) => write!(f, "Wait {} ticks", ticks),
-            Move(pos) => write!(f, "Move to {}", pos),
-            Break => write!(f, "Break loop"),
-            If(cond, order) => write!(f, "{} if {}", order, cond),
-            Act(DroneAction::Charge) => write!(f, "Charge"),
+            Halt => write!(f, "Halt"),
+
             Jump(dest) => write!(f, "Jump to {}", dest),
-            Send(signal) => write!(f, "Send Signal {}", signal),
-            Throw(error) => write!(f, "Throw {}", error),
+            If(cond, dest) => write!(f, "If {}: jump to {}", cond, dest),
+
             Act(DroneAction::PickUp(item)) => write!(f, "Pickup {}", item),
             Act(DroneAction::Drop(item)) => write!(f, "Drop {}", item),
             Act(DroneAction::Use(item)) => write!(f, "Use {}", item),
-            Define(var, expr) => write!(f, "Defined {} as {}", var, expr),
+            Act(DroneAction::Charge) => write!(f, "Charge"),
+            Move(pos) => write!(f, "Move to {}", pos),
+
+            Send(signal) => write!(f, "Send {}", signal),
+            Broadcast(signal) => write!(f, "Broadcast {}", signal),
+
+            Throw(error) => write!(f, "Throw {}", error),
+
+            Define(var, expr) => write!(f, "Define {} as {}", var, expr),
+            Set(var, expr) => write!(f, "Set {} to {}", var, expr),
+
+            PushDef(var, expr) => write!(f, "Push {} redefining {}", expr, var),
+            PushSet(var, expr) => write!(f, "Push {} to {}", expr, var),
+            Pop(var) => write!(f, "Pop {}", var),
         }
     }
 }
@@ -113,7 +200,7 @@ impl fmt::Display for Order {
 impl GameState {
     pub fn execute_order(&mut self, order: &Order, context: &EvaluateContext) -> Result<OrderStatus, RuntimeError> {
         let id = context.drone()?;
-        let camera = context.camera()?;
+        //let camera = context.camera()?;
         let drone = self.get_drone(id)?.clone();
 
         if drone.battery <= 0 {
@@ -122,19 +209,76 @@ impl GameState {
         
         use Order::*;
         let res = match order {
-            Break => OrderStatus::Break,
+            Halt => {
+                let drone = self.get_drone_mut(context.drone()?)?;
+                drone.order = DroneOrder::None;
+                OrderStatus::Completed
+            }
             NoOp => OrderStatus::Completed,
+
             Define(variable, expr) => {
                 let drone = self.get_drone_mut(context.drone()?)?;
                 drone.variables.set(variable, *expr.clone());
                 OrderStatus::Completed
             }
+            Set(variable, expr) => {
+                let expr = self.evaluate_expr(expr, context)?;
+                let drone = self.get_drone_mut(context.drone()?)?;
+                drone.variables.set(variable, expr);
+                OrderStatus::Completed
+            }
+            PushDef(variable, expr) => {
+                let drone = self.get_drone_mut(context.drone()?)?;
+                drone.push(variable, *expr.clone())?;
+                OrderStatus::Completed
+            }
+            PushSet(variable, expr) => {
+                let expr = self.evaluate_expr(expr, context)?;
+                let drone = self.get_drone_mut(context.drone()?)?;
+                drone.push(variable, expr)?;
+                OrderStatus::Completed
+            }
+            Pop(variable) => {
+                let drone = self.get_drone_mut(context.drone()?)?;
+                drone.variables.pop(variable);
+                OrderStatus::Completed
+            }
+
             Jump(dest) => {
                 let dest = self.evaluate_jump_dest(dest, context)?;
                 let drone = self.get_drone_mut(context.drone()?)?;
                 drone.jump(dest)?;
-                OrderStatus::Working
+                OrderStatus::Jumped
             }
+            If(cond, dest) => {
+                let cond = self.evaluate_condition(cond, context)?;
+
+                if cond {
+                    let dest = self.evaluate_jump_dest(dest, context)?;
+                    let drone = self.get_drone_mut(context.drone()?)?;
+                    drone.jump(dest)?;
+                    OrderStatus::Jumped
+                } else {
+                    OrderStatus::Completed
+                }
+            },
+            
+            Send(signal) => {
+                let Some(signal) = self.evaluate_signal(signal, context)? else {
+                    return Ok(OrderStatus::Completed)
+                };
+                for tile in self.get_tiles_in_radius(&drone.pos, 3) {
+                    self.send_signal(signal.clone(), &tile, 10);
+                }
+                OrderStatus::Completed
+            },
+            Broadcast(signal) => {
+                let signal = self.evaluate_signal(signal, context)?;
+                let drone = self.get_drone_mut(context.drone()?)?;
+                drone.casting_signal = signal;
+                OrderStatus::Completed
+            },
+
             Move(pos) => {
                 // Move x
                 let pos = self.evaluate_pos(&pos, context)?;
@@ -174,27 +318,6 @@ impl GameState {
                 } else {
                     OrderStatus::Working
                 }
-            },
-            If(cond, dest) => {
-                let cond = self.evaluate_condition(cond, context)?;
-
-                if cond {
-                    let dest = self.evaluate_jump_dest(dest, context)?;
-                    let drone = self.get_drone_mut(context.drone()?)?;
-                    drone.jump(dest)?;
-                    OrderStatus::Working
-                } else {
-                    OrderStatus::Completed
-                }
-            },
-            Send(signal) => {
-                let Some(signal) = self.evaluate_signal(signal, context)? else {
-                    return Ok(OrderStatus::Completed)
-                };
-                for tile in self.get_tiles_in_radius(&drone.pos, 3) {
-                    self.send_signal(signal.clone(), &tile, 10);
-                }
-                OrderStatus::Completed
             },
             Act(DroneAction::Charge) => {
                 let adjacent = vec![
@@ -381,6 +504,7 @@ impl GameState {
 
                 OrderStatus::Completed
             },
+
             Throw(error) => return Err(RuntimeError::Throw(error.clone())),
         };
         Ok(res)

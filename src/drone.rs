@@ -1,12 +1,14 @@
 use rand::RngExt;
 
-use crate::{command::{Expression, ItemProvider, ResolvedItem, RuntimeError}, gamestate::{GameState, Routines}, item::ItemStack, power::Power, routine::{JumpDest, Order, Routine, RoutineId, SignalId, VariableDefinitions}, world::Position};
+use crate::{command::{Expression, ItemProvider, ResolvedItem, RuntimeError}, gamestate::{GameState, Routines}, item::ItemStack, power::Power, routine::{JumpDest, Order, Routine, RoutineId, RoutineVariable, SignalId, VariableDefinitions}, world::Position};
 
 pub type DroneId = u32;
 pub type DroneGroupId = u32;
 
 pub type Flag = u8;
 pub const FLAG_PAUSED: Flag     = 0b0000_0001;
+
+pub const DRONE_STACK_SIZE: usize = 32;
 
 #[derive(Debug, Clone, Eq, PartialEq, Hash)]
 pub enum DroneAction {
@@ -102,6 +104,17 @@ impl Drone {
             (None, Some(count)) => held_item.count >= count,
             (Some(item), Some(count)) => held_item.id == item && held_item.count >= count,
         }
+    }
+
+    pub fn push(&mut self, var:&RoutineVariable, expr:Expression) -> Result<(), RuntimeError> {
+        if let Some(stack) = self.variables.get_optional(var) {
+            if stack.iter().count() >= DRONE_STACK_SIZE {
+                return Err(RuntimeError::StackOverflow(var.clone()))
+            }
+        }
+
+        self.variables.push(var, expr);
+        Ok(())
     }
 }
 

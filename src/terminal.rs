@@ -579,6 +579,9 @@ fn get_routine_string(
     let mut string = String::new();
 
     for (index, order) in routine.orders.iter().enumerate() {
+        if let Some(label) = routine.get_line_label(&index) {
+            string += format!("{}:\n", label).as_str();
+        }
         string += format!("{}: {}\n", index, order).as_str();
     }
 
@@ -600,6 +603,10 @@ fn get_drone_order_string(
     let routine = game_state.get_routine(routine).unwrap();
 
     for (index, order) in routine.orders.iter().enumerate() {
+        if let Some(label) = routine.get_line_label(&index) {
+            string += format!("{}:\n", label).as_str();
+        }
+
         if index == line {
             string += ">"
         } else {
