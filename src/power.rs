@@ -1,16 +1,20 @@
 use std::collections::HashSet;
 
+use serde::{Deserialize, Serialize};
+
 use crate::{building::BuildingId, command::RuntimeError, gamestate::GameState};
 
 pub type PowerGridId = u32;
 pub type PowerGridConnectionId = u32;
 pub type Power = i32;
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PowerGrid {
     pub id: PowerGridId,
     pub power: Power,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PowerGridConnection {
     pub id: PowerGridConnectionId,
     pub grid: PowerGridId,

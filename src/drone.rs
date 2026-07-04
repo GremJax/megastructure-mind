@@ -1,4 +1,5 @@
 use rand::RngExt;
+use serde::{Deserialize, Serialize};
 
 use crate::{command::{Expression, ItemProvider, ResolvedItem, RuntimeError}, gamestate::{GameState, Routines}, item::ItemStack, power::Power, routine::{JumpDest, Order, Routine, RoutineId, RoutineVariable, SignalId, VariableDefinitions}, world::Position};
 
@@ -10,7 +11,44 @@ pub const FLAG_PAUSED: Flag     = 0b0000_0001;
 
 pub const DRONE_STACK_SIZE: usize = 32;
 
-#[derive(Debug, Clone, Eq, PartialEq, Hash)]
+#[derive(Debug, Clone, Eq, PartialEq, Hash, Default, Serialize, Deserialize)]
+pub enum Direction {
+    #[default] 
+    North,
+    East,
+    South,
+    West
+}
+impl Direction {
+    pub fn turn(&self, rotation: &Rotation) -> Self {
+        use Rotation::*;
+        use Direction::*;
+        
+        match rotation {
+            Clockwise => match self {
+                North => East, 
+                East => South,
+                South => West,
+                West => North
+            }
+            Widdershins => match self {
+                North => West, 
+                East => North,
+                South => East,
+                West => South
+            }
+        }
+    }
+}
+
+#[derive(Debug, Clone, Eq, PartialEq, Hash, Default, Serialize, Deserialize)]
+pub enum Rotation {
+    #[default] 
+    Clockwise,
+    Widdershins,
+}
+
+#[derive(Debug, Clone, Eq, PartialEq, Hash, Serialize, Deserialize)]
 pub enum DroneAction {
     Charge,
     Use(ItemProvider),
@@ -18,7 +56,7 @@ pub enum DroneAction {
     Drop(ItemProvider),
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub enum DroneOrder {
     Routine{routine: RoutineId, line: usize},
     Order(Order),
@@ -34,10 +72,11 @@ impl Into<Option<(RoutineId, usize)>> for DroneOrder {
     }
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Drone {
     pub id: DroneId,
     pub pos: Position, 
+    pub direction: Direction,
     pub flags: Flag,
     pub order: DroneOrder,
     pub variables: VariableDefinitions,
@@ -118,6 +157,7 @@ impl Drone {
     }
 }
 
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct DroneGroup {
     pub name: String,
     pub id: DroneGroupId,

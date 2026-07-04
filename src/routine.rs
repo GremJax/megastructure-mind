@@ -2,18 +2,20 @@ use std::cmp::max;
 use std::collections::{HashMap, HashSet};
 use std::fmt::{self, Display};
 
+use serde::{Deserialize, Serialize};
+
 use crate::building::BuildingKind;
 use crate::command::{Condition, ContextError, EvaluateContext, Expression, JumpDestProvider, OrderProvider, PositionProvider, RuntimeError, SignalProvider};
 use crate::drone::{DRONE_STACK_SIZE, DroneAction, DroneOrder};
 use crate::gamestate::{GameState, Tick};
 use crate::item::{ItemStack, ItemUseContext};
-use crate::pos;
+use crate::{pos, world};
 use crate::world::{Tile, Position};
 
 pub type RoutineId = u32;
 pub type RoutineVariable = String;
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct VariableDefinitions {
     pub variables: Vec<(RoutineVariable, Vec<Expression>)>,
 }
@@ -69,7 +71,7 @@ impl VariableDefinitions {
 
 pub type RoutineLine = usize;
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Routine {
     pub id: RoutineId,
     pub name: String,
@@ -109,7 +111,7 @@ impl Routine {
     }
 }
 
-#[derive(Debug, Clone, Eq, PartialEq)]
+#[derive(Debug, Clone, Eq, PartialEq, Serialize, Deserialize)]
 pub struct JumpDest {
     pub routine: Option<RoutineId>,
     pub line: Option<RoutineLine>,
@@ -141,7 +143,7 @@ pub enum OrderStatus {
     Return,
 }
 
-#[derive(Debug, Clone, Eq, PartialEq)]
+#[derive(Debug, Clone, Eq, PartialEq, Serialize, Deserialize)]
 pub enum Order {
     NoOp, Halt,
     Wait(Tick, Tick),
@@ -400,6 +402,14 @@ impl GameState {
                     _ => return Err(RuntimeError::DestinationFull(drone.pos))
                 }
 
+                // Add to item override
+                for chunk_override in &mut self.world.chunks.chunk_override {
+                    if chunk_override.pos == world::world_to_chunk(&drone.pos) {
+                        chunk_override.items.push(world::tile_index(drone.pos.x, drone.pos.y));
+                        break;
+                    }
+                }
+
                 // Remove from drone
                 let drone = self.get_drone_mut(id)?;
                 if to_drop.count >= held_item.count {
@@ -427,7 +437,7 @@ impl GameState {
                         }
                     }
                     Tile::Ground => {
-                        let Some(inv) = self.items.get_mut(&drone.pos) else {
+                        let Some(inv) = self.world.chunks.items.get_mut(&drone.pos) else {
                             return Ok(OrderStatus::Completed)
                         };
                         inv
@@ -465,6 +475,14 @@ impl GameState {
 
                 // Remove from inventory
                 inventory.remove(&to_pickup);
+
+                // Add to item override
+                for chunk_override in &mut self.world.chunks.chunk_override {
+                    if chunk_override.pos == world::world_to_chunk(&drone.pos) {
+                        chunk_override.items.push(world::tile_index(drone.pos.x, drone.pos.y));
+                        break;
+                    }
+                }
 
                 // Add to drone
                 let drone = self.get_drone_mut(id)?;
@@ -511,7 +529,7 @@ impl GameState {
     }
 }
 
-#[derive(Debug, Default, Clone, Copy, Eq, PartialEq, Hash)]
+#[derive(Debug, Default, Clone, Copy, Eq, PartialEq, Hash, Serialize, Deserialize)]
 pub enum SignalId {
     Signal(u32),
     #[default] Cancer

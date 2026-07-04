@@ -1,10 +1,11 @@
 use rand::prelude::*;
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use std::{collections::{HashMap, HashSet}, fmt};
 
-use crate::{building::{self, BuildingId}, gamestate::{GameState, Registry}, item::{Inventory, ItemPool, ItemPoolEntry}};
+use crate::{building::{self, BuildingId}, gamestate::{GameState, Registry}, item::{Inventory, ItemPool, ItemPoolEntry}, serialize::map_as_vec,};
 
-#[derive(Debug, Clone, Default, Eq, Hash, PartialEq)]
+#[derive(Debug, Clone, Default, Eq, Hash, PartialEq, Serialize, Deserialize)]
 pub struct Position {
     pub x:i32,
     pub y:i32,
@@ -41,19 +42,19 @@ macro_rules! pos {
     };
 }
 
-#[derive(Debug, Clone, Eq, Hash, PartialEq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Eq, Hash, PartialEq, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct ChunkPos {
     pub x:i32,
     pub y:i32,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum KnownChunk {
-    Partial(HashSet<RelativePos>),
+    Partial(Vec<usize>),
     Full
 }
 
-#[derive(Debug, Clone, Eq, Hash, PartialEq)]
+#[derive(Debug, Clone, Eq, Hash, PartialEq, Serialize, Deserialize)]
 pub struct RelativePos {
     pub x:i32,
     pub y:i32,
@@ -63,7 +64,7 @@ pub struct Path {
     pub points: Vec<Position>
 }
 
-#[derive(Debug, Clone, Eq, Hash, PartialEq)]
+#[derive(Debug, Clone, Eq, Hash, PartialEq, Serialize, Deserialize)]
 pub enum Tile {
     Wall,
     Empty,
@@ -118,7 +119,7 @@ impl GameState {
     }
 }
 
-#[derive(Debug, Clone, Eq, Hash, PartialEq)]
+#[derive(Debug, Clone, Eq, Hash, PartialEq, Serialize, Deserialize)]
 pub enum Biome {
     Maze,
     Random,
@@ -129,6 +130,7 @@ pub type ChunkId = i32;
 
 pub const CHUNK_SIZE: i32 = 16;
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Chunk {
     pub id:ChunkId,
     pub pos: ChunkPos,
@@ -136,12 +138,12 @@ pub struct Chunk {
     pub biome: Biome,
 }
 
-pub fn tile_index(x: i32, y: i32, width: i32) -> usize {
-    (y * width + x) as usize
+pub fn tile_index(x: i32, y: i32) -> usize {
+    (y * CHUNK_SIZE + x) as usize
 }
 
-pub fn index_pos(idx: usize, width: i32) -> RelativePos {
-    let width = width as usize;
+pub fn index_pos(idx: usize) -> RelativePos {
+    let width = CHUNK_SIZE as usize;
     let x = idx % width;
     let y = idx / width;
     RelativePos{x:x as i32,y:y as i32}
@@ -149,57 +151,132 @@ pub fn index_pos(idx: usize, width: i32) -> RelativePos {
 
 impl GameState {
     pub fn try_generate(&mut self, chunk: ChunkPos) {
-        self.world.try_generate(chunk, &self.registry, &mut self.items);
+        self.world.try_generate(chunk, &self.registry);
     }
 }
 
-#[derive(Default)]
-pub struct World {
-    pub chunks: HashMap<ChunkPos, Chunk>,
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ChunkOverride {
+    pub pos: ChunkPos,
+    pub tiles: Vec<usize>,
+    pub items: Vec<usize>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SavedChunkOverride {
+    pub pos: ChunkPos,
+    pub tiles: Vec<(usize, Tile)>,
+    pub items: Vec<(usize, Option<Inventory>)>,
+}
+
+#[derive(Default, Debug, Clone)]
+pub struct LoadedChunks {
+    pub loaded: HashMap<ChunkPos, Chunk>,
     pub generated: HashSet<ChunkPos>,
-    pub chunk_width: i32,
-    pub chunk_height: i32,
+
+    pub items: HashMap<Position, Inventory>,
+
+    pub chunk_override: Vec<ChunkOverride>,
+}
+impl Serialize for LoadedChunks {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let saved: Vec<SavedChunkOverride> = self.chunk_override.iter()
+            .map(|chunk| {
+                let chunk_pos = chunk.pos.clone();
+
+                let items = chunk.tiles.iter()
+                    .map(|index| {
+                        let relative = index_pos(*index);
+                        let position = relative_to_world(&relative, &chunk_pos);
+                        
+                        let item = self.items.get(&position).cloned();
+                        (*index, item)
+                    }).collect();
+                    
+                let tiles = chunk.tiles.iter()
+                    .map(|index| {
+                        let chunk = self.loaded.get(&chunk_pos).unwrap();
+                        let tile = chunk.tiles.get(*index).cloned().unwrap();
+                        (*index, tile)
+                    }).collect();
+
+                SavedChunkOverride{pos:chunk_pos, tiles, items}
+            }).collect();
+        saved.serialize(serializer)
+    }
+}
+impl<'de> Deserialize<'de> for LoadedChunks {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let saved: Vec::<SavedChunkOverride> = Vec::<SavedChunkOverride>::deserialize(deserializer)?;
+
+        let mut items = HashMap::new();
+        let mut chunk_override = Vec::new();
+        let mut loaded = HashMap::new();
+        let mut generated = HashSet::new();
+
+        for chunk in saved {
+
+            chunk_override.push(ChunkOverride{
+                pos: chunk.pos.clone(),
+                tiles: chunk.tiles.iter().map(|(i,_)|*i).collect(),
+                items: chunk.items.iter().map(|(i,_)|*i).collect(),
+            });
+
+            chunk.items.iter()
+                .for_each(|(index, item)| {
+                    let Some(inv) = item else { return };
+
+                    let relative = index_pos(*index);
+                    let position = relative_to_world(&relative, &chunk.pos);
+                    items.insert(position, inv.clone());
+                });
+        }
+
+        Ok(LoadedChunks {loaded, generated, items, chunk_override})
+    }
+}
+
+pub fn chunk_to_world(chunk_pos:&ChunkPos) -> Position {
+    Position{x:chunk_pos.x * CHUNK_SIZE, y:chunk_pos.y * CHUNK_SIZE}
+}
+
+pub fn world_to_chunk(position:&Position) -> ChunkPos {
+    ChunkPos{x:position.x.div_euclid(CHUNK_SIZE), y:position.y.div_euclid(CHUNK_SIZE)}
+}
+
+pub fn world_to_relative(position:&Position) -> RelativePos {
+    RelativePos{x:position.x.rem_euclid(CHUNK_SIZE), y:position.y.rem_euclid(CHUNK_SIZE)}
+}
+
+pub fn relative_to_world(relative:&RelativePos, chunk_pos:&ChunkPos) -> Position {
+    let chunk_world = chunk_to_world(chunk_pos);
+    Position{x:relative.x + chunk_world.x, y:relative.y + chunk_world.y}
+}
+
+#[derive(Default, Debug, Clone, Serialize, Deserialize)]
+pub struct World {
+    pub chunks: LoadedChunks,
 
     pub last_chunk_id: ChunkId,
     pub seed: u64,
 }
 
 impl World {
-    pub fn new(chunk_width:i32, chunk_height:i32, seed: u64) -> Self {
+    pub fn new(seed: u64) -> Self {
         World {
-            chunks:HashMap::new(),
-            generated:HashSet::new(),
-            chunk_width,chunk_height,
-            last_chunk_id:0,
             seed,
+            ..Default::default()
         }
     }
 
-    pub fn chunk_to_world(&self, chunk_pos:&ChunkPos) -> Position {
-        Position{x:chunk_pos.x * self.chunk_width, y:chunk_pos.y * self.chunk_height}
-    }
-
-    pub fn world_to_chunk(&self, position:&Position) -> ChunkPos {
-        ChunkPos{x:position.x.div_euclid(self.chunk_width), y:position.y.div_euclid(self.chunk_height)}
-    }
-
-    pub fn world_to_relative(&self, position:&Position) -> RelativePos {
-        RelativePos{x:position.x.rem_euclid(self.chunk_width), y:position.y.rem_euclid(self.chunk_height)}
-    }
-
-    pub fn relative_to_world(&self, relative:&RelativePos, chunk_pos:&ChunkPos) -> Position {
-        let chunk_world = self.chunk_to_world(chunk_pos);
-        Position{x:relative.x + chunk_world.x, y:relative.y + chunk_world.y}
-    }
-
-    pub fn try_generate(&mut self, chunk: ChunkPos, registry: &Registry, items: &mut HashMap<Position, Inventory>) {
-        if !self.generated.contains(&chunk) {
+    pub fn try_generate(&mut self, chunk: ChunkPos, registry: &Registry) {
+        if !self.chunks.generated.contains(&chunk) {
             self.generate_rooms(chunk.clone());
-            self.litter_items(chunk, registry, items);
+            self.litter_items(chunk, registry);
         }
     }
 
-    pub fn litter_items(&mut self, chunk: ChunkPos, registry: &Registry, items: &mut HashMap<Position, Inventory>) {
+    pub fn litter_items(&mut self, chunk: ChunkPos, registry: &Registry) {
         let mut rng = SmallRng::seed_from_u64(self.chunk_seed(&chunk));
         let pool = ItemPool {
             items: vec![
@@ -209,16 +286,22 @@ impl World {
             ]
         };
         
-        let chunk = self.chunks.get(&chunk).unwrap();
+        let chunk_override = self.chunks.chunk_override.iter().find(|o| o.pos == chunk);
+        let chunk = self.chunks.loaded.get(&chunk).unwrap();
+        
         for idx in 0..chunk.tiles.len() {
+            if let Some(co) = chunk_override && co.items.contains(&idx) {
+                continue
+            }
+
             let tile = chunk.tiles.get(idx).unwrap();
             match tile {
                 Tile::Ground => {
-                    let relative_pos = index_pos(idx, self.chunk_width);
-                    let world_pos = self.relative_to_world(&relative_pos, &chunk.pos);
+                    let relative_pos = index_pos(idx);
+                    let world_pos = relative_to_world(&relative_pos, &chunk.pos);
 
                     let query = pool.query(&mut rng);
-                    items.insert(world_pos, Inventory{items:query});
+                    self.chunks.items.insert(world_pos, Inventory{items:query});
                 }
                 _ => {}
             }
@@ -297,27 +380,27 @@ impl World {
         };
 
         // Add random walls
-        for y in 0..self.chunk_height {
-            for x in 0..self.chunk_width {
+        for y in 0..CHUNK_SIZE {
+            for x in 0..CHUNK_SIZE {
                 let tile = self.generate_tile(&biome, x, y, &chunk_pos, &mut rng);
                 chunk.tiles.push(tile)
             }
         }
 
-        self.generated.insert(chunk_pos.clone());
-        self.chunks.insert(chunk_pos, chunk);
+        self.chunks.generated.insert(chunk_pos.clone());
+        self.chunks.loaded.insert(chunk_pos, chunk);
         self.last_chunk_id += 1;
     }
 
     pub fn get_tile(&self, pos:&Position) -> &Tile {
-        let chunk_pos = self.world_to_chunk(pos);
-        if !self.generated.contains(&chunk_pos) {
+        let chunk_pos = world_to_chunk(pos);
+        if !self.chunks.generated.contains(&chunk_pos) {
             return &Tile::Empty
         }
 
-        let chunk = self.chunks.get(&chunk_pos).unwrap();
-        let relative_pos = self.world_to_relative(pos);
-        match chunk.tiles.get(tile_index(relative_pos.x, relative_pos.y, self.chunk_width)) {
+        let chunk = self.chunks.loaded.get(&chunk_pos).unwrap();
+        let relative_pos = world_to_relative(pos);
+        match chunk.tiles.get(tile_index(relative_pos.x, relative_pos.y)) {
             None => &Tile::Empty,
             Some(tile) => tile,
         }

@@ -1,7 +1,21 @@
 use core::fmt;
 use std::{cmp::max, collections::{HashMap, HashSet}};
 
-use crate::{building::{Blueprint, Building, BuildingId, BuildingKind, CrafterKind}, command::{Condition, DroneProvider, EvaluateContext, Expression, NumberProvider, OrderProvider, PositionProvider, RuntimeError}, drone::{Drone, DroneAction, DroneGroup, DroneGroupId, DroneId, DroneOrder, FLAG_PAUSED}, event::{Event, EventKind}, item::{Inventory, Item, ItemId, ItemStack}, pos, power::{PowerGrid, PowerGridConnection, PowerGridConnectionId, PowerGridId}, recipe::{Recipe, RecipeId}, routine::{Order, OrderStatus, Routine, RoutineId, SignalId}, terminal::{Camera, UiState}, world::{self, CHUNK_SIZE, ChunkId, ChunkPos, KnownChunk, Position, Tile, World}};
+use serde::{Deserialize, Serialize};
+
+use crate::{
+    building::{Blueprint, Building, BuildingId, BuildingKind, CrafterKind}, 
+    command::{Condition, DroneProvider, EvaluateContext, Expression, NumberProvider, OrderProvider, PositionProvider, RuntimeError}, 
+    drone::{Drone, DroneAction, DroneGroup, DroneGroupId, DroneId, DroneOrder, FLAG_PAUSED}, 
+    event::{Event, EventKind}, 
+    item::{Inventory, Item, ItemId, ItemStack}, pos, 
+    power::{PowerGrid, PowerGridConnection, PowerGridConnectionId, PowerGridId}, 
+    recipe::{Recipe, RecipeId}, 
+    routine::{Order, OrderStatus, Routine, RoutineId, SignalId}, 
+    terminal::{Camera, UiState}, 
+    world::{self, CHUNK_SIZE, ChunkId, ChunkPos, KnownChunk, Position, Tile, World},
+    serialize::{map_as_vec, map_as_values},
+};
 
 #[derive(Debug, Clone)]
 pub enum RegistryError {
@@ -18,26 +32,24 @@ impl fmt::Display for RegistryError {
     }
 }
 
-pub type Tick = u128;
+pub type Tick = u64;
 
-#[derive(Debug, Clone, Eq, PartialEq, Hash)]
+#[derive(Debug, Clone, Eq, PartialEq, Hash, Serialize, Deserialize)]
 pub struct Signal {
     pub id: SignalId,
     pub end: Tick,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub enum ErrorAlert {
     DroneError(DroneId, RuntimeError),
     BuildingError(BuildingId, RuntimeError),
 }
 
-#[derive(Default)]
 pub struct Registry {
     pub items: HashMap<ItemId, Item>,
     pub recipes: HashMap<RecipeId, Recipe>,
 }
-
 impl Registry {
     pub fn new() -> Self {
         Registry {
@@ -51,48 +63,73 @@ impl Registry {
         self.init_recipes();
     }
 }
+impl Default for Registry {
+    fn default() -> Self {
+        let mut registry = Registry::new();
+        registry.init();
+        registry
+    }
+}
 
-#[derive(Default)]
+#[derive(Default, Serialize, Deserialize)]
 pub struct GameState {
     pub world: World,
+    
+    #[serde(skip)]
     pub registry: Registry,
     
     pub tick: Tick,
+    #[serde(with = "map_as_vec")]
     pub events: HashMap<Tick, Vec<Event>>,
 
+    #[serde(with = "map_as_values")]
     pub drones: HashMap<DroneId, Drone>,
-    pub drone_groups: HashMap<DroneGroupId, DroneGroup>,
     pub last_drone_id: DroneId,
+    #[serde(with = "map_as_values")]
+    pub drone_groups: HashMap<DroneGroupId, DroneGroup>,
+    #[serde(skip)]
     pub pos_to_drone: HashMap<Position, HashSet<DroneId>>,
-    
+
+    #[serde(with = "map_as_values")]
     pub cancer_drones: HashMap<DroneId, Drone>,
+    #[serde(skip)]
     pub pos_to_cancer_drone: HashMap<Position, HashSet<DroneId>>,
 
-    pub items: HashMap<Position, Inventory>,
-    
+    #[serde(skip)]
     pub selected_drones: HashSet<DroneId>,
+    #[serde(skip)]
     pub selected_drone_group: Option<DroneGroupId>,
 
+    #[serde(with = "map_as_vec")]
     pub known_chunks: HashMap<ChunkPos, KnownChunk>,
 
+    #[serde(with = "map_as_vec")]
     pub signals: HashMap<Position, Vec<Signal>>,
 
+    #[serde(with = "map_as_values")]
     pub buildings: HashMap<BuildingId, Building>,
     pub next_building_id: BuildingId,
+    #[serde(with = "map_as_vec")]
     pub blueprints: HashMap<Position, Blueprint>,
 
+    #[serde(with = "map_as_values")]
     pub grids: HashMap<PowerGridId, PowerGrid>,
     pub next_grid_id: PowerGridId,
+    #[serde(with = "map_as_values")]
     pub grid_connections: HashMap<PowerGridConnectionId, PowerGridConnection>,
     pub next_grid_connection_id: PowerGridConnectionId,
     
+    #[serde(with = "map_as_values")]
     pub routines: HashMap<RoutineId, Routine>,
-    pub editing_routine: Option<RoutineId>,
     pub last_routine_id: RoutineId,
+    
+    #[serde(skip)]
+    pub editing_routine: Option<RoutineId>,
 
     pub named_inputs: HashMap<String, Expression>,
     pub known_commands: Vec<(String, String)>,
 
+    #[serde(skip)]
     pub errors: Vec<ErrorAlert>,
 
     pub paused: bool,
@@ -102,17 +139,30 @@ pub type Routines = HashMap<RoutineId, Routine>;
 
 impl GameState {
 
+    pub fn init(&mut self) -> Result<(), RuntimeError> {
+        self.pos_to_drone.clear();
+        self.pos_to_cancer_drone.clear();
+
+        let drones: Vec<(u32, Position)> = self.drones.values()
+            .map(|drone| (drone.id, drone.pos.clone()))
+            .collect();
+
+        for (id, pos) in drones {
+            self.update_pos_to_drone(id, &pos)?;
+        }
+
+        Ok(())
+    }
+
     pub fn new(seed: u64) -> Self {
         let mut registry = Registry::new();
         registry.init();
 
-        let mut items = HashMap::new();
-
-        let mut world = World::new(CHUNK_SIZE, CHUNK_SIZE, seed);
-        world.try_generate(ChunkPos{x:0,y:0}, &registry, &mut items);
+        let mut world = World::new(seed);
+        world.try_generate(ChunkPos{x:0,y:0}, &registry);
 
         GameState{
-            world, registry, items,
+            world, registry,
             ..Default::default()
         }
     }
@@ -130,14 +180,14 @@ impl GameState {
     }
 
     pub fn process_chunks(&mut self) {
-        let mut sorted: Vec<ChunkPos> = self.world.chunks.keys().cloned().collect();
+        let mut sorted: Vec<ChunkPos> = self.world.chunks.loaded.keys().cloned().collect();
         sorted.sort();
 
         for chunk_pos in sorted {
-            let chunk = self.world.chunks.get(&chunk_pos).unwrap();
+            let chunk = self.world.chunks.loaded.get(&chunk_pos).unwrap();
             for idx in 0..chunk.tiles.len() {
-                let relative = world::index_pos(idx, self.world.chunk_width);
-                let pos = self.world.relative_to_world(&relative, &chunk_pos);
+                let relative = world::index_pos(idx);
+                let pos = world::relative_to_world(&relative, &chunk_pos);
                 self.tick_tile(pos);
             }
         }
@@ -183,7 +233,7 @@ impl GameState {
         }
 
         self.clear_signals();
-        self.items.retain(|_,inv|!inv.items.is_empty());
+        self.world.chunks.items.retain(|_,inv|!inv.items.is_empty());
     }
 
     pub fn clear_signals(&mut self) {
@@ -216,17 +266,17 @@ impl GameState {
     }
 
     pub fn put_item_on_ground(&mut self, pos: &Position, stack: &ItemStack) {
-        self.items
+        self.world.chunks.items
             .entry(pos.clone())
             .or_insert_with(Inventory::new)
             .add(stack);
     }
 
     pub fn is_tile_known(&self, pos: &Position) -> bool {
-        match self.known_chunks.get(&self.world.world_to_chunk(pos)) {
+        match self.known_chunks.get(&world::world_to_chunk(pos)) {
             None => false,
             Some(KnownChunk::Full) => true,
-            Some(KnownChunk::Partial(known)) => known.contains(&self.world.world_to_relative(pos)),
+            Some(KnownChunk::Partial(known)) => known.contains(&world::tile_index(pos.x, pos.y)),
         }
     }
 
@@ -270,16 +320,20 @@ impl GameState {
     }
 
     pub fn know_tile(&mut self, pos:Position) {
-        let chunk = self.world.world_to_chunk(&pos);
+        let chunk = world::world_to_chunk(&pos);
         match self.known_chunks.get_mut(&chunk) {
             None => {
-                let mut set = HashSet::new();
-                set.insert(self.world.world_to_relative(&pos));
-                self.known_chunks.insert(chunk, KnownChunk::Partial(set));
+                let known = vec![world::tile_index(pos.x, pos.y)];
+                self.known_chunks.insert(chunk, KnownChunk::Partial(known));
             },
             Some(KnownChunk::Full) => return,
             Some(KnownChunk::Partial(known)) => {
-                known.insert(self.world.world_to_relative(&pos));
+                let index = world::tile_index(pos.x, pos.y);
+                
+                if !known.contains(&index) {
+                    known.push(index);
+                }
+                
                 if known.len() >= 256 {
                     self.known_chunks.insert(chunk, KnownChunk::Full);
                 }
@@ -294,33 +348,31 @@ impl GameState {
         }
     }
 
+    pub fn update_pos_to_drone(&mut self, id:DroneId, pos:&Position) -> Result<(), RuntimeError> {
+        let old_pos = self.get_drone(id)?.pos.clone();
+        
+        if let Some(set) = self.pos_to_drone.get_mut(&old_pos) {
+            set.remove(&id);
+        }
+
+        let set = self.pos_to_drone.entry(pos.clone())
+            .or_insert(HashSet::new());
+
+        set.insert(id);
+        Ok(())
+    }
+
     pub fn try_move(&mut self, id: DroneId, pos:Position) -> Result<(), RuntimeError> {
         self.check_destination(&pos)?;
 
-        let old_pos = &self.drones.get(&id).unwrap().pos;
-        
-        match self.pos_to_drone.get_mut(old_pos) {
-            None => {}
-            Some(set) => {
-                set.remove(&id);
-            }
-        }
-
-        let set = match self.pos_to_drone.get_mut(&pos) {
-            Some(set) => set,
-            None => {
-                self.pos_to_drone.insert(pos.clone(), HashSet::new());
-                self.pos_to_drone.get_mut(&pos).unwrap()
-            }
-        };
-        set.insert(id);
+        self.update_pos_to_drone(id, &pos)?;
 
         let drone = self.drones.get_mut(&id).unwrap();
         drone.pos = pos.clone();
         drone.chance_decrease_battery(0.5);
         
         // Know new tiles
-        let chunk = self.world.world_to_chunk(&pos);
+        let chunk = world::world_to_chunk(&pos);
         self.try_generate(ChunkPos{x:chunk.x, y:chunk.y + 1});
         self.try_generate(ChunkPos{x:chunk.x, y:chunk.y - 1});
         self.try_generate(ChunkPos{x:chunk.x + 1, y:chunk.y});

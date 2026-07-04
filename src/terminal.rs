@@ -3,7 +3,7 @@ use std::{io, thread, time::{Duration, Instant, SystemTime, UNIX_EPOCH}};
 use crossterm::{event::{self, Event, KeyCode, KeyEventKind, KeyModifiers}, execute, terminal::{EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode}};
 use ratatui::{Frame, Terminal, layout::{Constraint, Direction, Layout, Rect}, prelude::CrosstermBackend, widgets::{Block, Borders, Paragraph, Wrap}};
 
-use crate::{audio, building::BuildingKind, command::{self, EvaluateContext, PositionProvider, ViewCommand}, drone::{Drone, DroneOrder}, gamestate::{ErrorAlert, GameState}, item, pos, routine::Routine, world::{Position, Tile, World}};
+use crate::{audio, building::BuildingKind, command::{self, EvaluateContext, PositionProvider, ViewCommand}, drone::{Drone, DroneOrder}, gamestate::{ErrorAlert, GameState}, item, pos, routine::Routine, world::{self, Position, Tile, World}};
 
 pub struct Camera {
     pub position: Position,
@@ -427,8 +427,8 @@ fn draw_world(
             }
             
             // Item
-            if game_state.items.contains_key(&position) {
-                let inv = game_state.items.get(&position).unwrap();
+            if game_state.world.chunks.items.contains_key(&position) {
+                let inv = game_state.world.chunks.items.get(&position).unwrap();
                 let icon = inv.ground_icon(&game_state.registry);
                 line += icon;
                 continue;
@@ -473,10 +473,10 @@ fn get_stats(
     let mut stats = String::new();
     stats += format!("CURSOR POS: ({}, {})\n", camera.cursor.x, camera.cursor.y).as_str();
 
-    let chunk_pos = game_state.world.world_to_chunk(&camera.cursor);
+    let chunk_pos = world::world_to_chunk(&camera.cursor);
     stats += format!("CHUNK POS: ({}, {})\n", chunk_pos.x, chunk_pos.y).as_str();
     
-    let rel_pos = game_state.world.world_to_relative(&camera.cursor);
+    let rel_pos = world::world_to_relative(&camera.cursor);
     stats += format!("CHUNK RELATIVE POS: ({}, {})\n", rel_pos.x, rel_pos.y).as_str();
 
     stats += format!("\nTILE TYPE: {}\n", game_state.get_tile_type(&camera.cursor)).as_str();
@@ -513,7 +513,7 @@ fn get_stats(
         }
         Tile::Ground => {
 
-            if let Some(items) = game_state.items.get(&camera.cursor) {
+            if let Some(items) = game_state.world.chunks.items.get(&camera.cursor) {
                 stats += "Items:\n";
                 for stack in &items.items {
                     let Ok(item) = game_state.registry.get_item(&stack.id) else { continue };

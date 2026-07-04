@@ -1,0 +1,1069 @@
+tick = 404
+events = [
+    [
+    466,
+    [{ kind = { ShowMessage = "LOCAL AREA SCANNING COMPLETE" }, start = 466 }],
+],
+    [
+    405,
+    [{ kind = { RevealMap = { x = 0, y = 0 } }, start = 160 }],
+],
+]
+last_drone_id = 4
+drone_groups = []
+cancer_drones = []
+known_chunks = [
+    [
+    { x = 0, y = -2 },
+    { Partial = [
+    { x = 14, y = 11 },
+    { x = 9, y = 9 },
+    { x = 2, y = 14 },
+    { x = 14, y = 15 },
+    { x = 13, y = 7 },
+    { x = 9, y = 12 },
+    { x = 15, y = 12 },
+    { x = 1, y = 14 },
+    { x = 2, y = 13 },
+    { x = 10, y = 7 },
+    { x = 15, y = 11 },
+    { x = 13, y = 12 },
+    { x = 4, y = 15 },
+    { x = 13, y = 13 },
+    { x = 14, y = 6 },
+    { x = 7, y = 13 },
+    { x = 6, y = 9 },
+    { x = 10, y = 8 },
+    { x = 13, y = 8 },
+    { x = 8, y = 14 },
+    { x = 13, y = 14 },
+    { x = 14, y = 12 },
+    { x = 2, y = 15 },
+    { x = 6, y = 10 },
+    { x = 5, y = 13 },
+    { x = 4, y = 14 },
+    { x = 10, y = 11 },
+    { x = 8, y = 7 },
+    { x = 10, y = 15 },
+    { x = 15, y = 9 },
+    { x = 8, y = 8 },
+    { x = 14, y = 10 },
+    { x = 9, y = 13 },
+    { x = 7, y = 14 },
+    { x = 4, y = 10 },
+    { x = 15, y = 8 },
+    { x = 3, y = 12 },
+    { x = 12, y = 12 },
+    { x = 5, y = 10 },
+    { x = 11, y = 15 },
+    { x = 14, y = 7 },
+    { x = 1, y = 13 },
+    { x = 8, y = 15 },
+    { x = 7, y = 8 },
+    { x = 11, y = 7 },
+    { x = 7, y = 9 },
+    { x = 3, y = 11 },
+    { x = 7, y = 15 },
+    { x = 3, y = 13 },
+    { x = 5, y = 11 },
+    { x = 5, y = 14 },
+    { x = 7, y = 7 },
+    { x = 12, y = 8 },
+    { x = 14, y = 8 },
+    { x = 15, y = 13 },
+    { x = 7, y = 10 },
+    { x = 12, y = 11 },
+    { x = 11, y = 8 },
+    { x = 12, y = 14 },
+    { x = 8, y = 9 },
+    { x = 6, y = 8 },
+    { x = 5, y = 9 },
+    { x = 9, y = 11 },
+    { x = 3, y = 14 },
+    { x = 8, y = 10 },
+    { x = 8, y = 13 },
+    { x = 12, y = 13 },
+    { x = 11, y = 12 },
+    { x = 10, y = 14 },
+    { x = 14, y = 9 },
+    { x = 9, y = 10 },
+    { x = 12, y = 10 },
+    { x = 12, y = 7 },
+    { x = 7, y = 11 },
+    { x = 8, y = 12 },
+    { x = 8, y = 11 },
+    { x = 14, y = 14 },
+    { x = 6, y = 15 },
+    { x = 7, y = 12 },
+    { x = 9, y = 6 },
+    { x = 6, y = 11 },
+    { x = 10, y = 13 },
+    { x = 5, y = 12 },
+    { x = 13, y = 15 },
+    { x = 11, y = 6 },
+    { x = 15, y = 10 },
+    { x = 11, y = 11 },
+    { x = 10, y = 9 },
+    { x = 13, y = 11 },
+    { x = 3, y = 15 },
+    { x = 14, y = 13 },
+    { x = 15, y = 7 },
+    { x = 9, y = 14 },
+    { x = 2, y = 12 },
+    { x = 11, y = 9 },
+    { x = 11, y = 10 },
+    { x = 5, y = 15 },
+    { x = 9, y = 15 },
+    { x = 13, y = 9 },
+    { x = 8, y = 6 },
+    { x = 11, y = 13 },
+    { x = 4, y = 12 },
+    { x = 10, y = 12 },
+    { x = 10, y = 10 },
+    { x = 10, y = 6 },
+    { x = 12, y = 15 },
+    { x = 1, y = 15 },
+    { x = 12, y = 9 },
+    { x = 6, y = 13 },
+    { x = 4, y = 11 },
+    { x = 9, y = 7 },
+    { x = 13, y = 6 },
+    { x = 13, y = 10 },
+    { x = 12, y = 6 },
+    { x = 4, y = 13 },
+    { x = 6, y = 14 },
+    { x = 6, y = 12 },
+    { x = 9, y = 8 },
+    { x = 15, y = 14 },
+    { x = 11, y = 14 },
+] },
+],
+    [
+    { x = 0, y = 0 },
+    { Partial = [
+    { x = 15, y = 1 },
+    { x = 0, y = 12 },
+    { x = 14, y = 12 },
+    { x = 6, y = 12 },
+    { x = 5, y = 1 },
+    { x = 5, y = 2 },
+    { x = 12, y = 11 },
+    { x = 3, y = 7 },
+    { x = 2, y = 14 },
+    { x = 11, y = 3 },
+    { x = 2, y = 11 },
+    { x = 5, y = 10 },
+    { x = 10, y = 14 },
+    { x = 15, y = 7 },
+    { x = 2, y = 1 },
+    { x = 15, y = 0 },
+    { x = 4, y = 7 },
+    { x = 1, y = 11 },
+    { x = 13, y = 7 },
+    { x = 6, y = 0 },
+    { x = 14, y = 0 },
+    { x = 12, y = 14 },
+    { x = 1, y = 6 },
+    { x = 0, y = 8 },
+    { x = 14, y = 11 },
+    { x = 14, y = 1 },
+    { x = 6, y = 5 },
+    { x = 9, y = 7 },
+    { x = 12, y = 7 },
+    { x = 11, y = 6 },
+    { x = 11, y = 11 },
+    { x = 12, y = 1 },
+    { x = 4, y = 0 },
+    { x = 2, y = 7 },
+    { x = 11, y = 4 },
+    { x = 8, y = 3 },
+    { x = 6, y = 14 },
+    { x = 1, y = 3 },
+    { x = 6, y = 9 },
+    { x = 7, y = 11 },
+    { x = 8, y = 14 },
+    { x = 3, y = 1 },
+    { x = 7, y = 14 },
+    { x = 10, y = 4 },
+    { x = 15, y = 5 },
+    { x = 3, y = 14 },
+    { x = 2, y = 2 },
+    { x = 3, y = 15 },
+    { x = 0, y = 4 },
+    { x = 11, y = 7 },
+    { x = 9, y = 11 },
+    { x = 4, y = 12 },
+    { x = 4, y = 15 },
+    { x = 8, y = 0 },
+    { x = 3, y = 11 },
+    { x = 5, y = 7 },
+    { x = 9, y = 14 },
+    { x = 9, y = 9 },
+    { x = 3, y = 6 },
+    { x = 0, y = 3 },
+    { x = 10, y = 11 },
+    { x = 5, y = 13 },
+    { x = 10, y = 1 },
+    { x = 3, y = 8 },
+    { x = 4, y = 14 },
+    { x = 8, y = 10 },
+    { x = 13, y = 13 },
+    { x = 0, y = 14 },
+    { x = 8, y = 12 },
+    { x = 0, y = 13 },
+    { x = 4, y = 2 },
+    { x = 7, y = 5 },
+    { x = 2, y = 9 },
+    { x = 13, y = 6 },
+    { x = 15, y = 13 },
+    { x = 10, y = 2 },
+    { x = 14, y = 5 },
+    { x = 13, y = 12 },
+    { x = 15, y = 9 },
+    { x = 6, y = 6 },
+    { x = 9, y = 1 },
+    { x = 12, y = 6 },
+    { x = 2, y = 0 },
+    { x = 8, y = 6 },
+    { x = 15, y = 8 },
+    { x = 0, y = 2 },
+    { x = 15, y = 3 },
+    { x = 10, y = 5 },
+    { x = 7, y = 13 },
+    { x = 9, y = 0 },
+    { x = 9, y = 4 },
+    { x = 0, y = 10 },
+    { x = 8, y = 2 },
+    { x = 5, y = 11 },
+    { x = 6, y = 3 },
+    { x = 4, y = 1 },
+    { x = 7, y = 8 },
+    { x = 10, y = 12 },
+    { x = 3, y = 3 },
+    { x = 5, y = 4 },
+    { x = 7, y = 1 },
+    { x = 14, y = 4 },
+    { x = 9, y = 13 },
+    { x = 1, y = 15 },
+    { x = 10, y = 0 },
+    { x = 14, y = 10 },
+    { x = 11, y = 2 },
+    { x = 6, y = 13 },
+    { x = 1, y = 1 },
+    { x = 14, y = 8 },
+    { x = 15, y = 14 },
+    { x = 11, y = 13 },
+    { x = 13, y = 3 },
+    { x = 3, y = 12 },
+    { x = 4, y = 6 },
+    { x = 4, y = 4 },
+    { x = 5, y = 6 },
+    { x = 7, y = 12 },
+    { x = 13, y = 11 },
+    { x = 13, y = 9 },
+    { x = 10, y = 8 },
+    { x = 12, y = 10 },
+    { x = 0, y = 5 },
+    { x = 13, y = 1 },
+    { x = 4, y = 5 },
+    { x = 7, y = 7 },
+    { x = 3, y = 2 },
+    { x = 3, y = 0 },
+    { x = 4, y = 10 },
+    { x = 5, y = 14 },
+    { x = 12, y = 3 },
+    { x = 6, y = 10 },
+    { x = 7, y = 10 },
+    { x = 12, y = 12 },
+    { x = 2, y = 15 },
+    { x = 15, y = 6 },
+    { x = 1, y = 13 },
+    { x = 2, y = 3 },
+    { x = 13, y = 2 },
+    { x = 4, y = 11 },
+    { x = 5, y = 12 },
+    { x = 12, y = 4 },
+    { x = 6, y = 2 },
+    { x = 8, y = 13 },
+    { x = 8, y = 8 },
+    { x = 10, y = 10 },
+    { x = 15, y = 4 },
+    { x = 2, y = 10 },
+    { x = 10, y = 13 },
+    { x = 9, y = 10 },
+    { x = 1, y = 7 },
+    { x = 15, y = 2 },
+    { x = 14, y = 9 },
+    { x = 10, y = 6 },
+    { x = 13, y = 5 },
+    { x = 8, y = 1 },
+    { x = 6, y = 7 },
+    { x = 15, y = 12 },
+    { x = 7, y = 2 },
+    { x = 4, y = 9 },
+    { x = 14, y = 13 },
+    { x = 2, y = 4 },
+    { x = 8, y = 9 },
+    { x = 11, y = 14 },
+    { x = 4, y = 8 },
+    { x = 2, y = 6 },
+    { x = 0, y = 7 },
+    { x = 2, y = 13 },
+    { x = 0, y = 6 },
+    { x = 5, y = 3 },
+    { x = 8, y = 11 },
+    { x = 9, y = 12 },
+    { x = 1, y = 12 },
+    { x = 12, y = 5 },
+    { x = 9, y = 8 },
+    { x = 15, y = 11 },
+    { x = 10, y = 3 },
+    { x = 2, y = 8 },
+    { x = 0, y = 15 },
+    { x = 0, y = 11 },
+    { x = 7, y = 9 },
+    { x = 14, y = 7 },
+    { x = 6, y = 4 },
+    { x = 12, y = 8 },
+    { x = 11, y = 10 },
+    { x = 7, y = 3 },
+    { x = 13, y = 14 },
+    { x = 8, y = 5 },
+    { x = 10, y = 7 },
+    { x = 1, y = 2 },
+    { x = 15, y = 10 },
+    { x = 9, y = 6 },
+    { x = 12, y = 13 },
+    { x = 1, y = 4 },
+    { x = 5, y = 9 },
+    { x = 6, y = 11 },
+    { x = 3, y = 13 },
+    { x = 5, y = 0 },
+    { x = 0, y = 1 },
+    { x = 12, y = 2 },
+    { x = 5, y = 8 },
+    { x = 11, y = 0 },
+    { x = 2, y = 12 },
+    { x = 1, y = 14 },
+    { x = 1, y = 0 },
+    { x = 9, y = 5 },
+    { x = 13, y = 8 },
+    { x = 1, y = 10 },
+    { x = 3, y = 4 },
+    { x = 13, y = 4 },
+    { x = 14, y = 6 },
+    { x = 12, y = 9 },
+    { x = 11, y = 1 },
+    { x = 13, y = 0 },
+    { x = 13, y = 10 },
+    { x = 7, y = 0 },
+    { x = 7, y = 4 },
+    { x = 11, y = 12 },
+    { x = 12, y = 0 },
+    { x = 7, y = 6 },
+    { x = 0, y = 0 },
+    { x = 8, y = 4 },
+    { x = 14, y = 2 },
+    { x = 3, y = 5 },
+    { x = 6, y = 8 },
+    { x = 6, y = 1 },
+    { x = 11, y = 5 },
+    { x = 5, y = 5 },
+    { x = 14, y = 14 },
+    { x = 9, y = 3 },
+    { x = 8, y = 7 },
+    { x = 4, y = 3 },
+    { x = 3, y = 9 },
+    { x = 1, y = 9 },
+    { x = 14, y = 3 },
+    { x = 1, y = 5 },
+    { x = 3, y = 10 },
+    { x = 9, y = 2 },
+    { x = 11, y = 9 },
+    { x = 1, y = 8 },
+    { x = 0, y = 9 },
+    { x = 4, y = 13 },
+    { x = 2, y = 5 },
+    { x = 11, y = 8 },
+    { x = 10, y = 9 },
+] },
+],
+    [
+    { x = -1, y = -1 },
+    { Partial = [
+    { x = 15, y = 6 },
+    { x = 15, y = 3 },
+    { x = 14, y = 5 },
+    { x = 15, y = 8 },
+    { x = 15, y = 5 },
+    { x = 15, y = 7 },
+    { x = 15, y = 4 },
+] },
+],
+    [
+    { x = 1, y = -2 },
+    { Partial = [
+    { x = 6, y = 15 },
+    { x = 3, y = 11 },
+    { x = 4, y = 15 },
+    { x = 0, y = 12 },
+    { x = 5, y = 12 },
+    { x = 4, y = 12 },
+    { x = 6, y = 9 },
+    { x = 0, y = 13 },
+    { x = 6, y = 10 },
+    { x = 2, y = 10 },
+    { x = 5, y = 15 },
+    { x = 0, y = 11 },
+    { x = 5, y = 14 },
+    { x = 1, y = 11 },
+    { x = 9, y = 14 },
+    { x = 3, y = 15 },
+    { x = 2, y = 13 },
+    { x = 1, y = 10 },
+    { x = 3, y = 10 },
+    { x = 4, y = 10 },
+    { x = 5, y = 13 },
+    { x = 0, y = 10 },
+    { x = 7, y = 11 },
+    { x = 8, y = 12 },
+    { x = 5, y = 11 },
+    { x = 4, y = 13 },
+    { x = 9, y = 12 },
+    { x = 5, y = 10 },
+    { x = 2, y = 11 },
+    { x = 6, y = 11 },
+    { x = 8, y = 10 },
+    { x = 1, y = 14 },
+    { x = 7, y = 15 },
+    { x = 9, y = 11 },
+    { x = 7, y = 13 },
+    { x = 5, y = 9 },
+    { x = 8, y = 15 },
+    { x = 8, y = 9 },
+    { x = 6, y = 13 },
+    { x = 4, y = 9 },
+    { x = 1, y = 13 },
+    { x = 4, y = 11 },
+    { x = 7, y = 10 },
+    { x = 9, y = 10 },
+    { x = 7, y = 12 },
+    { x = 8, y = 11 },
+    { x = 4, y = 14 },
+    { x = 6, y = 12 },
+    { x = 7, y = 9 },
+    { x = 1, y = 12 },
+    { x = 8, y = 13 },
+    { x = 6, y = 8 },
+    { x = 6, y = 14 },
+    { x = 3, y = 13 },
+    { x = 2, y = 9 },
+    { x = 3, y = 12 },
+    { x = 2, y = 15 },
+    { x = 2, y = 12 },
+    { x = 1, y = 9 },
+    { x = 8, y = 14 },
+    { x = 2, y = 14 },
+    { x = 0, y = 14 },
+    { x = 3, y = 14 },
+    { x = 1, y = 15 },
+    { x = 9, y = 13 },
+    { x = 3, y = 9 },
+    { x = 7, y = 14 },
+] },
+],
+    [
+    { x = 0, y = -1 },
+    { Partial = [
+    { x = 1, y = 9 },
+    { x = 2, y = 13 },
+    { x = 0, y = 6 },
+    { x = 0, y = 11 },
+    { x = 3, y = 7 },
+    { x = 0, y = 1 },
+    { x = 5, y = 8 },
+    { x = 7, y = 5 },
+    { x = 5, y = 0 },
+    { x = 6, y = 12 },
+    { x = 2, y = 5 },
+    { x = 6, y = 15 },
+    { x = 5, y = 6 },
+    { x = 4, y = 2 },
+    { x = 5, y = 2 },
+    { x = 3, y = 6 },
+    { x = 6, y = 13 },
+    { x = 2, y = 9 },
+    { x = 4, y = 3 },
+    { x = 4, y = 13 },
+    { x = 0, y = 12 },
+    { x = 1, y = 10 },
+    { x = 0, y = 13 },
+    { x = 3, y = 8 },
+    { x = 0, y = 7 },
+    { x = 6, y = 4 },
+    { x = 1, y = 5 },
+    { x = 6, y = 6 },
+    { x = 7, y = 4 },
+    { x = 7, y = 12 },
+    { x = 8, y = 0 },
+    { x = 0, y = 14 },
+    { x = 0, y = 5 },
+    { x = 4, y = 4 },
+    { x = 7, y = 6 },
+    { x = 5, y = 12 },
+    { x = 1, y = 7 },
+    { x = 1, y = 2 },
+    { x = 2, y = 12 },
+    { x = 5, y = 5 },
+    { x = 3, y = 4 },
+    { x = 2, y = 0 },
+    { x = 6, y = 0 },
+    { x = 3, y = 11 },
+    { x = 5, y = 14 },
+    { x = 6, y = 8 },
+    { x = 1, y = 12 },
+    { x = 4, y = 9 },
+    { x = 7, y = 1 },
+    { x = 6, y = 5 },
+    { x = 4, y = 15 },
+    { x = 5, y = 3 },
+    { x = 7, y = 14 },
+    { x = 3, y = 15 },
+    { x = 7, y = 3 },
+    { x = 1, y = 0 },
+    { x = 1, y = 13 },
+    { x = 2, y = 10 },
+    { x = 3, y = 14 },
+    { x = 1, y = 6 },
+    { x = 6, y = 7 },
+    { x = 2, y = 3 },
+    { x = 3, y = 12 },
+    { x = 2, y = 6 },
+    { x = 6, y = 9 },
+    { x = 4, y = 5 },
+    { x = 3, y = 13 },
+    { x = 7, y = 13 },
+    { x = 5, y = 13 },
+    { x = 1, y = 11 },
+    { x = 5, y = 7 },
+    { x = 3, y = 9 },
+    { x = 2, y = 15 },
+    { x = 3, y = 5 },
+    { x = 5, y = 1 },
+    { x = 1, y = 15 },
+    { x = 6, y = 1 },
+    { x = 4, y = 14 },
+    { x = 5, y = 15 },
+    { x = 2, y = 11 },
+    { x = 6, y = 14 },
+    { x = 0, y = 8 },
+    { x = 3, y = 2 },
+    { x = 3, y = 10 },
+    { x = 5, y = 9 },
+    { x = 0, y = 10 },
+    { x = 4, y = 1 },
+    { x = 4, y = 6 },
+    { x = 1, y = 14 },
+    { x = 6, y = 11 },
+    { x = 0, y = 3 },
+    { x = 1, y = 1 },
+    { x = 3, y = 3 },
+    { x = 5, y = 4 },
+    { x = 3, y = 1 },
+    { x = 6, y = 3 },
+    { x = 6, y = 2 },
+    { x = 7, y = 0 },
+    { x = 3, y = 0 },
+    { x = 4, y = 10 },
+    { x = 1, y = 4 },
+    { x = 4, y = 11 },
+    { x = 2, y = 8 },
+    { x = 7, y = 2 },
+    { x = 5, y = 11 },
+    { x = 2, y = 14 },
+    { x = 0, y = 2 },
+    { x = 4, y = 12 },
+    { x = 4, y = 8 },
+    { x = 1, y = 8 },
+    { x = 2, y = 2 },
+    { x = 5, y = 10 },
+    { x = 1, y = 3 },
+    { x = 4, y = 7 },
+    { x = 2, y = 1 },
+    { x = 0, y = 9 },
+    { x = 2, y = 4 },
+    { x = 4, y = 0 },
+    { x = 6, y = 10 },
+    { x = 0, y = 4 },
+    { x = 2, y = 7 },
+] },
+],
+    [
+    { x = -1, y = 0 },
+    { Partial = [
+    { x = 14, y = 0 },
+    { x = 13, y = 3 },
+    { x = 12, y = 1 },
+    { x = 15, y = 2 },
+    { x = 15, y = 1 },
+    { x = 14, y = 2 },
+    { x = 14, y = 4 },
+    { x = 14, y = 3 },
+    { x = 13, y = 1 },
+    { x = 13, y = 2 },
+    { x = 13, y = 0 },
+    { x = 15, y = 0 },
+    { x = 15, y = 4 },
+    { x = 15, y = 3 },
+    { x = 14, y = 1 },
+] },
+],
+]
+signals = []
+next_building_id = 2
+blueprints = [[
+    { x = 10, y = 8 },
+    { kind = { Crafter = { end = 0, inventory = { items = [] }, kind = "Assembler" } }, materials = { items = [] } },
+]]
+next_grid_id = 1
+next_grid_connection_id = 2
+last_routine_id = 5
+known_commands = [
+    [
+    "help",
+    "display this message",
+],
+    [
+    "move <drone> <position>",
+    "moves a drone",
+],
+    [
+    "cursor",
+    "cursor position",
+],
+]
+paused = false
+
+[world]
+chunks = []
+last_chunk_id = 13
+seed = 1783151400317
+
+[[drones]]
+id = 0
+direction = "North"
+flags = 0
+battery = 963
+
+[drones.pos]
+x = 22
+y = -20
+
+[drones.order.Routine]
+routine = 0
+line = 1
+
+[drones.variables]
+variables = []
+
+[[drones]]
+id = 1
+direction = "North"
+flags = 0
+order = "None"
+battery = 1000
+
+[drones.pos]
+x = 2
+y = 1
+
+[drones.variables]
+variables = []
+
+[[drones]]
+id = 2
+direction = "North"
+flags = 0
+order = "None"
+battery = 1000
+
+[drones.pos]
+x = 1
+y = 1
+
+[drones.variables]
+variables = []
+
+[[drones]]
+id = 3
+direction = "North"
+flags = 0
+order = "None"
+battery = 1000
+
+[drones.pos]
+x = 1
+y = 2
+
+[drones.variables]
+variables = []
+
+[[buildings]]
+id = 0
+power = 0
+status = "AwaitingInput"
+
+[buildings.kind.Crafter]
+recipe = 0
+end = 0
+kind = "Generator"
+
+[buildings.kind.Crafter.inventory]
+items = []
+
+[[buildings]]
+id = 1
+kind = "Charger"
+power = 1
+status = "Idle"
+
+[[grids]]
+id = 0
+power = 100
+
+[[grid_connections]]
+id = 0
+grid = 0
+connections = [1]
+
+[[grid_connections]]
+id = 1
+grid = 0
+connections = [0]
+
+[[routines]]
+id = 0
+name = ""
+labels = []
+
+[[routines.orders]]
+Move = "Cursor"
+
+[[routines.orders]]
+
+[routines.orders.Jump.Dest]
+line = 0
+
+[[routines]]
+id = 1
+name = ""
+labels = []
+
+[[routines.orders]]
+
+[routines.orders.Move.Variable]
+Drone = "startpos"
+
+[[routines.orders]]
+
+[routines.orders.Act.PickUp.Variable]
+Drone = "inputitem"
+
+[[routines.orders]]
+If = [
+    { Has = { Variable = { Drone = "inputitem" } } },
+    { Dest = { line = 16 } },
+]
+
+[[routines.orders]]
+If = [
+    { IsTile = [
+    { Vec = { x = 1, y = 0 } },
+    "Wall",
+] },
+    { Dest = { line = 6 } },
+]
+
+[[routines.orders]]
+
+[routines.orders.Move.Vec]
+x = 1
+y = 0
+
+[[routines.orders]]
+
+[routines.orders.Jump.Dest]
+line = 1
+
+[[routines.orders]]
+If = [
+    { IsTile = [
+    { Vec = { x = 0, y = 1 } },
+    "Wall",
+] },
+    { Dest = { line = 0 } },
+]
+
+[[routines.orders]]
+
+[routines.orders.Move.Vec]
+x = 0
+y = 1
+
+[[routines.orders]]
+
+[routines.orders.Act.PickUp.Variable]
+Drone = "inputitem"
+
+[[routines.orders]]
+If = [
+    { Has = { Variable = { Drone = "inputitem" } } },
+    { Dest = { line = 16 } },
+]
+
+[[routines.orders]]
+If = [
+    { IsTile = [
+    { Vec = { x = -1, y = 0 } },
+    "Wall",
+] },
+    { Dest = { line = 13 } },
+]
+
+[[routines.orders]]
+
+[routines.orders.Move.Vec]
+x = -1
+y = 0
+
+[[routines.orders]]
+
+[routines.orders.Jump.Dest]
+line = 8
+
+[[routines.orders]]
+If = [
+    { IsTile = [
+    { Vec = { x = 0, y = 1 } },
+    "Wall",
+] },
+    { Dest = { line = 0 } },
+]
+
+[[routines.orders]]
+
+[routines.orders.Move.Vec]
+x = 0
+y = 1
+
+[[routines.orders]]
+
+[routines.orders.Jump.Dest]
+line = 1
+
+[[routines.orders]]
+
+[routines.orders.Jump.Variable]
+Drone = "back"
+
+[[routines]]
+id = 2
+name = ""
+labels = []
+
+[[routines.orders]]
+
+[routines.orders.Move.Variable]
+Drone = "startpos"
+
+[[routines.orders]]
+
+[routines.orders.Act]
+PickUp = "All"
+
+[[routines.orders]]
+If = [
+    { IsTile = [
+    { Vec = { x = 1, y = 0 } },
+    "Wall",
+] },
+    { Dest = { line = 5 } },
+]
+
+[[routines.orders]]
+
+[routines.orders.Move.Vec]
+x = 1
+y = 0
+
+[[routines.orders]]
+
+[routines.orders.Jump.Dest]
+line = 1
+
+[[routines.orders]]
+If = [
+    { IsTile = [
+    { Vec = { x = 0, y = 1 } },
+    "Wall",
+] },
+    { Dest = { line = 0 } },
+]
+
+[[routines.orders]]
+
+[routines.orders.Move.Vec]
+x = 0
+y = 1
+
+[[routines.orders]]
+
+[routines.orders.Act]
+PickUp = "All"
+
+[[routines.orders]]
+If = [
+    { IsTile = [
+    { Vec = { x = -1, y = 0 } },
+    "Wall",
+] },
+    { Dest = { line = 11 } },
+]
+
+[[routines.orders]]
+
+[routines.orders.Move.Vec]
+x = -1
+y = 0
+
+[[routines.orders]]
+
+[routines.orders.Jump.Dest]
+line = 7
+
+[[routines.orders]]
+If = [
+    { IsTile = [
+    { Vec = { x = 0, y = 1 } },
+    "Wall",
+] },
+    { Dest = { line = 0 } },
+]
+
+[[routines.orders]]
+
+[routines.orders.Move.Vec]
+x = 0
+y = 1
+
+[[routines.orders]]
+
+[routines.orders.Jump.Dest]
+line = 1
+
+[[routines.orders]]
+
+[routines.orders.Jump.Variable]
+Drone = "back"
+
+[[routines]]
+id = 3
+name = ""
+labels = [
+    [
+    0,
+    "init",
+],
+    [
+    1,
+    "loop",
+],
+    [
+    3,
+    "return",
+],
+    [
+    6,
+    "cleanup",
+],
+]
+
+[[routines.orders]]
+PushSet = [
+    "counter",
+    { Number = { Num = 0 } },
+]
+
+[[routines.orders]]
+PushSet = [
+    "back",
+    { Dest = { Label = "return" } },
+]
+
+[[routines.orders]]
+
+[routines.orders.Jump.Variable]
+Drone = "func"
+
+[[routines.orders]]
+Pop = "back"
+
+[[routines.orders]]
+Set = [
+    "counter",
+    { Variable = { Drone = "counter" } },
+]
+
+[[routines.orders]]
+If = [
+    { LT = [
+    { Variable = { Drone = "counter" } },
+    { Variable = { Drone = "times" } },
+] },
+    { Label = "loop" },
+]
+
+[[routines.orders]]
+Pop = "counter"
+
+[[routines.orders]]
+
+[routines.orders.Jump.Variable]
+Drone = "back"
+
+[[routines]]
+id = 4
+name = ""
+labels = []
+
+[[routines.orders]]
+
+[routines.orders.Move.Coord]
+x = 2
+y = 2
+
+[[routines.orders]]
+
+[routines.orders.Move.Coord]
+x = 5
+y = 5
+
+[[routines.orders]]
+
+[routines.orders.Jump.Variable]
+Drone = "back"
+
+[named_inputs.hoover.Dest.Dest]
+routine = 2
+
+[named_inputs.search.Dest.Dest]
+routine = 1
+
+[named_inputs.follow.Dest.Dest]
+routine = 0
+
+[named_inputs.repeat.Dest.Dest]
+routine = 3
+
+[named_inputs.test.Dest.Dest]
+routine = 4

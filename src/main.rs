@@ -13,10 +13,25 @@ pub mod recipe;
 pub mod building;
 pub mod power;
 pub mod audio;
+pub mod serialize;
 
 fn main() -> std::io::Result<()> {
     println!("Hello, world!");
 
+    let mut game_state = 
+        new_state();
+        //GameState::load("test1").unwrap();
+    game_state.init();
+
+    println!("Finished main setup");
+
+    //audio::init_audio();
+    //audio::play_music("Background1.wav");
+
+    terminal::game_loop(&mut game_state)
+}
+
+fn new_state() -> GameState {
     let seed = terminal::millis() as u64;
     let mut game_state = GameState::new(seed);
     game_state.try_generate(ChunkPos{x:0,y:0});
@@ -108,10 +123,5 @@ fn main() -> std::io::Result<()> {
         ("cursor".into(),"cursor position".into()),
     ]);
 
-    println!("Finished main setup");
-
-    //audio::init_audio();
-    //audio::play_music("Background1.wav");
-
-    terminal::game_loop(&mut game_state)
+    game_state
 }

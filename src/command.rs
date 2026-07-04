@@ -1,8 +1,10 @@
 use std::{any::Any, collections::HashMap, fmt, fs::File, io::Read, iter::Peekable, ops::Mul, vec::IntoIter};
 
-use crate::{building::BuildingId, drone::{DroneAction, DroneGroupId, DroneId, DroneOrder}, event::EventKind, gamestate::{GameState, RegistryError, Tick}, item::{ItemId, ItemStack}, power::PowerGridId, routine::{self, JumpDest, Order, Routine, RoutineId, RoutineVariable, SignalId, VariableDefinitions}, terminal::{Camera, UiState}, world::{Path, Position, Tile}};
+use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone)]
+use crate::{building::BuildingId, drone::{DroneAction, DroneGroupId, DroneId, DroneOrder}, event::EventKind, gamestate::{GameState, RegistryError, Tick}, item::{ItemId, ItemStack}, power::PowerGridId, routine::{self, JumpDest, Order, Routine, RoutineId, RoutineVariable, SignalId, VariableDefinitions}, serialize::SaveError, terminal::{Camera, UiState}, world::{Path, Position, Tile}};
+
+#[derive(Debug)]
 pub enum ParseError {
     NoCommand, NoOrder, NoArg, TooManyArgs(String),
     EOF(&'static str),
@@ -32,7 +34,7 @@ impl fmt::Display for ParseError {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub enum RuntimeError {
     BatteryLow,
     NoSuchDrone(DroneId),
@@ -49,6 +51,7 @@ pub enum RuntimeError {
     AlreadyExistsRoutine(RoutineId),
     StackOverflow(RoutineVariable),
     Parse(ParseError),
+    Save(SaveError),
     Registry(RegistryError),
     Context(ContextError),
     RoutineIndexOOB(usize),
@@ -81,6 +84,7 @@ impl fmt::Display for RuntimeError {
             LabelNotFound(name) => write!(f, "LABEL NOT FOUND: {}", name),
             AlreadyExistsLabel(name) => write!(f, "LABEL ALREADY EXISTS: {}", name),
             Parse(err) => write!(f, "{}", err),
+            Save(err) => write!(f, "{}", err),
             Registry(err) => write!(f, "{}", err),
             Context(err) => write!(f, "{}", err),
             RoutineIndexOOB(index) => write!(f, "{} OUT OF BOUNDS", index),
@@ -96,6 +100,7 @@ impl fmt::Display for RuntimeError {
         }
     }
 }
+impl std::error::Error for RuntimeError {}
 
 #[derive(Debug, Clone)]
 pub enum ContextError {
@@ -135,12 +140,14 @@ pub enum ParsedCommand {
 
     Cam(CamCommand),
     View(ViewCommand),
-    Import(String),
     Help,
+    
+    Import(String),
+    Save(String),
 }
 
 
-#[derive(Debug, Clone, Eq, Hash, PartialEq)]
+#[derive(Debug, Clone, Eq, Hash, PartialEq, Serialize, Deserialize)]
 pub enum CommandVariable {
     Drone(RoutineVariable),
     Global(RoutineVariable),
@@ -201,7 +208,7 @@ pub static OPERATORS: &[&str] = &[
     ".&", ".|", ".^", ".<<", ".>>"
 ];
 
-#[derive(Debug, Clone, Eq, Hash, PartialEq)]
+#[derive(Debug, Clone, Eq, Hash, PartialEq, Serialize, Deserialize)]
 pub enum Operator {
     Add, Sub,
     Mul, Div, 
@@ -229,7 +236,7 @@ impl fmt::Display for Operator {
     }
 }
 
-#[derive(Debug, Clone, Eq, Hash, PartialEq)]
+#[derive(Debug, Clone, Eq, Hash, PartialEq, Serialize, Deserialize)]
 pub enum NumberProvider {
     Num(i64),
     Distance(PositionProvider, PositionProvider),
@@ -251,7 +258,7 @@ impl fmt::Display for NumberProvider {
     }
 }
 
-#[derive(Debug, Clone, Eq, PartialEq)]
+#[derive(Debug, Clone, Eq, PartialEq, Serialize, Deserialize)]
 pub enum OrderProvider {
     Order(Order),
     OrderOf(DroneProvider),
@@ -268,7 +275,7 @@ impl fmt::Display for OrderProvider {
     }
 }
 
-#[derive(Debug, Clone, Eq, PartialEq)]
+#[derive(Debug, Clone, Eq, PartialEq, Serialize, Deserialize)]
 pub enum JumpDestProvider {
     Dest(JumpDest),
     DestOf(DroneProvider),
@@ -287,7 +294,7 @@ impl fmt::Display for JumpDestProvider {
     }
 }
 
-#[derive(Debug, Clone, Eq, Hash, PartialEq)]
+#[derive(Debug, Clone, Eq, Hash, PartialEq, Serialize, Deserialize)]
 pub enum ItemProvider {
     Name(String),
     Id(ItemId),
@@ -312,13 +319,13 @@ impl fmt::Display for ItemProvider {
     }
 }
 
-#[derive(Debug, Clone, Eq, Hash, PartialEq)]
+#[derive(Debug, Clone, Eq, Hash, PartialEq, Serialize, Deserialize)]
 pub struct ResolvedItem {
     pub id: Option<ItemId>,
     pub count: Option<u32>,
 }
 
-#[derive(Debug, Clone, Eq, PartialEq)]
+#[derive(Debug, Clone, Eq, PartialEq, Serialize, Deserialize)]
 pub enum Condition {
     LT(NumberProvider, NumberProvider),
     LTE(NumberProvider, NumberProvider),
@@ -353,7 +360,7 @@ impl fmt::Display for Condition {
     }
 }
 
-#[derive(Debug, Clone, Eq, Hash, PartialEq)]
+#[derive(Debug, Clone, Eq, Hash, PartialEq, Serialize, Deserialize)]
 pub enum PositionProvider {
     Coord(Position),
     Vec(Position),
@@ -375,7 +382,7 @@ impl fmt::Display for PositionProvider {
     }
 }
 
-#[derive(Debug, Clone, Eq, Hash, PartialEq)]
+#[derive(Debug, Clone, Eq, Hash, PartialEq, Serialize, Deserialize)]
 pub enum DroneProvider {
     Id(DroneId),
     Myself,
@@ -398,7 +405,7 @@ impl fmt::Display for DroneProvider {
     }
 }
 
-#[derive(Debug, Clone, Eq, PartialEq)]
+#[derive(Debug, Clone, Eq, PartialEq, Serialize, Deserialize)]
 pub enum SignalProvider {
     Signal(SignalId),
     Cancer,
@@ -417,7 +424,7 @@ impl fmt::Display for SignalProvider {
     }
 }
 
-#[derive(Debug, Clone, Eq, PartialEq)]
+#[derive(Debug, Clone, Eq, PartialEq, Serialize, Deserialize)]
 pub enum Expression {
     Order(OrderProvider),
     Dest(JumpDestProvider),
@@ -774,7 +781,7 @@ pub fn parse_expression(tokens: &mut Tokens, game_state: &GameState, camera: &Ca
                 if let Ok(num) = string.parse::<i64>() {
                     Expression::Number(NumberProvider::Num(num))
                 } 
-                else if game_state.named_inputs.contains_key(string.into()) {
+                else if game_state.named_inputs.contains_key(&string.to_string()) {
                     Expression::Variable(CommandVariable::Global(string.into()))
                 }
                 else {
@@ -1153,6 +1160,10 @@ pub fn parse_command(tokens: &mut Tokens, game_state: &GameState, camera: &Camer
             let file = expect_next(tokens, "filename")?;
             ParsedCommand::Import(file)
         }
+        "save" => {
+            let file = expect_next(tokens, "filename")?;
+            ParsedCommand::Save(file)
+        }
         invalid => return Err(ParseError::InvalidCommand(invalid.into()))
     };
     match tokens.next() {
@@ -1416,6 +1427,10 @@ pub fn execute(command: ParsedCommand, game_state: &mut GameState, camera: &mut 
                 ui.view_panel = ViewCommand::Routine(routine);
                 format!("Displaying routine")
             }
+        }
+        Save(name) => {
+            game_state.save(name.as_str()).map_err(|err|RuntimeError::Save(err))?;
+            format!("File saved as {}.toml", name)
         }
     };
     Ok(result)

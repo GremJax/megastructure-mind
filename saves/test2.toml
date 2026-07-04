@@ -1,0 +1,983 @@
+tick = 24
+events = [
+    [
+    200,
+    [{ kind = { ShowMessage = "SCANNING LOCAL AREA..." }, start = 200 }],
+],
+    [
+    100,
+    [{ kind = { ShowMessage = """
+DRONE COMMANDS... ONLINE
+DIGITAL EMULATION... ONLINE
+BUILDING FRAMEWORK... ONLINE
+EMERGENCY POWER... ACTIVE
+MEMORY BANKS... OFFLINE""" }, start = 100 }],
+],
+    [
+    466,
+    [{ kind = { ShowMessage = "LOCAL AREA SCANNING COMPLETE" }, start = 466 }],
+],
+    [
+    50,
+    [{ kind = { ShowMessage = "ACTIVATING RESTORATION SEQUENCE..." }, start = 50 }],
+],
+    [
+    160,
+    [{ kind = { RevealMap = { x = 0, y = 0 } }, start = 160 }],
+],
+]
+last_drone_id = 4
+drone_groups = []
+cancer_drones = []
+items = [
+    [
+    { x = 6, y = 7 },
+    { items = [{ id = 2, count = 1, attributes = [] }] },
+],
+    [
+    { x = 14, y = 11 },
+    { items = [{ id = 3, count = 14, attributes = [] }] },
+],
+    [
+    { x = 6, y = 1 },
+    { items = [{ id = 3, count = 20, attributes = [] }] },
+],
+    [
+    { x = 7, y = 1 },
+    { items = [
+    { id = 3, count = 20, attributes = [] },
+    { id = 2, count = 1, attributes = [] },
+] },
+],
+    [
+    { x = 9, y = 8 },
+    { items = [{ id = 3, count = 6, attributes = [] }] },
+],
+    [
+    { x = 11, y = 11 },
+    { items = [{ id = 3, count = 14, attributes = [] }] },
+],
+    [
+    { x = 3, y = 7 },
+    { items = [{ id = 3, count = 5, attributes = [] }] },
+],
+    [
+    { x = 3, y = 10 },
+    { items = [{ id = 1, count = 4, attributes = [] }] },
+],
+    [
+    { x = 7, y = 12 },
+    { items = [{ id = 3, count = 1, attributes = [] }] },
+],
+    [
+    { x = 3, y = 11 },
+    { items = [{ id = 3, count = 5, attributes = [] }] },
+],
+    [
+    { x = 1, y = 10 },
+    { items = [{ id = 3, count = 7, attributes = [] }] },
+],
+    [
+    { x = 12, y = 9 },
+    { items = [
+    { id = 3, count = 6, attributes = [] },
+    { id = 2, count = 1, attributes = [] },
+] },
+],
+    [
+    { x = 1, y = 5 },
+    { items = [
+    { id = 3, count = 14, attributes = [] },
+    { id = 1, count = 2, attributes = [] },
+] },
+],
+    [
+    { x = 7, y = 3 },
+    { items = [{ id = 1, count = 2, attributes = [] }] },
+],
+    [
+    { x = 11, y = 2 },
+    { items = [{ id = 1, count = 4, attributes = [] }] },
+],
+    [
+    { x = 14, y = 1 },
+    { items = [{ id = 3, count = 5, attributes = [] }] },
+],
+    [
+    { x = 9, y = 4 },
+    { items = [{ id = 1, count = 1, attributes = [] }] },
+],
+    [
+    { x = 8, y = 12 },
+    { items = [{ id = 1, count = 1, attributes = [] }] },
+],
+    [
+    { x = 5, y = 7 },
+    { items = [{ id = 1, count = 3, attributes = [] }] },
+],
+    [
+    { x = 8, y = 11 },
+    { items = [{ id = 3, count = 14, attributes = [] }] },
+],
+    [
+    { x = 4, y = 12 },
+    { items = [{ id = 1, count = 2, attributes = [] }] },
+],
+    [
+    { x = 8, y = 14 },
+    { items = [{ id = 3, count = 4, attributes = [] }] },
+],
+    [
+    { x = 14, y = 9 },
+    { items = [
+    { id = 3, count = 4, attributes = [] },
+    { id = 2, count = 1, attributes = [] },
+] },
+],
+    [
+    { x = 1, y = 4 },
+    { items = [{ id = 3, count = 19, attributes = [] }] },
+],
+    [
+    { x = 10, y = 7 },
+    { items = [
+    { id = 3, count = 8, attributes = [] },
+    { id = 2, count = 1, attributes = [] },
+] },
+],
+    [
+    { x = 5, y = 12 },
+    { items = [{ id = 3, count = 10, attributes = [] }] },
+],
+    [
+    { x = 4, y = 9 },
+    { items = [{ id = 3, count = 6, attributes = [] }] },
+],
+    [
+    { x = 7, y = 13 },
+    { items = [{ id = 1, count = 5, attributes = [] }] },
+],
+    [
+    { x = 5, y = 14 },
+    { items = [{ id = 1, count = 3, attributes = [] }] },
+],
+    [
+    { x = 3, y = 12 },
+    { items = [{ id = 3, count = 17, attributes = [] }] },
+],
+    [
+    { x = 1, y = 2 },
+    { items = [{ id = 3, count = 5, attributes = [] }] },
+],
+    [
+    { x = 2, y = 3 },
+    { items = [{ id = 3, count = 6, attributes = [] }] },
+],
+    [
+    { x = 5, y = 8 },
+    { items = [{ id = 3, count = 17, attributes = [] }] },
+],
+    [
+    { x = 7, y = 10 },
+    { items = [{ id = 3, count = 16, attributes = [] }] },
+],
+    [
+    { x = 2, y = 1 },
+    { items = [
+    { id = 3, count = 10, attributes = [] },
+    { id = 1, count = 1, attributes = [] },
+] },
+],
+    [
+    { x = 13, y = 12 },
+    { items = [{ id = 3, count = 10, attributes = [] }] },
+],
+    [
+    { x = 9, y = 11 },
+    { items = [{ id = 3, count = 16, attributes = [] }] },
+],
+    [
+    { x = 6, y = 2 },
+    { items = [{ id = 1, count = 2, attributes = [] }] },
+],
+    [
+    { x = 7, y = 7 },
+    { items = [{ id = 3, count = 19, attributes = [] }] },
+],
+    [
+    { x = 10, y = 3 },
+    { items = [{ id = 3, count = 20, attributes = [] }] },
+],
+    [
+    { x = 6, y = 8 },
+    { items = [{ id = 3, count = 10, attributes = [] }] },
+],
+    [
+    { x = 12, y = 2 },
+    { items = [
+    { id = 3, count = 12, attributes = [] },
+    { id = 2, count = 1, attributes = [] },
+] },
+],
+    [
+    { x = 10, y = 4 },
+    { items = [
+    { id = 3, count = 4, attributes = [] },
+    { id = 1, count = 1, attributes = [] },
+    { id = 2, count = 1, attributes = [] },
+] },
+],
+    [
+    { x = 8, y = 8 },
+    { items = [
+    { id = 3, count = 12, attributes = [] },
+    { id = 2, count = 1, attributes = [] },
+] },
+],
+    [
+    { x = 15, y = 8 },
+    { items = [{ id = 1, count = 4, attributes = [] }] },
+],
+    [
+    { x = 0, y = 2 },
+    { items = [{ id = 3, count = 9, attributes = [] }] },
+],
+    [
+    { x = 4, y = 5 },
+    { items = [{ id = 3, count = 4, attributes = [] }] },
+],
+    [
+    { x = 14, y = 10 },
+    { items = [
+    { id = 3, count = 10, attributes = [] },
+    { id = 2, count = 1, attributes = [] },
+] },
+],
+    [
+    { x = 1, y = 12 },
+    { items = [{ id = 3, count = 19, attributes = [] }] },
+],
+    [
+    { x = 3, y = 13 },
+    { items = [{ id = 3, count = 20, attributes = [] }] },
+],
+    [
+    { x = 11, y = 5 },
+    { items = [{ id = 3, count = 18, attributes = [] }] },
+],
+    [
+    { x = 9, y = 5 },
+    { items = [{ id = 3, count = 8, attributes = [] }] },
+],
+    [
+    { x = 8, y = 3 },
+    { items = [{ id = 3, count = 7, attributes = [] }] },
+],
+    [
+    { x = 4, y = 1 },
+    { items = [{ id = 3, count = 3, attributes = [] }] },
+],
+    [
+    { x = 13, y = 3 },
+    { items = [{ id = 1, count = 1, attributes = [] }] },
+],
+    [
+    { x = 5, y = 13 },
+    { items = [{ id = 3, count = 7, attributes = [] }] },
+],
+    [
+    { x = 14, y = 4 },
+    { items = [{ id = 1, count = 4, attributes = [] }] },
+],
+    [
+    { x = 9, y = 2 },
+    { items = [{ id = 3, count = 11, attributes = [] }] },
+],
+    [
+    { x = 6, y = 10 },
+    { items = [{ id = 3, count = 14, attributes = [] }] },
+],
+    [
+    { x = 12, y = 11 },
+    { items = [{ id = 3, count = 11, attributes = [] }] },
+],
+    [
+    { x = 4, y = 14 },
+    { items = [{ id = 2, count = 1, attributes = [] }] },
+],
+    [
+    { x = 2, y = 10 },
+    { items = [{ id = 1, count = 5, attributes = [] }] },
+],
+    [
+    { x = 13, y = 13 },
+    { items = [
+    { id = 3, count = 14, attributes = [] },
+    { id = 4, count = 1, attributes = [{ DataLog = { commands = [
+    [
+    "routine create",
+    "creates a new routine",
+],
+    [
+    "add <order>",
+    "while editing routine, adds command",
+],
+    [
+    "finish",
+    "finishes editing a routine",
+],
+    [
+    "jump <routine?> <line?>",
+    "jumps drone to line of routine",
+],
+    [
+    "drone <drone> <routine/order>",
+    "gives drone a routine or order",
+],
+], message = "Log contained routine editing commands" } }] },
+] },
+],
+    [
+    { x = 4, y = 13 },
+    { items = [{ id = 3, count = 9, attributes = [] }] },
+],
+    [
+    { x = 10, y = 1 },
+    { items = [{ id = 1, count = 5, attributes = [] }] },
+],
+    [
+    { x = 1, y = 3 },
+    { items = [{ id = 1, count = 2, attributes = [] }] },
+],
+    [
+    { x = 12, y = 4 },
+    { items = [
+    { id = 1, count = 3, attributes = [] },
+    { id = 2, count = 1, attributes = [] },
+] },
+],
+    [
+    { x = 10, y = 2 },
+    { items = [{ id = 2, count = 1, attributes = [] }] },
+],
+    [
+    { x = 2, y = 4 },
+    { items = [{ id = 3, count = 20, attributes = [] }] },
+],
+    [
+    { x = 2, y = 5 },
+    { items = [{ id = 3, count = 14, attributes = [] }] },
+],
+    [
+    { x = 4, y = 2 },
+    { items = [
+    { id = 3, count = 17, attributes = [] },
+    { id = 1, count = 2, attributes = [] },
+    { id = 0, count = 15, attributes = [] },
+] },
+],
+    [
+    { x = 14, y = 2 },
+    { items = [{ id = 3, count = 14, attributes = [] }] },
+],
+    [
+    { x = 9, y = 9 },
+    { items = [{ id = 1, count = 3, attributes = [] }] },
+],
+    [
+    { x = 10, y = 11 },
+    { items = [{ id = 3, count = 3, attributes = [] }] },
+],
+    [
+    { x = 4, y = 7 },
+    { items = [{ id = 1, count = 5, attributes = [] }] },
+],
+    [
+    { x = 11, y = 9 },
+    { items = [{ id = 3, count = 7, attributes = [] }] },
+],
+    [
+    { x = 13, y = 9 },
+    { items = [
+    { id = 3, count = 7, attributes = [] },
+    { id = 1, count = 1, attributes = [] },
+] },
+],
+    [
+    { x = 3, y = 2 },
+    { items = [{ id = 2, count = 1, attributes = [] }] },
+],
+    [
+    { x = 14, y = 5 },
+    { items = [{ id = 3, count = 5, attributes = [] }] },
+],
+    [
+    { x = 13, y = 14 },
+    { items = [
+    { id = 3, count = 1, attributes = [] },
+    { id = 1, count = 2, attributes = [] },
+] },
+],
+    [
+    { x = 10, y = 8 },
+    { items = [{ id = 3, count = 3, attributes = [] }] },
+],
+    [
+    { x = 13, y = 10 },
+    { items = [{ id = 2, count = 1, attributes = [] }] },
+],
+    [
+    { x = 1, y = 13 },
+    { items = [{ id = 1, count = 2, attributes = [] }] },
+],
+    [
+    { x = 11, y = 13 },
+    { items = [
+    { id = 3, count = 10, attributes = [] },
+    { id = 2, count = 1, attributes = [] },
+] },
+],
+    [
+    { x = 11, y = 8 },
+    { items = [{ id = 3, count = 15, attributes = [] }] },
+],
+    [
+    { x = 14, y = 12 },
+    { items = [{ id = 1, count = 3, attributes = [] }] },
+],
+    [
+    { x = 9, y = 3 },
+    { items = [
+    { id = 3, count = 11, attributes = [] },
+    { id = 1, count = 2, attributes = [] },
+] },
+],
+    [
+    { x = 12, y = 14 },
+    { items = [{ id = 3, count = 20, attributes = [] }] },
+],
+    [
+    { x = 1, y = 7 },
+    { items = [{ id = 3, count = 11, attributes = [] }] },
+],
+    [
+    { x = 7, y = 0 },
+    { items = [{ id = 3, count = 6, attributes = [] }] },
+],
+    [
+    { x = 10, y = 14 },
+    { items = [
+    { id = 3, count = 6, attributes = [] },
+    { id = 1, count = 1, attributes = [] },
+] },
+],
+    [
+    { x = 5, y = 2 },
+    { items = [{ id = 3, count = 4, attributes = [] }] },
+],
+    [
+    { x = 11, y = 4 },
+    { items = [{ id = 1, count = 2, attributes = [] }] },
+],
+    [
+    { x = 12, y = 3 },
+    { items = [{ id = 3, count = 20, attributes = [] }] },
+],
+    [
+    { x = 2, y = 14 },
+    { items = [{ id = 3, count = 13, attributes = [] }] },
+],
+    [
+    { x = 8, y = 2 },
+    { items = [{ id = 1, count = 3, attributes = [] }] },
+],
+    [
+    { x = 3, y = 14 },
+    { items = [{ id = 3, count = 12, attributes = [] }] },
+],
+    [
+    { x = 11, y = 7 },
+    { items = [
+    { id = 3, count = 12, attributes = [] },
+    { id = 1, count = 3, attributes = [] },
+] },
+],
+    [
+    { x = 4, y = 4 },
+    { items = [{ id = 1, count = 4, attributes = [] }] },
+],
+    [
+    { x = 6, y = 12 },
+    { items = [
+    { id = 3, count = 20, attributes = [] },
+    { id = 1, count = 2, attributes = [] },
+] },
+],
+    [
+    { x = 12, y = 15 },
+    { items = [{ id = 3, count = 3, attributes = [] }] },
+],
+    [
+    { x = 4, y = 11 },
+    { items = [{ id = 3, count = 6, attributes = [] }] },
+],
+    [
+    { x = 8, y = 9 },
+    { items = [{ id = 3, count = 7, attributes = [] }] },
+],
+    [
+    { x = 12, y = 13 },
+    { items = [{ id = 3, count = 7, attributes = [] }] },
+],
+    [
+    { x = 14, y = 13 },
+    { items = [{ id = 3, count = 17, attributes = [] }] },
+],
+    [
+    { x = 7, y = 14 },
+    { items = [
+    { id = 3, count = 6, attributes = [] },
+    { id = 1, count = 5, attributes = [] },
+] },
+],
+    [
+    { x = 3, y = 8 },
+    { items = [
+    { id = 3, count = 19, attributes = [] },
+    { id = 1, count = 4, attributes = [] },
+] },
+],
+    [
+    { x = 9, y = 14 },
+    { items = [{ id = 3, count = 13, attributes = [] }] },
+],
+    [
+    { x = 7, y = 11 },
+    { items = [
+    { id = 3, count = 20, attributes = [] },
+    { id = 1, count = 5, attributes = [] },
+] },
+],
+    [
+    { x = 6, y = 11 },
+    { items = [
+    { id = 3, count = 14, attributes = [] },
+    { id = 1, count = 3, attributes = [] },
+    { id = 2, count = 1, attributes = [] },
+] },
+],
+    [
+    { x = 10, y = 10 },
+    { items = [{ id = 1, count = 2, attributes = [] }] },
+],
+    [
+    { x = 2, y = 12 },
+    { items = [
+    { id = 3, count = 2, attributes = [] },
+    { id = 1, count = 3, attributes = [] },
+] },
+],
+    [
+    { x = 4, y = 8 },
+    { items = [
+    { id = 3, count = 11, attributes = [] },
+    { id = 1, count = 5, attributes = [] },
+] },
+],
+    [
+    { x = 12, y = 10 },
+    { items = [{ id = 1, count = 4, attributes = [] }] },
+],
+    [
+    { x = 3, y = 4 },
+    { items = [{ id = 3, count = 1, attributes = [] }] },
+],
+]
+known_chunks = []
+signals = []
+next_building_id = 2
+blueprints = [[
+    { x = 10, y = 8 },
+    { kind = { Crafter = { end = 0, inventory = { items = [] }, kind = "Assembler" } }, materials = { items = [] } },
+]]
+next_grid_id = 1
+next_grid_connection_id = 2
+routines = []
+last_routine_id = 0
+known_commands = [
+    [
+    "help",
+    "display this message",
+],
+    [
+    "move <drone> <position>",
+    "moves a drone",
+],
+    [
+    "cursor",
+    "cursor position",
+],
+]
+paused = false
+
+[world]
+chunks = [[
+    { x = 0, y = 0 },
+    { id = 0, pos = { x = 0, y = 0 }, tiles = [
+    "Wall",
+    "Wall",
+    "Wall",
+    "Wall",
+    "Wall",
+    "Wall",
+    "Wall",
+    "Ground",
+    "Wall",
+    "Wall",
+    "Wall",
+    "Wall",
+    "Wall",
+    "Wall",
+    "Wall",
+    "Wall",
+    "Wall",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Wall",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Wall",
+    "Wall",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Wall",
+    "Wall",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Wall",
+    "Wall",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    { Building = 0 },
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Wall",
+    "Wall",
+    "Wall",
+    "Wall",
+    "Wall",
+    "Wall",
+    "Wall",
+    "Wall",
+    "Wall",
+    "Ground",
+    "Wall",
+    "Wall",
+    "Wall",
+    "Wall",
+    "Wall",
+    "Wall",
+    "Wall",
+    "Wall",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Wall",
+    "Wall",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Wall",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Wall",
+    "Wall",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    { Building = 1 },
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Wall",
+    "Wall",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Wall",
+    "Wall",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Wall",
+    "Wall",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Wall",
+    "Wall",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Ground",
+    "Wall",
+    "Wall",
+    "Wall",
+    "Wall",
+    "Wall",
+    "Wall",
+    "Wall",
+    "Wall",
+    "Wall",
+    "Wall",
+    "Wall",
+    "Wall",
+    "Wall",
+    "Ground",
+    "Wall",
+    "Wall",
+    "Wall",
+], biome = "Rooms" },
+]]
+chunk_width = 16
+chunk_height = 16
+last_chunk_id = 1
+seed = 1783140258859
+
+[[world.generated]]
+x = 0
+y = 0
+
+[[drones]]
+id = 0
+direction = "NORTH"
+flags = 0
+order = "None"
+battery = 1000
+
+[drones.pos]
+x = 2
+y = 2
+
+[drones.variables]
+variables = []
+
+[[drones]]
+id = 1
+direction = "NORTH"
+flags = 0
+order = "None"
+battery = 1000
+
+[drones.pos]
+x = 2
+y = 1
+
+[drones.variables]
+variables = []
+
+[[drones]]
+id = 3
+direction = "NORTH"
+flags = 0
+order = "None"
+battery = 1000
+
+[drones.pos]
+x = 1
+y = 2
+
+[drones.variables]
+variables = []
+
+[[drones]]
+id = 2
+direction = "NORTH"
+flags = 0
+order = "None"
+battery = 1000
+
+[drones.pos]
+x = 1
+y = 1
+
+[drones.variables]
+variables = []
+
+[[buildings]]
+id = 0
+power = 0
+status = "AwaitingInput"
+
+[buildings.kind.Crafter]
+recipe = 0
+end = 0
+kind = "Generator"
+
+[buildings.kind.Crafter.inventory]
+items = []
+
+[[buildings]]
+id = 1
+kind = "Charger"
+power = 1
+status = "Idle"
+
+[[grids]]
+id = 0
+power = 100
+
+[[grid_connections]]
+id = 1
+grid = 0
+connections = [0]
+
+[[grid_connections]]
+id = 0
+grid = 0
+connections = [1]
+
+[named_inputs]

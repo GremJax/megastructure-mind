@@ -1,7 +1,7 @@
 use rand::{Rng, RngExt, SeedableRng};
 use rand::rngs::SmallRng;
 
-use crate::world::{Biome, Chunk, ChunkPos, Tile, World};
+use crate::world::{self, Biome, Chunk, ChunkPos, Tile, World};
 
 // --- Data structures ---
 
@@ -180,8 +180,8 @@ fn carve_doorway(
 impl World {
         
     pub fn generate_rooms(&mut self, chunk_pos: ChunkPos) {
-        let chunk_w = self.chunk_width;
-        let chunk_h = self.chunk_height;
+        let chunk_w = world::CHUNK_SIZE;
+        let chunk_h = world::CHUNK_SIZE;
 
         // 1. Start fully walled
         let mut tiles = vec![Tile::Wall; (chunk_w * chunk_h) as usize];
@@ -261,8 +261,8 @@ impl World {
             biome: Biome::Rooms,
         };
 
-        self.generated.insert(chunk_pos.clone());
-        self.chunks.insert(chunk_pos, chunk);
+        self.chunks.generated.insert(chunk_pos.clone());
+        self.chunks.loaded.insert(chunk_pos, chunk);
         self.last_chunk_id += 1;
     }
 }

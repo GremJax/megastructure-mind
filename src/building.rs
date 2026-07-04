@@ -1,8 +1,10 @@
+use serde::{Deserialize, Serialize};
+
 use crate::{command::RuntimeError, drone::MAX_BATTERY, gamestate::{GameState, Tick}, item::{Inventory, ItemStack}, power::{PowerGridConnectionId, PowerGridId}, recipe::{Recipe, RecipeId, RecipeIngredient}, routine::SignalId, world::{self, Position, Tile}};
 
 pub type BuildingId = u32;
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum BuildingStatus {
     LowPower,
     Working,
@@ -10,7 +12,7 @@ pub enum BuildingStatus {
     AwaitingInput,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Building {
     pub id: BuildingId,
     pub kind: BuildingKind,
@@ -24,7 +26,7 @@ impl Building {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum BuildingKind {
     Pylon(Option<SignalId>),
     Crafter{
@@ -51,13 +53,13 @@ impl BuildingKind {
     }
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub enum CrafterKind {
     #[default] Assembler,
     Generator,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Blueprint {
     pub kind: BuildingKind,
     pub power: Option<PowerGridConnectionId>,
@@ -67,7 +69,7 @@ pub struct Blueprint {
 impl GameState {
 
     pub fn create_building(&mut self, pos:Position, building: Building) -> BuildingId {
-        self.items.remove(&pos);
+        self.world.chunks.items.remove(&pos);
 
         let id = self.next_building_id;
         self.next_building_id += 1;
@@ -78,10 +80,10 @@ impl GameState {
         self.buildings.insert(id, building);
 
         // Add tile
-        let chunk_pos = self.world.world_to_chunk(&pos);
-        let idx = world::tile_index(pos.x, pos.y, self.world.chunk_width);
+        let chunk_pos = world::world_to_chunk(&pos);
+        let idx = world::tile_index(pos.x, pos.y);
 
-        let tiles = &mut self.world.chunks.get_mut(&chunk_pos).unwrap().tiles;
+        let tiles = &mut self.world.chunks.loaded.get_mut(&chunk_pos).unwrap().tiles;
         tiles.remove(idx);
         tiles.insert(idx, Tile::Building(id));
 

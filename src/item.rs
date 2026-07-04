@@ -2,6 +2,7 @@ use core::hash;
 use std::{collections::{HashMap, HashSet}, fmt, hash::{DefaultHasher, Hash, Hasher}, sync::{LazyLock, atomic::{AtomicU64, Ordering}}};
 
 use rand::{RngExt, SeedableRng, rngs::SmallRng};
+use serde::{Deserialize, Serialize};
 
 use crate::{command::RuntimeError::{self, MissingAttribute}, drone::DroneId, event::EventKind, gamestate::{GameState, Registry, RegistryError}, world::Position};
 
@@ -23,14 +24,16 @@ impl fmt::Display for ItemError {
 
 pub type ItemId = u64;
 
-#[derive(Debug, Clone, Eq, PartialEq, Hash, Default)]
+#[derive(Debug, Clone, Eq, PartialEq, Hash, Default, Serialize, Deserialize)]
 pub struct ItemStack {
     pub id: ItemId,
     pub count: u32,
+
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub attributes: Vec<ItemAttribute>,
 }
 
-#[derive(Debug, Clone, Eq, PartialEq, Hash)]
+#[derive(Debug, Clone, Eq, PartialEq, Hash, Serialize, Deserialize)]
 pub enum ItemAttribute {
     DataLog{
         commands: Vec<(String, String)>,
@@ -42,7 +45,7 @@ pub enum ItemAttribute {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Inventory {
     pub items: Vec<ItemStack>,
 }

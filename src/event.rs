@@ -1,12 +1,14 @@
+use serde::{Deserialize, Serialize};
+
 use crate::{command::RuntimeError, gamestate::{GameState, Tick}, routine::OrderStatus, terminal::{Camera, UiState}, world::{self, ChunkPos}};
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub enum EventKind {
     ShowMessage(String),
     RevealMap(ChunkPos),
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Event {
     pub kind: EventKind,
     pub start: Tick,
@@ -22,7 +24,7 @@ impl Event {
                 Ok(OrderStatus::Completed)
             },
             RevealMap(chunk_pos) => {
-                let chunk = game_state.world.chunks.get(&chunk_pos).unwrap();
+                let chunk = game_state.world.chunks.loaded.get(&chunk_pos).unwrap();
                 let idx = (game_state.tick - self.start) as usize;
                 
                 if idx >= chunk.tiles.len() { 
@@ -30,8 +32,8 @@ impl Event {
                     return Ok(OrderStatus::Completed) 
                 }
 
-                let relative = world::index_pos(idx, game_state.world.chunk_width);
-                let pos = game_state.world.relative_to_world(&relative, &chunk_pos);
+                let relative = world::index_pos(idx);
+                let pos = world::relative_to_world(&relative, &chunk_pos);
                 game_state.know_tile(pos);
 
                 Ok(OrderStatus::Working)
