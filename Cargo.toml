@@ -10,4 +10,5 @@ rand = "0.10.1"
 ratatui = "0.30.0"
 rodio = "0.22.2"
 serde = { version = "1.0.228", features = ["derive"] }
+serde_with = "3.21.0"
 toml = "1.1.2"

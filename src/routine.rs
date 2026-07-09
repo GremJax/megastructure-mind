@@ -81,7 +81,7 @@ pub struct Routine {
     pub name: String,
     pub orders: Vec<Order>,
 
-    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub labels: Vec<(RoutineLine, String)>,
 }
 impl Routine {
@@ -119,7 +119,9 @@ impl Routine {
 
 #[derive(Debug, Clone, Eq, PartialEq, Serialize, Deserialize)]
 pub struct JumpDest {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub routine: Option<RoutineId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub line: Option<RoutineLine>,
 }
 impl fmt::Display for JumpDest {
@@ -409,12 +411,7 @@ impl GameState {
                 }
 
                 // Add to item override
-                for chunk_override in &mut self.world.chunks.chunk_override {
-                    if chunk_override.pos == world::world_to_chunk(&drone.pos) {
-                        chunk_override.items.push(world::tile_index(drone.pos.x, drone.pos.y));
-                        break;
-                    }
-                }
+                self.world.set_changed(&drone.pos);
 
                 // Remove from drone
                 let drone = self.get_drone_mut(id)?;
@@ -483,12 +480,7 @@ impl GameState {
                 inventory.remove(&to_pickup);
 
                 // Add to item override
-                for chunk_override in &mut self.world.chunks.chunk_override {
-                    if chunk_override.pos == world::world_to_chunk(&drone.pos) {
-                        chunk_override.items.push(world::tile_index(drone.pos.x, drone.pos.y));
-                        break;
-                    }
-                }
+                self.world.set_changed(&drone.pos);
 
                 // Add to drone
                 let drone = self.get_drone_mut(id)?;
@@ -538,14 +530,16 @@ impl GameState {
 #[derive(Debug, Default, Clone, Copy, Eq, PartialEq, Hash, Serialize, Deserialize)]
 pub enum SignalId {
     Signal(u32),
-    #[default] Cancer
+    #[default] Cancer,
+    None,
 }
 impl Display for SignalId {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         use SignalId::*;
         match self {
             Signal(signal) => write!(f,"{}",signal),
-            Cancer => write!(f, "CANCER")
+            Cancer => write!(f, "CANCER"),
+            None => write!(f, "No signal"),
         }
     }
 }

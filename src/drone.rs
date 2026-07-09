@@ -46,6 +46,10 @@ impl Direction {
             West => origin.left(distance),
         }
     }
+
+    pub fn is_north(&self) -> bool {
+        matches!(self, Direction::North)
+    }
 }
 
 #[derive(Debug, Clone, Eq, PartialEq, Hash, Default, Serialize, Deserialize)]
@@ -83,16 +87,17 @@ impl Into<Option<(RoutineId, usize)>> for DroneOrder {
 pub struct Drone {
     pub id: DroneId,
     pub pos: Position, 
+    #[serde(default, skip_serializing_if = "Direction::is_north")]
     pub direction: Direction,
     pub flags: Flag,
     pub order: DroneOrder,
-    #[serde(skip_serializing_if = "VariableDefinitions::is_empty")]
+    #[serde(default, skip_serializing_if = "VariableDefinitions::is_empty")]
     pub variables: VariableDefinitions,
     pub battery: Power,
 
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub held_item: Option<ItemStack>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub casting_signal: Option<SignalId>,
 }
 

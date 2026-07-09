@@ -148,6 +148,11 @@ impl GameState {
             self.update_pos_to_drone(id, &pos)?;
         }
 
+        let chunks: Vec<ChunkPos> = self.world.known_chunks.keys().cloned().collect();
+        for chunk in chunks {
+            self.try_generate(chunk);
+        }
+
         Ok(())
     }
 

@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use serde_with::skip_serializing_none;
 
 use crate::{command::RuntimeError, drone::MAX_BATTERY, gamestate::{GameState, Tick}, item::{Inventory, ItemStack}, power::{PowerGridConnectionId, PowerGridId}, recipe::{Recipe, RecipeId, RecipeIngredient}, routine::SignalId, world::{self, Position, Tile}};
 
@@ -16,6 +17,7 @@ pub enum BuildingStatus {
 pub struct Building {
     pub id: BuildingId,
     pub kind: BuildingKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub power: Option<PowerGridConnectionId>,
     pub status: BuildingStatus,
 }
@@ -28,12 +30,12 @@ impl Building {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum BuildingKind {
-    Pylon(Option<SignalId>),
+    Pylon(SignalId),
     Crafter{
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         recipe: Option<RecipeId>, 
         end: Tick, 
-
-        #[serde(skip_serializing_if = "Inventory::is_empty")]
+        #[serde(default, skip_serializing_if = "Inventory::is_empty")]
         inventory: Inventory,
         kind: CrafterKind,
     },
@@ -64,6 +66,7 @@ pub enum CrafterKind {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Blueprint {
     pub kind: BuildingKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub power: Option<PowerGridConnectionId>,
     pub materials: Inventory,
 }
@@ -83,7 +86,7 @@ impl GameState {
 
         // Add tile
         let chunk_pos = world::world_to_chunk(&pos);
-        let idx = world::tile_index(pos.x, pos.y);
+        let idx = world::pos_to_index(&pos);
 
         let tiles = &mut self.world.chunks.loaded.get_mut(&chunk_pos).unwrap().tiles;
         tiles.remove(idx);
@@ -104,11 +107,11 @@ impl GameState {
         let building = self.get_building(id)?.clone();
         match building.kind {
             BuildingKind::Pylon(signal) => {
-                let Some(signal) = signal else {
+                let SignalId::Signal(signal) = signal else {
                     return Ok(())
                 };
                 for pos in self.get_tiles_in_radius(&pos, 3) {
-                    self.send_signal(signal, &pos, 1);
+                    self.send_signal(SignalId::Signal(signal), &pos, 1);
                 }
             },
             BuildingKind::Charger => {

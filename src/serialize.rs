@@ -49,6 +49,7 @@ impl GameState {
         let path = save_path(filename);
         let contents = fs::read_to_string(path)?;
         let state = toml::from_str(&contents)?;
+
         Ok(state)
     }
 }

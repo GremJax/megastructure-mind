@@ -160,17 +160,11 @@ impl GameState {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ChunkOverride {
-    pub pos: ChunkPos,
-    pub tiles: Vec<usize>,
-    pub items: Vec<usize>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct SavedChunkOverride {
-    pub pos: ChunkPos,
-    pub tiles: Vec<(usize, Tile)>,
-    pub items: Vec<(usize, Option<Inventory>)>,
+pub struct SavedChunk {
+    pub id: ChunkId,
+    pub biome: Biome,
+    pub tiles: Vec<Tile>,
+    pub items: Vec<(usize, Inventory)>,
 }
 
 #[derive(Default, Debug, Clone)]
@@ -180,63 +174,68 @@ pub struct LoadedChunks {
 
     pub items: HashMap<Position, Inventory>,
 
-    pub changed: Vec<ChunkPos>,
+    pub changed: HashSet<ChunkPos>,
+}
+impl LoadedChunks {
+    pub fn saved_chunk(&self, chunk_pos: &ChunkPos, chunk: &Chunk) -> SavedChunk {
+        let mut items = Vec::new();
+        for i in 0..chunk.tiles.len() {
+            let relative = index_pos(i);
+            let world = relative_to_world(&relative, chunk_pos);
+            if let Some(inv) = self.items.get(&world) {
+                items.push((i, inv.clone()))
+            }
+        }
+
+        SavedChunk{ 
+            biome: chunk.biome.clone(),
+            id: chunk.id.clone(),
+            tiles: chunk.tiles.clone(),
+            items
+        }
+    }
 }
 impl Serialize for LoadedChunks {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        let saved: Vec<SavedChunkOverride> = self.chunk_override.iter()
-            .map(|chunk| {
-                let chunk_pos = chunk.pos.clone();
+        let saved: Vec<(ChunkPos, SavedChunk)> = self.loaded.iter()
+            .filter(|(chunk, _)| self.changed.contains(chunk) )
+            .map(|(pos, c)| (pos.clone(), self.saved_chunk(pos, c)))
+            .collect();
 
-                let items = chunk.tiles.iter()
-                    .map(|index| {
-                        let relative = index_pos(*index);
-                        let position = relative_to_world(&relative, &chunk_pos);
-                        
-                        let item = self.items.get(&position).cloned();
-                        (*index, item)
-                    }).collect();
-                    
-                let tiles = chunk.tiles.iter()
-                    .map(|index| {
-                        let chunk = self.loaded.get(&chunk_pos).unwrap();
-                        let tile = chunk.tiles.get(*index).cloned().unwrap();
-                        (*index, tile)
-                    }).collect();
-
-                SavedChunkOverride{pos:chunk_pos, tiles, items}
-            }).collect();
         saved.serialize(serializer)
     }
 }
 impl<'de> Deserialize<'de> for LoadedChunks {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let saved: Vec::<SavedChunkOverride> = Vec::<SavedChunkOverride>::deserialize(deserializer)?;
+        let saved: Vec<(ChunkPos, SavedChunk)> = Vec::<(ChunkPos, SavedChunk)>::deserialize(deserializer)?;
 
-        let mut items = HashMap::new();
-        let mut chunk_override = Vec::new();
+        let changed: HashSet<ChunkPos> = saved.iter().map(|(pos, _)| pos.clone()).collect();
+        let generated = changed.clone();
+
         let mut loaded = HashMap::new();
-        let mut generated = HashSet::new();
+        let mut items = HashMap::new();
 
-        for chunk in saved {
+        for (chunk_pos, chunk) in &saved {
+            
+            // Items
+            for (i, inv) in &chunk.items {
+                let relative = index_pos(*i);
+                let world = relative_to_world(&relative, &chunk_pos);
 
-            chunk_override.push(ChunkOverride{
-                pos: chunk.pos.clone(),
-                tiles: chunk.tiles.iter().map(|(i,_)|*i).collect(),
-                items: chunk.items.iter().map(|(i,_)|*i).collect(),
-            });
+                items.insert(world, inv.clone());
+            }
 
-            chunk.items.iter()
-                .for_each(|(index, item)| {
-                    let Some(inv) = item else { return };
-
-                    let relative = index_pos(*index);
-                    let position = relative_to_world(&relative, &chunk.pos);
-                    items.insert(position, inv.clone());
-                });
+            // Chunk
+            let chunk = Chunk {
+                id: chunk.id.clone(),
+                pos: chunk_pos.clone(),
+                tiles: chunk.tiles.clone(),
+                biome: chunk.biome.clone(),
+            };
+            loaded.insert(chunk_pos.clone(), chunk);
         }
 
-        Ok(LoadedChunks {loaded, generated, items, chunk_override})
+        Ok(LoadedChunks{ loaded, generated, items, changed })
     }
 }
 
@@ -253,7 +252,8 @@ pub fn world_to_relative(position:&Position) -> RelativePos {
 }
 
 pub fn pos_to_index(position:&Position) -> usize {
-    tile_index(position.x, position.y)
+    let relative = world_to_relative(position);
+    tile_index(relative.x, relative.y)
 }
 
 pub fn relative_to_world(relative:&RelativePos, chunk_pos:&ChunkPos) -> Position {
@@ -282,86 +282,85 @@ impl World {
         }
     }
 
+    pub fn set_changed(&mut self, pos:&Position) {
+        let chunk = world_to_chunk(pos);
+        self.chunks.changed.insert(chunk);
+    }
+
     pub fn know_tile(&mut self, pos:Position) {
         let chunk = world_to_chunk(&pos);
+        let index = pos_to_index(&pos) as i16;
+
         match self.known_chunks.get_mut(&chunk) {
             None => {
                 // Insert unknown (negative) up to index, then 1 known (positive)
-                let index = -(pos_to_index(&pos) as i16);
-                let known = vec![index, 1];
-
+                let known = if index == 0 { vec![1] } else { vec![-index, 1] };
                 self.known_chunks.insert(chunk, KnownChunk::Partial(known));
             },
             Some(KnownChunk::Full) => return,
             Some(KnownChunk::Partial(known)) => {
-                let index = pos_to_index(&pos) as i16;
-
                 let mut sum = 0;
-                let mut run = 0; 
-                let mut insert_index = 0;
+                let mut found_at = None;
 
                 // Find place in known
-                for i in 0..known.len() - 1 {
-                    let val = known[i];
+                for (i, &val) in known.iter().enumerate() {
                     sum += val.abs();
 
-                    // Reach correct index
-                    if sum <= index { 
-                        (run, insert_index) = (val, i);
-                        break 
+                    if sum > index {
+                        found_at = Some(i);
+                        break;
                     }
                 }
 
-                if sum <= index {
-                    // Already known
-                    if run.is_positive() { return }
+                match found_at {
+                    Some(i) => {
+                        let val = known[i];
+                        if val.is_positive() { return } // already known
 
-                    // Insert into middle
-                    let diff = sum - index;
-                    let before_len = run + diff;
-                    let after_len = run - before_len + 1;
+                        let abs_val = val.abs();
+                        let run_start = sum - abs_val;
+                        let prefix_len = index - run_start;
+                        let suffix_len = abs_val - prefix_len - 1;
 
-                    known.remove(insert_index);
-                    known.insert(insert_index, after_len);
-                    known.insert(insert_index, 1);
-                    known.insert(insert_index, before_len);
-                } 
-                else {
-                    // Add to end
-                    known.push(sum - index);
-                    known.push(1);
+                        let mut replacement = Vec::with_capacity(3);
+                        if prefix_len > 0 { replacement.push(-prefix_len); }
+                        replacement.push(1);
+                        if suffix_len > 0 { replacement.push(-suffix_len); }
+
+                        // Insert
+                        known.splice(i..=i, replacement);
+                    }
+                    None => {
+                        // Add to end
+                        let gap = index - sum;
+                        if gap > 0 { known.push(-gap); }
+                        known.push(1);
+                    }
                 }
 
                 // Set to full
-                if known.iter().filter(|i|i.is_positive()).sum::<i16>() >= CHUNK_REVEAL_CUTOFF {
+                let known_count: i16 = known.iter().filter(|v| v.is_positive()).sum();
+                if known_count >= CHUNK_REVEAL_CUTOFF {
                     self.known_chunks.insert(chunk, KnownChunk::Full);
-                    return
+                    return;
                 }
 
-                // Cleanup connected and empty runs
-                if known.len() <= 1 { return }
+                // Merge adjacent runs of the same sign, drop zero-length runs
+                let mut i = known.len();
+                while i > 1 {
+                    i -= 1;
 
-                for i in (0..known.len() - 2).rev() {
-                    let val = known[i];
-
-                    if val == 0 {
+                    if known[i] == 0 {
                         known.remove(i);
-                        continue
+                        continue;
                     }
 
-                    let prev = known[i + 1];
-
-                    if val.is_positive() && prev.is_positive() {
-                        // Merge positive
-                        let new = val + prev;
+                    let (prev, curr) = (known[i - 1], known[i]);
+                    if (prev.is_positive() && curr.is_positive())
+                        || (prev.is_negative() && curr.is_negative())
+                    {
+                        known[i - 1] = prev + curr;
                         known.remove(i);
-                        known[i] = new;
-                    }
-                    else if val.is_negative() && prev.is_negative() {
-                        // Merge negative
-                        let new = val - prev;
-                        known.remove(i);
-                        known[i] = new;
                     }
                 }
             }
@@ -407,14 +406,9 @@ impl World {
             ]
         };
         
-        let chunk_override = self.chunks.chunk_override.iter().find(|o| o.pos == chunk);
         let chunk = self.chunks.loaded.get(&chunk).unwrap();
         
         for idx in 0..chunk.tiles.len() {
-            if let Some(co) = chunk_override && co.items.contains(&idx) {
-                continue
-            }
-
             let tile = chunk.tiles.get(idx).unwrap();
             match tile {
                 Tile::Ground => {
@@ -520,8 +514,7 @@ impl World {
         }
 
         let chunk = self.chunks.loaded.get(&chunk_pos).unwrap();
-        let relative_pos = world_to_relative(pos);
-        match chunk.tiles.get(tile_index(relative_pos.x, relative_pos.y)) {
+        match chunk.tiles.get(pos_to_index(&pos)) {
             None => &Tile::Empty,
             Some(tile) => tile,
         }

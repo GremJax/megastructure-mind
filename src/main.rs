@@ -15,12 +15,23 @@ pub mod power;
 pub mod audio;
 pub mod serialize;
 
+fn load(file: &'static str) -> GameState {
+    match GameState::load(file) {
+        Ok(state) => state,
+        Err(err) => {
+            print!("{}",err);
+            panic!("HELP")
+        }
+    }
+}
+
 fn main() -> std::io::Result<()> {
     println!("Hello, world!");
 
     let mut game_state = 
-        new_state();
-        //GameState::load("test1").unwrap();
+        //new_state();
+        load("test8");
+        
     game_state.init();
 
     println!("Finished main setup");
