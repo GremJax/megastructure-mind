@@ -2,7 +2,7 @@ use std::{any::Any, collections::HashMap, fmt, fs::File, io::Read, iter::Peekabl
 
 use serde::{Deserialize, Serialize};
 
-use crate::{building::BuildingId, drone::{DroneAction, DroneGroupId, DroneId, DroneOrder}, event::EventKind, gamestate::{GameState, RegistryError, Tick}, item::{ItemId, ItemStack}, power::PowerGridId, routine::{self, JumpDest, Order, Routine, RoutineId, RoutineVariable, SignalId, VariableDefinitions}, serialize::SaveError, terminal::{Camera, UiState}, world::{Path, Position, Tile}};
+use crate::{building::BuildingId, drone::{DroneAction, DroneGroupId, DroneId, DroneOrder}, event::EventKind, gamestate::{GameState, RegistryError, Tick}, item::{ItemId, ItemStack}, power::PowerGridId, routine::{self, JumpDest, Order, Routine, RoutineId, RoutineVariable, SignalId, VariableDefinitions}, serialize::{self, SaveError}, terminal::{Camera, UiState}, world::{Path, Position, Tile}};
 
 #[derive(Debug)]
 pub enum ParseError {
@@ -1430,7 +1430,7 @@ pub fn execute(command: ParsedCommand, game_state: &mut GameState, camera: &mut 
         }
         Save(name) => {
             game_state.save(name.as_str()).map_err(|err|RuntimeError::Save(err))?;
-            format!("File saved as {}.toml", name)
+            format!("File saved as {}.dsv", name)
         }
     };
     Ok(result)

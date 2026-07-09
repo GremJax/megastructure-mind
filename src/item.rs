@@ -29,7 +29,7 @@ pub struct ItemStack {
     pub id: ItemId,
     pub count: u32,
 
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    //#[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub attributes: Vec<ItemAttribute>,
 }
 

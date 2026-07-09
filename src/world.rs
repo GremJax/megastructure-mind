@@ -265,7 +265,7 @@ pub fn relative_to_world(relative:&RelativePos, chunk_pos:&ChunkPos) -> Position
 pub struct World {
     pub chunks: LoadedChunks,
 
-    #[serde(with = "map_as_vec")]
+    //#[serde(with = "map_as_vec")]
     pub known_chunks: HashMap<ChunkPos, KnownChunk>,
 
     pub last_chunk_id: ChunkId,

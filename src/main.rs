@@ -14,6 +14,7 @@ pub mod building;
 pub mod power;
 pub mod audio;
 pub mod serialize;
+pub mod boot;
 
 fn load(file: &'static str) -> GameState {
     match GameState::load(file) {
@@ -30,7 +31,7 @@ fn main() -> std::io::Result<()> {
 
     let mut game_state = 
         //new_state();
-        load("test8");
+        load("test1");
         
     game_state.init();
 

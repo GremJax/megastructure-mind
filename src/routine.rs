@@ -81,7 +81,7 @@ pub struct Routine {
     pub name: String,
     pub orders: Vec<Order>,
 
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    //#[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub labels: Vec<(RoutineLine, String)>,
 }
 impl Routine {
@@ -119,9 +119,9 @@ impl Routine {
 
 #[derive(Debug, Clone, Eq, PartialEq, Serialize, Deserialize)]
 pub struct JumpDest {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    //#[serde(default, skip_serializing_if = "Option::is_none")]
     pub routine: Option<RoutineId>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    //#[serde(default, skip_serializing_if = "Option::is_none")]
     pub line: Option<RoutineLine>,
 }
 impl fmt::Display for JumpDest {

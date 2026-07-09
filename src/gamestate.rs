@@ -79,7 +79,7 @@ pub struct GameState {
     pub registry: Registry,
     
     pub tick: Tick,
-    #[serde(with = "map_as_vec")]
+    //#[serde(with = "map_as_vec")]
     pub events: HashMap<Tick, Vec<Event>>,
 
     #[serde(with = "map_as_values")]
@@ -100,13 +100,13 @@ pub struct GameState {
     #[serde(skip)]
     pub selected_drone_group: Option<DroneGroupId>,
 
-    #[serde(with = "map_as_vec")]
+    //#[serde(with = "map_as_vec")]
     pub signals: HashMap<Position, Vec<Signal>>,
 
     #[serde(with = "map_as_values")]
     pub buildings: HashMap<BuildingId, Building>,
     pub next_building_id: BuildingId,
-    #[serde(with = "map_as_vec")]
+    //#[serde(with = "map_as_vec")]
     pub blueprints: HashMap<Position, Blueprint>,
 
     #[serde(with = "map_as_values")]

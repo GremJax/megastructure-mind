@@ -7,12 +7,20 @@ use crate::{GameState, drone::DroneId};
 use serde::{Serialize, Deserialize, Serializer, Deserializer};
 
 const SAVES_DIR: &str = "saves";
+const SAVE_METHOD: SerializeMethod = SerializeMethod::Binary;
+
+pub enum SerializeMethod {
+    TOML,
+    Binary,
+    JSON,
+}
 
 #[derive(Debug)]
 pub enum SaveError {
     Io(std::io::Error),
     Ser(toml::ser::Error),
     De(toml::de::Error),
+    Postcard(postcard::Error),
 }
 
 impl From<std::io::Error> for SaveError {
@@ -25,12 +33,17 @@ impl From<toml::de::Error> for SaveError {
     fn from(e: toml::de::Error) -> Self { SaveError::De(e) }
 }
 
+impl From<postcard::Error> for SaveError {
+    fn from(e: postcard::Error) -> Self { SaveError::Postcard(e) }
+}
+
 impl std::fmt::Display for SaveError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             SaveError::Io(e) => write!(f, "io error: {e}"),
             SaveError::Ser(e) => write!(f, "serialize error: {e}"),
             SaveError::De(e) => write!(f, "deserialize error: {e}"),
+            SaveError::Postcard(e) => write!(f, "save error: {e}"),
         }
     }
 }
@@ -40,22 +53,30 @@ impl GameState {
     pub fn save(&self, filename: &str) -> Result<(), SaveError> {
         fs::create_dir_all(SAVES_DIR)?;
         let path = save_path(filename);
-        let toml_string = toml::to_string_pretty(self)?;
-        fs::write(path, toml_string)?;
+        let bytes = postcard::to_allocvec(self)?;
+        fs::write(path, bytes)?;
         Ok(())
     }
 
     pub fn load(filename: &str) -> Result<GameState, SaveError> {
         let path = save_path(filename);
-        let contents = fs::read_to_string(path)?;
-        let state = toml::from_str(&contents)?;
+        let bytes = fs::read(path)?;
+        let state = postcard::from_bytes(&bytes)?;
 
         Ok(state)
     }
+
+    
 }
 
-fn save_path(filename: &str) -> PathBuf {
-    PathBuf::from(SAVES_DIR).join(format!("{filename}.toml"))
+pub fn save_path(filename: &str) -> PathBuf {
+    use SerializeMethod::*;
+    let name = match SAVE_METHOD {
+        TOML => format!("{filename}.toml"),
+        JSON => format!("{filename}.json"),
+        Binary => format!("{filename}.dsv"),
+    };
+    PathBuf::from(SAVES_DIR).join(name)
 }
 
 pub mod map_as_vec {
@@ -83,7 +104,7 @@ pub mod map_as_vec {
 }
 
 pub trait HasId {
-    type Id: Eq + Hash;
+    type Id: Eq + Hash + Ord;
     fn id(&self) -> Self::Id;
 }
 
@@ -143,7 +164,7 @@ pub mod map_as_values {
     where
         D: Deserializer<'de>,
         V: Deserialize<'de> + HasId<Id = K>,
-        K: Eq + Hash,
+        K: Eq + Hash + Ord,
     {
         let values: Vec<V> = Vec::deserialize(d)?;
         Ok(values.into_iter().map(|v| (v.id(), v)).collect())

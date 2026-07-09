@@ -17,7 +17,7 @@ pub enum BuildingStatus {
 pub struct Building {
     pub id: BuildingId,
     pub kind: BuildingKind,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    //#[serde(default, skip_serializing_if = "Option::is_none")]
     pub power: Option<PowerGridConnectionId>,
     pub status: BuildingStatus,
 }
@@ -32,10 +32,10 @@ impl Building {
 pub enum BuildingKind {
     Pylon(SignalId),
     Crafter{
-        #[serde(default, skip_serializing_if = "Option::is_none")]
+        //#[serde(default, skip_serializing_if = "Option::is_none")]
         recipe: Option<RecipeId>, 
         end: Tick, 
-        #[serde(default, skip_serializing_if = "Inventory::is_empty")]
+        //#[serde(default, skip_serializing_if = "Inventory::is_empty")]
         inventory: Inventory,
         kind: CrafterKind,
     },
@@ -66,7 +66,7 @@ pub enum CrafterKind {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Blueprint {
     pub kind: BuildingKind,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    //#[serde(default, skip_serializing_if = "Option::is_none")]
     pub power: Option<PowerGridConnectionId>,
     pub materials: Inventory,
 }
