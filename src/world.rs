@@ -3,7 +3,7 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use std::{collections::{HashMap, HashSet}, fmt};
 
-use crate::{building::{self, BuildingId}, gamestate::{GameState, Registry}, item::{Inventory, ItemPool, ItemPoolEntry}, serialize::map_as_vec,};
+use crate::{building::{self, BuildingId}, drone::Direction, gamestate::{GameState, Registry}, item::{Inventory, ItemPool, ItemPoolEntry}, serialize::map_as_vec,};
 
 #[derive(Debug, Clone, Default, Eq, Hash, PartialEq, Serialize, Deserialize)]
 pub struct Position {
@@ -28,6 +28,10 @@ impl Position {
     pub fn right(&self, amount:i32) -> Position {
         Position{x:self.x + amount, y:self.y}
     }
+
+    pub fn forward(&self, direction: &Direction, distance: i32) -> Position {
+        direction.forward(self, distance)
+    }
 }
 impl fmt::Display for Position {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
@@ -50,7 +54,7 @@ pub struct ChunkPos {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum KnownChunk {
-    Partial(Vec<usize>),
+    Partial(Vec<i16>),
     Full
 }
 
@@ -74,7 +78,7 @@ pub enum Tile {
 
 impl GameState {
     pub fn get_tile_type(&self, pos:&Position) -> &str {
-        if !self.is_tile_known(pos) {
+        if !self.world.is_tile_known(pos) {
             return "Unknown"
         }
         use building::BuildingKind::*;
@@ -101,7 +105,7 @@ impl GameState {
     }
 
     pub fn  get_tile_icon(&self, pos:&Position) -> &str {
-        if !self.is_tile_known(pos) {
+        if !self.world.is_tile_known(pos) {
             return "~"
         }
         
@@ -176,7 +180,7 @@ pub struct LoadedChunks {
 
     pub items: HashMap<Position, Inventory>,
 
-    pub chunk_override: Vec<ChunkOverride>,
+    pub changed: Vec<ChunkPos>,
 }
 impl Serialize for LoadedChunks {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
@@ -248,6 +252,10 @@ pub fn world_to_relative(position:&Position) -> RelativePos {
     RelativePos{x:position.x.rem_euclid(CHUNK_SIZE), y:position.y.rem_euclid(CHUNK_SIZE)}
 }
 
+pub fn pos_to_index(position:&Position) -> usize {
+    tile_index(position.x, position.y)
+}
+
 pub fn relative_to_world(relative:&RelativePos, chunk_pos:&ChunkPos) -> Position {
     let chunk_world = chunk_to_world(chunk_pos);
     Position{x:relative.x + chunk_world.x, y:relative.y + chunk_world.y}
@@ -257,15 +265,128 @@ pub fn relative_to_world(relative:&RelativePos, chunk_pos:&ChunkPos) -> Position
 pub struct World {
     pub chunks: LoadedChunks,
 
+    #[serde(with = "map_as_vec")]
+    pub known_chunks: HashMap<ChunkPos, KnownChunk>,
+
     pub last_chunk_id: ChunkId,
     pub seed: u64,
 }
+
+const CHUNK_REVEAL_CUTOFF: i16 = 250;
 
 impl World {
     pub fn new(seed: u64) -> Self {
         World {
             seed,
             ..Default::default()
+        }
+    }
+
+    pub fn know_tile(&mut self, pos:Position) {
+        let chunk = world_to_chunk(&pos);
+        match self.known_chunks.get_mut(&chunk) {
+            None => {
+                // Insert unknown (negative) up to index, then 1 known (positive)
+                let index = -(pos_to_index(&pos) as i16);
+                let known = vec![index, 1];
+
+                self.known_chunks.insert(chunk, KnownChunk::Partial(known));
+            },
+            Some(KnownChunk::Full) => return,
+            Some(KnownChunk::Partial(known)) => {
+                let index = pos_to_index(&pos) as i16;
+
+                let mut sum = 0;
+                let mut run = 0; 
+                let mut insert_index = 0;
+
+                // Find place in known
+                for i in 0..known.len() - 1 {
+                    let val = known[i];
+                    sum += val.abs();
+
+                    // Reach correct index
+                    if sum <= index { 
+                        (run, insert_index) = (val, i);
+                        break 
+                    }
+                }
+
+                if sum <= index {
+                    // Already known
+                    if run.is_positive() { return }
+
+                    // Insert into middle
+                    let diff = sum - index;
+                    let before_len = run + diff;
+                    let after_len = run - before_len + 1;
+
+                    known.remove(insert_index);
+                    known.insert(insert_index, after_len);
+                    known.insert(insert_index, 1);
+                    known.insert(insert_index, before_len);
+                } 
+                else {
+                    // Add to end
+                    known.push(sum - index);
+                    known.push(1);
+                }
+
+                // Set to full
+                if known.iter().filter(|i|i.is_positive()).sum::<i16>() >= CHUNK_REVEAL_CUTOFF {
+                    self.known_chunks.insert(chunk, KnownChunk::Full);
+                    return
+                }
+
+                // Cleanup connected and empty runs
+                if known.len() <= 1 { return }
+
+                for i in (0..known.len() - 2).rev() {
+                    let val = known[i];
+
+                    if val == 0 {
+                        known.remove(i);
+                        continue
+                    }
+
+                    let prev = known[i + 1];
+
+                    if val.is_positive() && prev.is_positive() {
+                        // Merge positive
+                        let new = val + prev;
+                        known.remove(i);
+                        known[i] = new;
+                    }
+                    else if val.is_negative() && prev.is_negative() {
+                        // Merge negative
+                        let new = val - prev;
+                        known.remove(i);
+                        known[i] = new;
+                    }
+                }
+            }
+        }
+    } 
+
+    pub fn is_tile_known(&self, pos: &Position) -> bool {
+        match self.known_chunks.get(&world_to_chunk(pos)) {
+            None => false,
+            Some(KnownChunk::Full) => true,
+            Some(KnownChunk::Partial(known)) => {
+                let index = pos_to_index(pos) as i16;
+
+                let mut sum = 0;
+                for val in known {
+                    sum += val.abs();
+
+                    // If positive in range, return true
+                    if sum > index {
+                        return val.is_positive()
+                    }
+                }
+
+                false
+            },
         }
     }
 

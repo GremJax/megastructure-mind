@@ -101,9 +101,6 @@ pub struct GameState {
     pub selected_drone_group: Option<DroneGroupId>,
 
     #[serde(with = "map_as_vec")]
-    pub known_chunks: HashMap<ChunkPos, KnownChunk>,
-
-    #[serde(with = "map_as_vec")]
     pub signals: HashMap<Position, Vec<Signal>>,
 
     #[serde(with = "map_as_values")]
@@ -272,14 +269,6 @@ impl GameState {
             .add(stack);
     }
 
-    pub fn is_tile_known(&self, pos: &Position) -> bool {
-        match self.known_chunks.get(&world::world_to_chunk(pos)) {
-            None => false,
-            Some(KnownChunk::Full) => true,
-            Some(KnownChunk::Partial(known)) => known.contains(&world::tile_index(pos.x, pos.y)),
-        }
-    }
-
     pub fn does_tile_block_scanner(tile: &Tile) -> bool {
         matches!(tile, Tile::Wall | Tile::Empty)
     }
@@ -318,28 +307,6 @@ impl GameState {
 
         result
     }
-
-    pub fn know_tile(&mut self, pos:Position) {
-        let chunk = world::world_to_chunk(&pos);
-        match self.known_chunks.get_mut(&chunk) {
-            None => {
-                let known = vec![world::tile_index(pos.x, pos.y)];
-                self.known_chunks.insert(chunk, KnownChunk::Partial(known));
-            },
-            Some(KnownChunk::Full) => return,
-            Some(KnownChunk::Partial(known)) => {
-                let index = world::tile_index(pos.x, pos.y);
-                
-                if !known.contains(&index) {
-                    known.push(index);
-                }
-                
-                if known.len() >= 256 {
-                    self.known_chunks.insert(chunk, KnownChunk::Full);
-                }
-            }
-        }
-    } 
 
     pub fn check_destination(&self, pos:&Position) -> Result<(), RuntimeError> {
         match self.world.get_tile(pos) {
@@ -380,7 +347,7 @@ impl GameState {
 
         let vis = self.get_tiles_in_radius(&pos, 4);
         for tile in vis {
-            self.know_tile(tile);
+            self.world.know_tile(tile);
         }
 
         Ok(())

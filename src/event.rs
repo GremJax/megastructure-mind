@@ -28,13 +28,13 @@ impl Event {
                 let idx = (game_state.tick - self.start) as usize;
                 
                 if idx >= chunk.tiles.len() { 
-                    game_state.known_chunks.insert(chunk_pos.clone(), world::KnownChunk::Full);
+                    game_state.world.known_chunks.insert(chunk_pos.clone(), world::KnownChunk::Full);
                     return Ok(OrderStatus::Completed) 
                 }
 
                 let relative = world::index_pos(idx);
                 let pos = world::relative_to_world(&relative, &chunk_pos);
-                game_state.know_tile(pos);
+                game_state.world.know_tile(pos);
 
                 Ok(OrderStatus::Working)
             }

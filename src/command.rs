@@ -1668,7 +1668,7 @@ impl GameState {
             },
             IsTile(pos, tile) => {
                 let pos = self.evaluate_pos(pos, context)?;
-                if !self.is_tile_known(&pos) {
+                if !self.world.is_tile_known(&pos) {
                     return Err(RuntimeError::TileUnknown(pos))
                 }
                 Ok(self.world.get_tile(&pos) == tile)

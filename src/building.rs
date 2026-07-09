@@ -32,6 +32,8 @@ pub enum BuildingKind {
     Crafter{
         recipe: Option<RecipeId>, 
         end: Tick, 
+
+        #[serde(skip_serializing_if = "Inventory::is_empty")]
         inventory: Inventory,
         kind: CrafterKind,
     },

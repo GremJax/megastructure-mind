@@ -21,6 +21,10 @@ pub struct VariableDefinitions {
 }
 
 impl VariableDefinitions {
+    pub fn is_empty(&self) -> bool {
+        self.variables.is_empty()
+    }
+
     pub fn get(&self, var:&RoutineVariable) -> Result<&Vec<Expression>, ContextError> {
         self.get_optional(var).ok_or(ContextError::Variable(var.clone()))
     }
@@ -76,6 +80,8 @@ pub struct Routine {
     pub id: RoutineId,
     pub name: String,
     pub orders: Vec<Order>,
+
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub labels: Vec<(RoutineLine, String)>,
 }
 impl Routine {

@@ -45,8 +45,9 @@ pub enum ItemAttribute {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Default, Clone, Serialize, Deserialize)]
 pub struct Inventory {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub items: Vec<ItemStack>,
 }
 
@@ -55,6 +56,10 @@ impl Inventory {
         Inventory {
             items: Vec::new(),
         }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.items.is_empty()
     }
     
     pub fn contains(&self, item: &ItemStack) -> bool {

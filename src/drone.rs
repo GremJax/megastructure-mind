@@ -24,19 +24,26 @@ impl Direction {
         use Rotation::*;
         use Direction::*;
         
-        match rotation {
-            Clockwise => match self {
-                North => East, 
-                East => South,
-                South => West,
-                West => North
-            }
-            Widdershins => match self {
-                North => West, 
-                East => North,
-                South => East,
-                West => South
-            }
+        match (rotation, self) {
+            (Clockwise, North) => East, 
+            (Clockwise, East) => South,
+            (Clockwise, South) => West,
+            (Clockwise, West) => North,
+
+            (Widdershins, North) => West, 
+            (Widdershins, East) => North,
+            (Widdershins, South) => East,
+            (Widdershins, West) => South,
+        }
+    }
+
+    pub fn forward(&self, origin: &Position, distance: i32) -> Position {
+        use Direction::*;
+        match self {
+            North => origin.up(distance),
+            East => origin.right(distance),
+            South => origin.down(distance),
+            West => origin.left(distance),
         }
     }
 }
@@ -79,9 +86,13 @@ pub struct Drone {
     pub direction: Direction,
     pub flags: Flag,
     pub order: DroneOrder,
+    #[serde(skip_serializing_if = "VariableDefinitions::is_empty")]
     pub variables: VariableDefinitions,
     pub battery: Power,
+
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub held_item: Option<ItemStack>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub casting_signal: Option<SignalId>,
 }
 

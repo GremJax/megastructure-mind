@@ -404,7 +404,7 @@ fn draw_world(
             let position = Position{x:world_x, y:world_y};
 
             // Fog
-            if !game_state.is_tile_known(&position) {
+            if !game_state.world.is_tile_known(&position) {
                 line += "~";
                 continue
             }
