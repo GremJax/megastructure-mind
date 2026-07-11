@@ -6,13 +6,13 @@ finish
 
 routine create
 name search
-add move var startpos
-add pickup var inputitem
-add if has var inputitem line 16
-add if iswall right 1 line 6
-add move right 1
-add jump line 1
-add if iswall down 1 line 0
+add: move (var startpos)
+add: pickup (var inputitem)
+add: if (has var inputitem): line 16
+add: if (iswall right 1): line 6
+add: move right 1
+add: jump line 1
+add: if (iswall down 1): line 0
 add move down 1
 add pickup var inputitem
 add if has var inputitem line 16
@@ -47,22 +47,19 @@ finish
 routine create 
 name repeat
 label init
-add push counter 0
+add push counter (0)
 label loop
 add push back (label return)
-add jump var func
+add jump (var func)
 label return
 add pop back
-add set counter var counter + 1
-add if var counter < var times (label loop)
+add set counter (var counter + 1)
+add if (var counter < var times): label loop
 label cleanup
 add pop counter
-add jump var back
+add jump (var back)
 finish
 
-routine create
-name test
-add move pos 2 2
-add move pos 5 5
-add jump var back
-finish
+drone 1 define startpos getpos drone 1
+cam movecursor target drone 1
+setroutine drone 1 hoover

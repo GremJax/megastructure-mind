@@ -1,0 +1,11 @@
+[[data]]
+name = "test_item"
+
+[[data]]
+name = "metal_plate"
+
+[[data]]
+name = "spring"
+
+[[data]]
+name = "junk"

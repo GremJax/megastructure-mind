@@ -8,11 +8,9 @@ use crate::{audio, building::BuildingKind, command::{self, EvaluateContext, Posi
 pub struct Camera {
     pub position: Position,
     pub cursor: Position,
-
-    pub camera_target: PositionProvider,
-    pub cursor_target: PositionProvider,
 }
 
+#[derive(Default)]
 pub struct UiState {
     pub command: String,
     pub last_command: String,
@@ -24,48 +22,30 @@ pub struct UiState {
     pub message: String,
     pub message_index: usize,
 
+    pub sidebar_scroll: u16,
+
     pub view_panel: ViewCommand,
 }
 
-pub fn game_loop(game_state:&mut GameState) -> std::io::Result<()> {
+pub const TICK_RATE: Duration = Duration::from_millis(60);
+pub const FRAME_RATE: Duration = Duration::from_millis(20);
+
+pub type TerminalInst = Terminal<CrosstermBackend<io::Stdout>>;
+
+pub fn game_loop(game_state:&mut GameState, terminal: &mut TerminalInst) -> std::io::Result<()> {
     let mut camera = Camera {
         position: pos!(0,0),
         cursor: pos!(0,0),
-        camera_target: PositionProvider::Cursor,
-        cursor_target: PositionProvider::Coord(pos!(0,0)),
     };
 
-    let mut ui_state = UiState {
-        command: "".into(),
-        last_command: "".into(),
-        command_output: "".into(),
-        cursor_pos: 0,
-        world_area: Rect::default(),
-        message: "".into(),
-        message_index: 0,
-        view_panel: ViewCommand::Default
-    };
-
-    enable_raw_mode()?;
-
-    let mut stdout = io::stdout();
-    execute!(
-        stdout,
-        EnterAlternateScreen
-    )?;
-
-    let backend = CrosstermBackend::new(stdout);
-    let mut terminal = Terminal::new(backend)?;
-
-    let tick_rate = Duration::from_millis(60);
+    let mut ui_state = UiState::default();
 
     let mut should_quit = false;
     let mut last_tick = Instant::now();
 
     while !should_quit {
-
         // game update at fixed rate
-        if last_tick.elapsed() >= tick_rate {
+        if last_tick.elapsed() >= TICK_RATE {
             update_game(game_state, &mut ui_state, &mut camera);
             last_tick = Instant::now();
         }
@@ -83,15 +63,41 @@ pub fn game_loop(game_state:&mut GameState) -> std::io::Result<()> {
             render(frame, &game_state, &camera, &mut ui_state);
         })?;
 
-        thread::sleep(Duration::from_millis(16));
+        thread::sleep(FRAME_RATE);
     }
+    Ok(())
+}
 
+pub fn init() -> std::io::Result<TerminalInst> {
+    enable_raw_mode()?;
+
+    let mut stdout = io::stdout();
+    execute!(
+        stdout,
+        EnterAlternateScreen
+    )?;
+
+    let backend = CrosstermBackend::new(stdout);
+    Terminal::new(backend)
+}
+
+pub fn dtor(terminal: &mut TerminalInst) -> std::io::Result<()> {
     disable_raw_mode()?;
 
     execute!(
         terminal.backend_mut(),
         LeaveAlternateScreen
     )?;
+
+    Ok(())
+}
+
+pub fn start_game_loop(game_state:&mut GameState) -> std::io::Result<()> {
+    let mut terminal = init()?;
+    
+    game_loop(game_state, &mut terminal)?;
+
+    dtor(&mut terminal)?;
 
     Ok(())
 }
@@ -163,6 +169,7 @@ fn handle_input(camera: &mut Camera, ui: &mut UiState, game_state:&mut GameState
         match event::read()? {
 
             Event::Key(key) => {
+                //eprintln!("{:?}", key);
 
                 // Only down press
                 if key.kind != KeyEventKind::Press {
@@ -197,25 +204,30 @@ fn handle_input(camera: &mut Camera, ui: &mut UiState, game_state:&mut GameState
                             ui.cursor_pos += 1;
                         }
                     }
+                    KeyCode::Up if ctrl => {
+                        if ui.cursor_pos > 0 {
+                            ui.sidebar_scroll -= 1;
+                        }
+                    }
+                    KeyCode::Down if ctrl => {
+                        ui.sidebar_scroll += 1;
+                    }
 
                     KeyCode::Left => {
                         let new_pos = pos!(camera.cursor.x - speed, camera.cursor.y);
-                        camera.cursor_target = PositionProvider::Coord(new_pos);
+                        game_state.cursor_target = PositionProvider::Coord(new_pos);
                     }
-
                     KeyCode::Right => {
                         let new_pos = pos!(camera.cursor.x + speed, camera.cursor.y);
-                        camera.cursor_target = PositionProvider::Coord(new_pos);
+                        game_state.cursor_target = PositionProvider::Coord(new_pos);
                     }
-
                     KeyCode::Up => {
                         let new_pos = pos!(camera.cursor.x, camera.cursor.y - speed);
-                        camera.cursor_target = PositionProvider::Coord(new_pos);
+                        game_state.cursor_target = PositionProvider::Coord(new_pos);
                     }
-
                     KeyCode::Down => {
                         let new_pos = pos!(camera.cursor.x, camera.cursor.y + speed);
-                        camera.cursor_target = PositionProvider::Coord(new_pos);
+                        game_state.cursor_target = PositionProvider::Coord(new_pos);
                     }
 
                     KeyCode::Backspace | KeyCode::Char('w') if ctrl => {
@@ -269,14 +281,14 @@ fn handle_input(camera: &mut Camera, ui: &mut UiState, game_state:&mut GameState
     let context = EvaluateContext{
         camera: Some(&camera), origin: Some(&camera.cursor), ..Default::default()
     };
-    let new_cursor = game_state.evaluate_pos(&camera.cursor_target, &context).unwrap();
+    let new_cursor = game_state.evaluate_pos(&game_state.cursor_target, &context).unwrap();
     camera.cursor = new_cursor;
     
     // Update camera pos
     let context = EvaluateContext{
         camera: Some(&camera), origin: Some(&camera.position), ..Default::default()
     };
-    let new_camera = game_state.evaluate_pos(&camera.camera_target, &context).unwrap();
+    let new_camera = game_state.evaluate_pos(&game_state.camera_target, &context).unwrap();
     camera.position = new_camera;
 
     Ok(())
@@ -504,7 +516,7 @@ fn get_stats(
                     }
                     stats += "\tInventory:\n";
                     for item in &inventory.items {
-                        let item_name = game_state.registry.get_item(&item.id).unwrap().name;
+                        let item_name = &game_state.registry.get_item(&item.id).unwrap().name;
                         stats += format!("\t{}: {}\n", item_name, item.count).as_str();
                     }
                 }
@@ -530,8 +542,8 @@ fn get_stats(
         stats += format!("{}: {}\n", name, expr).as_str();
     }
 
-    stats += "\nDrones:\n";
     if let Some(drones) = game_state.pos_to_drone.get(&camera.cursor) {
+        stats += "\nDrones:\n";
         for id in drones {
             let Ok(drone) = game_state.get_drone(*id) else { continue };
             let order_message = match &drone.order {
@@ -547,7 +559,7 @@ fn get_stats(
             stats += format!("Drone {}: {}\n", id, order_message).as_str();
 
             if let Some(item) = &drone.held_item {
-                let item_name = game_state.registry.get_item(&item.id).unwrap().name;
+                let item_name = &game_state.registry.get_item(&item.id).unwrap().name;
                 stats += format!("\tHolding {}: {}\n", item_name, item.count).as_str();
             }
         }
@@ -623,9 +635,9 @@ fn draw_sidebar(
     area: Rect,
     game_state: &GameState,
     camera: &Camera,
-    ui: &UiState,
+    ui: &mut UiState,
 ) {
-    let (title, string) = match ui.view_panel {
+    let (title, mut string) = match ui.view_panel {
         ViewCommand::Default => ("Data".into(), get_stats(game_state, camera)),
         ViewCommand::Routine(id) => {
             let routine = game_state.get_routine(id).ok().unwrap();
@@ -635,11 +647,23 @@ fn draw_sidebar(
             let drone = game_state.get_drone(id).ok().unwrap();
             (format!("Drone {}", id), get_drone_order_string(game_state, drone))
         }
+        ViewCommand::Help => ("Help".into(), game_state.get_help().unwrap()),
     };
+
+    let width = area.width as usize;
+    let height = area.height as i32;
+
+    let lines: usize = string.split('\n').map(|s| s.chars().count() / width + 1).sum();
+    let max_scroll = ((lines as i32) - height).max(0);
+
+    //string += format!("scroll:{}", ui.sidebar_scroll).as_str();
+    // Max sidebar scroll with line count
+    //ui.sidebar_scroll = ui.sidebar_scroll.min(max_scroll as u16);
 
     frame.render_widget(
         Paragraph::new(string)
         .wrap(Wrap { trim: false })
+        .scroll((ui.sidebar_scroll, 0))
         .block(
             Block::default()
                 .title(title)

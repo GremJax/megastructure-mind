@@ -1,8 +1,10 @@
-use std::{any::Any, collections::HashMap, fmt, fs::File, io::Read, iter::Peekable, ops::Mul, vec::IntoIter};
+use std::{fmt, fs::File, io::Read, iter::Peekable, ops::Mul, vec::IntoIter};
 
 use serde::{Deserialize, Serialize};
 
-use crate::{building::BuildingId, drone::{DroneAction, DroneGroupId, DroneId, DroneOrder}, event::EventKind, gamestate::{GameState, RegistryError, Tick}, item::{ItemId, ItemStack}, power::PowerGridId, routine::{self, JumpDest, Order, Routine, RoutineId, RoutineVariable, SignalId, VariableDefinitions}, serialize::{self, SaveError}, terminal::{Camera, UiState}, world::{Path, Position, Tile}};
+use crate::{
+    building::BuildingId, command::ParseError::NoCommand, drone::{Direction, DroneAction, DroneGroupId, DroneId, DroneOrder, Rotation}, gamestate::{GameState, Registry, RegistryError, Tick}, item::{ItemId, ItemStack}, power::PowerGridId, routine::{self, JumpDest, Order, Routine, RoutineId, RoutineVariable, SignalId, VariableDefinitions}, serialize::{self, SaveError, SerializeKind}, terminal::{Camera, UiState}, world::{Path, Position, Tile}
+};
 
 #[derive(Debug)]
 pub enum ParseError {
@@ -140,12 +142,10 @@ pub enum ParsedCommand {
 
     Cam(CamCommand),
     View(ViewCommand),
-    Help,
     
     Import(String),
     Save(String),
 }
-
 
 #[derive(Debug, Clone, Eq, Hash, PartialEq, Serialize, Deserialize)]
 pub enum CommandVariable {
@@ -170,10 +170,12 @@ impl CommandVariable {
     }
 }
 
+#[derive(Default)]
 pub enum ViewCommand {
     Routine(RoutineId),
     DroneOrder(DroneId),
-    Default,
+    #[default] Default,
+    Help,
 }
 
 pub enum RoutineEditCommand {
@@ -198,9 +200,10 @@ type Tokens = Peekable<IntoIter<String>>;
 pub static COMMAND_KEYWORDS: &[&str] = &[
     "drone", "routine", "do", "signal", "move", "order",
     "pos", "name", "loop", "if", "battery", "cam", "recieve", "send",
-    "add","insert","finish","remove","edit","create", "replace",
+    "add", "insert", "finish", "remove", "edit", "create", "replace",
     "help", "cursor", "getpos", "target", "define", "var",
     "operation", "global", "setroutine", "import", "view", "help",
+    "widdershins", "clockwise",
 ];
 
 pub static OPERATORS: &[&str] = &[
@@ -360,12 +363,12 @@ impl fmt::Display for Condition {
     }
 }
 
-#[derive(Debug, Clone, Eq, Hash, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Eq, Hash, PartialEq, Serialize, Deserialize, Default)]
 pub enum PositionProvider {
     Coord(Position),
     Vec(Position),
     Target(DroneProvider),
-    Cursor,
+    #[default] Cursor,
     Variable(CommandVariable),
 }
 impl fmt::Display for PositionProvider {
@@ -425,11 +428,29 @@ impl fmt::Display for SignalProvider {
 }
 
 #[derive(Debug, Clone, Eq, PartialEq, Serialize, Deserialize)]
+pub enum DirectionProvider {
+    Rotation(Rotation),
+    Direction(Direction),
+    Variable(CommandVariable)
+}
+impl fmt::Display for DirectionProvider {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        use DirectionProvider::*;
+        match self {
+            Rotation(r) => write!(f, "{}", r),
+            Direction(r) => write!(f, "{}", r),
+            Variable(var) => write!(f, "{}", var),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Eq, PartialEq, Serialize, Deserialize)]
 pub enum Expression {
     Order(OrderProvider),
     Dest(JumpDestProvider),
     Position(PositionProvider),
     Signal(SignalProvider),
+    Direction(DirectionProvider),
     Number(NumberProvider),
     Item(ItemProvider),
     String(String),
@@ -449,6 +470,7 @@ impl fmt::Display for Expression {
             Dest(dest) => write!(f, "{}", dest),
             Position(val) => write!(f, "{}", val),
             Signal(val) => write!(f, "{}", val),
+            Direction(val) => write!(f, "{}", val),
             Number(val) => write!(f, "{}", val),
             String(val) => write!(f, "{}", val),
             Bool(val) => write!(f, "{}", val),
@@ -476,7 +498,7 @@ pub enum OrderKind {
 }
 
 const WHITESPACE: &[char] = &[
-    '\0', ' ', ',', '(', ')', '{', '}', '\n', '\t', ';', '\r'
+    ' ', ',', '(', ')', '{', '}', '\n', '\t', ';', ':', '\r', '#',
 ];
 
 pub fn tokenize(command: String) -> Tokens {
@@ -562,6 +584,14 @@ impl Expression {
         match self {
             Expression::Dest(val) => Ok(val),
             Expression::Variable(var) => Ok(JumpDestProvider::Variable(var)),
+            invalid => Err(ParseError::Unexpected(invalid, loc.into()))
+        }
+    }
+    
+    pub fn expect_direction(self, loc: &str) -> Result<DirectionProvider, ParseError> {
+        match self {
+            Expression::Direction(val) => Ok(val),
+            Expression::Variable(var) => Ok(DirectionProvider::Variable(var)),
             invalid => Err(ParseError::Unexpected(invalid, loc.into()))
         }
     }
@@ -680,6 +710,12 @@ pub fn parse_expression(tokens: &mut Tokens, game_state: &GameState, camera: &Ca
                 };
                 Expression::Position(PositionProvider::Vec(Position{x:dist,y:0}))
             }
+            "clockwise" => Expression::Direction(DirectionProvider::Rotation(Rotation::Clockwise)),
+            "widdershins" => Expression::Direction(DirectionProvider::Rotation(Rotation::Widdershins)),
+            "north" => Expression::Direction(DirectionProvider::Direction(Direction::North)),
+            "east" => Expression::Direction(DirectionProvider::Direction(Direction::East)),
+            "south" => Expression::Direction(DirectionProvider::Direction(Direction::South)),
+            "west" => Expression::Direction(DirectionProvider::Direction(Direction::West)),
             "tgt" | "target" => {
                 let id = parse_expression(tokens, game_state, camera)?.expect_drone("Drone Id")?;
                 Expression::Position(PositionProvider::Target(id))
@@ -802,8 +838,12 @@ pub fn parse_order(tokens: &mut Tokens, game_state: &GameState, camera: &Camera)
                 return Ok(OrderProvider::OrderOf(drone))
             }
             "move" => {
-                let pos = parse_expression(tokens, game_state, camera)?.expect_pos("Destination")?;
+                let pos = parse_expression(tokens, game_state, camera)?.expect_pos("Position")?;
                 Order::Move(pos)
+            }
+            "turn" => {
+                let dir = parse_expression(tokens, game_state, camera)?.expect_direction("Direction")?;
+                Order::Turn(dir)
             }
             "wait" => {
                 let ticks = match parse_expression(tokens, game_state, camera)? {
@@ -1031,7 +1071,11 @@ pub fn parse_command(tokens: &mut Tokens, game_state: &GameState, camera: &Camer
         Some(id) => return parse_routine(tokens, game_state, camera, id)
     }
 
-    let command = match expect_next(tokens,"")?.as_str() {
+    let Some(next) = tokens.next() else {
+        return Err(NoCommand)
+    };
+
+    let command = match next.as_str() {
         "drone" => {
             let drone = match parse_expression(tokens, game_state, camera)? {
                 Expression::Number(NumberProvider::Num(val)) => DroneProvider::Id(val as DroneId),
@@ -1118,6 +1162,7 @@ pub fn parse_command(tokens: &mut Tokens, game_state: &GameState, camera: &Camer
                 "data" => {
                     ParsedCommand::View(ViewCommand::Default)
                 }
+                "help" => ParsedCommand::View(ViewCommand::Help),
                 "drone" => {
                     let provider = parse_expression(tokens, game_state, camera)?.expect_drone("Drone")?;
                     let drone = game_state.evaluate_drone(&provider, &context).map_err(|e|ParseError::Runtime(Box::new(e)))?;
@@ -1131,7 +1176,8 @@ pub fn parse_command(tokens: &mut Tokens, game_state: &GameState, camera: &Camer
                 invalid => return Err(ParseError::InvalidCommand(invalid.into()))
             }
         }
-        "help" => ParsedCommand::Help,
+        "help" => ParsedCommand::View(ViewCommand::Help),
+        "data" => ParsedCommand::View(ViewCommand::Default),
         "routine" => {
             match expect_next(tokens,"")?.as_str() {
                 "create" => {
@@ -1373,17 +1419,17 @@ pub fn execute(command: ParsedCommand, game_state: &mut GameState, camera: &mut 
         }
         Cam(CamCommand::Cursor(pos)) => {
             let result = format!("Set cursor pos to {}", pos);
-            camera.cursor_target = pos;
+            game_state.cursor_target = pos;
             result
         }
         Cam(CamCommand::Move(pos)) => {
             let result = format!("Set camera pos to {}", pos);
-            camera.camera_target = pos;
+            game_state.camera_target = pos;
             result
         }
         Cam(CamCommand::Mode) => {
             let result = format!("Set camera to follow cursor");
-            camera.camera_target = PositionProvider::Cursor;
+            game_state.camera_target = PositionProvider::Cursor;
             result
         }
         Cam(CamCommand::Speed(speed)) => todo!(),
@@ -1398,20 +1444,17 @@ pub fn execute(command: ParsedCommand, game_state: &mut GameState, camera: &mut 
             let mut num_errors = 0;
             let mut errors = Vec::new();
             for command in string.as_str().split('\n') {
+                if command.starts_with('#') { continue }
+
                 let res = handle_command(command.into(), game_state, camera, ui);
 
-                if res.is_err() {
+                if res.is_err() && !matches!(res, Err(RuntimeError::Parse(ParseError::NoCommand))) {
                     num_errors += 1;
                     errors.push(res.err().unwrap())
                 }
             }
 
             format!("File {} imported with {} errors: {:?}", file_name, num_errors, errors)
-        }
-
-        Help => {
-            game_state.show_help();
-            format!("Displaying commands")
         }
 
         View(command) => match command {
@@ -1426,6 +1469,10 @@ pub fn execute(command: ParsedCommand, game_state: &mut GameState, camera: &mut 
             ViewCommand::Routine(routine) => {
                 ui.view_panel = ViewCommand::Routine(routine);
                 format!("Displaying routine")
+            }
+            ViewCommand::Help => {
+                ui.view_panel = ViewCommand::Help;
+                format!("Displaying help")
             }
         }
         Save(name) => {
@@ -1522,6 +1569,12 @@ impl GameState {
         let expr = self.get_variable_expr(var, context)?.clone();
         let val = expr.expect_item(var.as_str()).map_err(|err|RuntimeError::Parse(err))?;
         self.evaluate_item(&val, context)
+    }
+    
+    pub fn evaluate_variable_direction(&self, var: &CommandVariable, context: &EvaluateContext) -> Result<Direction, RuntimeError> {
+        let expr = self.get_variable_expr(var, context)?.clone();
+        let val = expr.expect_direction(var.as_str()).map_err(|err|RuntimeError::Parse(err))?;
+        self.evaluate_direction(&val, context)
     }
     
     pub fn evaluate_variable_signal(&self, var: &CommandVariable, context: &EvaluateContext) -> Result<Option<SignalId>, RuntimeError> {
@@ -1706,6 +1759,18 @@ impl GameState {
         }
     }
 
+    pub fn evaluate_direction(&self, direction: &DirectionProvider, context: &EvaluateContext) -> Result<Direction, RuntimeError> {
+        use DirectionProvider::*;
+        match direction {
+            Direction(d) => Ok(d.clone()),
+            Rotation(r) => {
+                let drone = self.get_drone(context.drone()?)?;
+                Ok(drone.direction.turn(r))
+            }
+            Variable(var) => Ok(self.evaluate_variable_direction(var, context)?),
+        }
+    }
+
     pub fn evaluate_item(&self, item: &ItemProvider, context: &EvaluateContext) -> Result<ResolvedItem, RuntimeError> {
         use ItemProvider::*;
         match item {
@@ -1751,14 +1816,87 @@ impl GameState {
         Ok(expr)
     }
 
-    pub fn show_help(&mut self) {
+    pub fn get_help(&self) -> Result<String, RuntimeError> {
         let mut string = String::new();
 
-        for (command, description) in &self.known_commands {
-            string += format!("{}: {}\n", command, description).as_str()
+        for command in &self.known_commands {
+            let command = self.registry.get_command(command)?;
+            string += format!("-{}: ({})- {}\n", command.name, command.kind.msg(), command.description).as_str()
         }
-        string += "MEMORY CORRUPTED; FIND LOGS TO LEARN MORE COMMANDS";
+        string += "\nMEMORY CORRUPTED; FIND LOGS TO LEARN MORE COMMANDS\n";
+        string += "\nLegend:\n";
+        string += "ORD: Drone orders\nEXPR: Expression for args\nCMD: Terminal command\nRTN: Routine command";
 
-        self.queue_event(EventKind::ShowMessage(string), self.tick);
+        Ok(string)
+    }
+}
+
+pub type CommandId = u32;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub enum CommandDefKind {
+    Command,
+    Order,
+    Expression,
+    Routine,
+}
+impl CommandDefKind {
+    pub fn msg(&self) -> String {
+        use CommandDefKind::*;
+        match self {
+            Command => "CMD",
+            Order => "ORD",
+            Expression => "EXPR",
+            Routine => "RTN",
+        }.into()
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CommandDef {
+    pub name: String,
+    pub description: String,
+    pub kind: CommandDefKind,
+}
+
+impl Registry {
+    pub fn command_from_name(&self, name:&str) -> Result<CommandId, RuntimeError> {
+        self.commands.iter()
+            .find(|(_,i)| i.name == name)
+            .map(|(id,_)| *id)
+            .ok_or(RuntimeError::NameNotFound(name.into()))
+    }
+
+    pub fn get_command(&self, id: &CommandId) -> Result<&CommandDef, RuntimeError> {
+        self.commands.get(id).ok_or(RuntimeError::Registry(RegistryError::NoSuchCommand(*id)))
+    }
+
+    pub fn register_command(&mut self, command: CommandDef) -> CommandId {
+        let id = self.commands.len() as CommandId;
+        self.commands.insert(id, command);
+        id
+    }
+
+    pub fn deserialize_commands(&mut self) -> Result<(), SaveError> {
+        let saved: serialize::SaveVec<CommandDef> = serialize::deserialize(serialize::DATA_DIR, "command", SerializeKind::TOML)?;
+
+        for command in saved.data {
+            self.register_command(command);
+        }
+        Ok(())
+    }
+
+    pub fn init_commands(&mut self) -> Result<(), SaveError> {
+        self.deserialize_commands()?;
+        
+        //use CommandDefKind::*;
+
+        //let _help = self.register_command(CommandDef{
+        //    name: "help".into(),
+        //    description: "display this message".into(),
+        //    kind: Command,
+        //});
+
+        Ok(())
     }
 }

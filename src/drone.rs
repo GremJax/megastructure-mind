@@ -1,3 +1,5 @@
+use std::fmt;
+
 use rand::RngExt;
 use serde::{Deserialize, Serialize};
 
@@ -18,6 +20,17 @@ pub enum Direction {
     East,
     South,
     West
+}
+impl fmt::Display for Direction {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        use Direction::*;
+        match self {
+            North => write!{f,"North"},
+            East => write!{f,"East"},
+            South => write!{f,"South"},
+            West => write!{f,"West"},
+        }
+    }
 }
 impl Direction {
     pub fn turn(&self, rotation: &Rotation) -> Self {
@@ -57,6 +70,15 @@ pub enum Rotation {
     #[default] 
     Clockwise,
     Widdershins,
+}
+impl fmt::Display for Rotation {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        use Rotation::*;
+        match self {
+            Clockwise => write!{f,"Clockwise"},
+            Widdershins => write!{f,"Widdershins"},
+        }
+    }
 }
 
 #[derive(Debug, Clone, Eq, PartialEq, Hash, Serialize, Deserialize)]

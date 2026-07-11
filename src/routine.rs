@@ -5,7 +5,7 @@ use std::fmt::{self, Display};
 use serde::{Deserialize, Serialize};
 
 use crate::building::BuildingKind;
-use crate::command::{Condition, ContextError, EvaluateContext, Expression, JumpDestProvider, OrderProvider, PositionProvider, RuntimeError, SignalProvider};
+use crate::command::{Condition, ContextError, DirectionProvider, EvaluateContext, Expression, JumpDestProvider, OrderProvider, PositionProvider, RuntimeError, SignalProvider};
 use crate::drone::{DRONE_STACK_SIZE, DroneAction, DroneOrder};
 use crate::gamestate::{GameState, Tick};
 use crate::item::{ItemStack, ItemUseContext};
@@ -170,6 +170,7 @@ pub enum Order {
     Broadcast(SignalProvider),
 
     Move(PositionProvider),
+    Turn(DirectionProvider),
     Act(DroneAction),
     //Join(GroupProvider),
 
@@ -191,6 +192,7 @@ impl fmt::Display for Order {
             Act(DroneAction::Use(item)) => write!(f, "Use {}", item),
             Act(DroneAction::Charge) => write!(f, "Charge"),
             Move(pos) => write!(f, "Move to {}", pos),
+            Turn(dir) => write!(f, "Turn {}", dir),
 
             Send(signal) => write!(f, "Send {}", signal),
             Broadcast(signal) => write!(f, "Broadcast {}", signal),
@@ -322,6 +324,13 @@ impl GameState {
                     OrderStatus::Working
                 }
             }
+            Turn(dir) => {
+                let dir = self.evaluate_direction(&dir, context)?;
+                let drone = self.get_drone_mut(id)?;
+                drone.direction = dir;
+                OrderStatus::Completed
+            }
+
             Wait(_, end) => {
                 if *end < self.tick {
                     OrderStatus::Completed
@@ -451,30 +460,35 @@ impl GameState {
                     return Ok(OrderStatus::Completed)
                 }
 
-                let to_pickup = match (item.id, item.count) {
-                    (None, None) => inventory.items.first().unwrap().clone(),
+                let mut to_pickup = match (item.id, drone.held_item) {
+                    (None, None) => {
+                        inventory.items.first().unwrap().clone()
+                    }
                     (Some(id), None) => {
                         if let Some(item) = inventory.items.iter().find(|i|i.id == id) {
                             item.clone()
                         } else { return Ok(OrderStatus::Completed) }
                     }
-                    (None, Some(count)) => {
-                        let item = inventory.items.first().unwrap();
-                        ItemStack{id:item.id, count:max(item.count, count), ..Default::default()}
+                    (None, Some(held)) => {
+                        if let Some(item) = inventory.items.iter().find(|i|i.id == held.id) {
+                            item.clone()
+                        } else { return Ok(OrderStatus::Completed) }
                     }
-                    (Some(id), Some(count)) => {
+                    (Some(id), Some(held)) => {
+                        if id != held.id {
+                            return Ok(OrderStatus::Completed)
+                        }
+                        
                         if let Some(item) = inventory.items.iter().find(|i|i.id == id) {
-                            ItemStack{id:item.id, count:max(item.count, count), ..Default::default()}
+                            item.clone()
                         } else { return Ok(OrderStatus::Completed) }
                     }
                 };
-                
-                // Validate Hand
-                if let (Some(held_item), Some(id)) = (drone.held_item, item.id) {
-                    if held_item.id != id {
-                        return Ok(OrderStatus::Completed)
-                    }
-                };
+
+                // Limit count
+                if let Some(count) = item.count {
+                    to_pickup = ItemStack{count:to_pickup.count.max(count), ..to_pickup};
+                }
 
                 // Remove from inventory
                 inventory.remove(&to_pickup);
@@ -511,13 +525,17 @@ impl GameState {
                 };
                 
                 let item = self.registry.get_item(&to_use.id)?;
-                let context = ItemUseContext {
-                    item_stack: to_use.clone(),
-                    drone_id: drone.id,
-                    position: drone.pos,
-                };
-                (item.event_use)(self, &context)?;
 
+                if let Some(event) = item.event_use {
+                    let context = ItemUseContext {
+                        item_stack: to_use.clone(),
+                        drone_id: drone.id,
+                        position: drone.pos,
+                    };
+
+                    event(self, &context)?;
+                }
+                
                 OrderStatus::Completed
             },
 

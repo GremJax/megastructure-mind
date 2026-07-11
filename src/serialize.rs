@@ -2,17 +2,24 @@ use std::fs;
 use std::path::PathBuf;
 use std::hash::Hash;
 use std::collections::HashMap;
-use crate::{GameState, drone::DroneId};
+use crate::{gamestate::{GameState}, drone::DroneId};
 
 use serde::{Serialize, Deserialize, Serializer, Deserializer};
 
-const SAVES_DIR: &str = "saves";
-const SAVE_METHOD: SerializeMethod = SerializeMethod::Binary;
+pub const SAVES_DIR: &str = "saves";
+pub const DATA_DIR: &str = "data";
 
-pub enum SerializeMethod {
+pub enum SerializeKind {
     TOML,
     Binary,
-    JSON,
+}
+impl SerializeKind {
+    pub fn extension(&self) -> &str {
+        match self {
+            SerializeKind::TOML => "toml",
+            SerializeKind::Binary => "dsv",
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -32,7 +39,6 @@ impl From<toml::ser::Error> for SaveError {
 impl From<toml::de::Error> for SaveError {
     fn from(e: toml::de::Error) -> Self { SaveError::De(e) }
 }
-
 impl From<postcard::Error> for SaveError {
     fn from(e: postcard::Error) -> Self { SaveError::Postcard(e) }
 }
@@ -51,32 +57,71 @@ impl std::error::Error for SaveError {}
 
 impl GameState {
     pub fn save(&self, filename: &str) -> Result<(), SaveError> {
-        fs::create_dir_all(SAVES_DIR)?;
-        let path = save_path(filename);
-        let bytes = postcard::to_allocvec(self)?;
-        fs::write(path, bytes)?;
+        serialize(SAVES_DIR, filename, SerializeKind::Binary, self)?;
         Ok(())
     }
 
-    pub fn load(filename: &str) -> Result<GameState, SaveError> {
-        let path = save_path(filename);
-        let bytes = fs::read(path)?;
-        let state = postcard::from_bytes(&bytes)?;
-
-        Ok(state)
+    pub fn load(filename: &str) -> Result<Self, SaveError> {
+        deserialize(SAVES_DIR, filename, SerializeKind::Binary)
     }
-
-    
 }
 
-pub fn save_path(filename: &str) -> PathBuf {
-    use SerializeMethod::*;
-    let name = match SAVE_METHOD {
-        TOML => format!("{filename}.toml"),
-        JSON => format!("{filename}.json"),
-        Binary => format!("{filename}.dsv"),
+#[derive(Serialize, Deserialize)]
+pub struct SaveVec<T> {
+    pub data: Vec<T>,
+}
+impl<T> From<Vec<T>> for SaveVec<T> {
+    fn from(value: Vec<T>) -> Self {
+        SaveVec{data:value}
+    }
+}
+impl<T> Into<Vec<T>> for SaveVec<T> {
+    fn into(self) -> Vec<T> {
+        self.data
+    }
+}
+
+pub fn serialize<T>(dir: &str, filename: &str, serializer: SerializeKind, to_save: &T) -> Result<(), SaveError> 
+where T: Serialize 
+{
+    fs::create_dir_all(dir)?;
+    let path = PathBuf::from(dir).join(format!("{}.{}", filename, serializer.extension()));
+    match serializer {
+        SerializeKind::Binary => {
+            let bytes = postcard::to_allocvec(to_save)?;
+            fs::write(path, bytes)?;
+        }
+        SerializeKind::TOML => {
+            let string = toml::to_string_pretty(to_save)?;
+            fs::write(path, string)?;
+        }
+    }
+
+    Ok(())
+}
+
+pub fn deserialize<T>(dir: &str, filename: &str, serializer: SerializeKind) -> Result<T, SaveError> 
+where T: for<'de> Deserialize<'de>
+{
+    let path = PathBuf::from(dir).join(format!("{}.{}", filename, serializer.extension()));
+    let saved = match serializer {
+        SerializeKind::Binary => {
+            let bytes = fs::read(path)?;
+            let saved = postcard::from_bytes(&bytes)?;
+            saved
+        }
+        SerializeKind::TOML => {
+            let string = fs::read_to_string(path)?;
+            let saved = toml::from_str(string.as_str())?;
+            saved
+        }
     };
-    PathBuf::from(SAVES_DIR).join(name)
+
+    Ok(saved)
+}
+
+pub fn save_path(filename: &str, extension: &str) -> PathBuf {
+    PathBuf::from(SAVES_DIR).join(format!("{}.{}", filename, extension))
 }
 
 pub mod map_as_vec {

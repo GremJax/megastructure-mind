@@ -1,0 +1,219 @@
+[[data]]
+name = "view data"
+description = "return to data screen"
+kind = "Command"
+
+[[data]]
+name = "setroutine <drone> <routine>"
+description = "sets drone routine"
+kind = "Command"
+
+[[data]]
+name = "move <drone> <loc>"
+description = "move a drone to a location"
+kind = "Command"
+
+[[data]]
+name = "routine <id>"
+description = "routine with id"
+kind = "Expression"
+
+[[data]]
+name = "drone <id>"
+description = "drone with id"
+kind = "Expression"
+
+[[data]]
+name = "add <order>"
+description = "add order to routine"
+kind = "Routine"
+
+[[data]]
+name = "insert <index> <order>"
+description = "insert order into routine"
+kind = "Routine"
+
+[[data]]
+name = "replace <index> <order>"
+description = "replace order in routine"
+kind = "Routine"
+
+[[data]]
+name = "remove <index>"
+description = "remove order from routine"
+kind = "Routine"
+
+[[data]]
+name = "label <name>"
+description = "label next added order"
+kind = "Routine"
+
+[[data]]
+name = "(expr) label <name>"
+description = "line at label"
+kind = "Expression"
+
+[[data]]
+name = "line <index>"
+description = "line at index"
+kind = "Expression"
+
+[[data]]
+name = "jump <line>"
+description = "jump to order at line"
+kind = "Order"
+
+[[data]]
+name = "cursor"
+description = "target cursor location"
+kind = "Expression"
+
+[[data]]
+name = "finish"
+description = "finish editing routine"
+kind = "Routine"
+
+[[data]]
+name = "routine create"
+description = "create and edit new routine"
+kind = "Command"
+
+[[data]]
+name = "move <loc>"
+description = "move to location"
+kind = "Order"
+
+[[data]]
+name = "help"
+description = "display help message"
+kind = "Command"
+
+[[data]]
+name = "save <file>"
+description = "save game to file"
+kind = "Command"
+
+[[data]]
+name = "import <file>"
+description = "import batch file"
+kind = "Command"
+
+[[data]]
+name = "order <drone> <order>"
+description = "give drone order"
+kind = "Command"
+
+[[data]]
+name = "send <signal> <loc>"
+description = "send a signal to a location"
+kind = "Command"
+
+[[data]]
+name = "signal <id>"
+description = "signal with id"
+kind = "Expression"
+
+[[data]]
+name = "send <signal>"
+description = "send signal in radius"
+kind = "Order"
+
+[[data]]
+name = "broadcast <signal>"
+description = "enable continuous signal in radius"
+kind = "Order"
+
+[[data]]
+name = "any"
+description = "any acceptable value"
+kind = "Expression"
+
+[[data]]
+name = "none"
+description = "no value"
+kind = "Expression"
+
+[[data]]
+name = "pickup <item>"
+description = "pick up item if found"
+kind = "Order"
+
+[[data]]
+name = "drop <item>"
+description = "drop item if found"
+kind = "Order"
+
+[[data]]
+name = "use <item>"
+description = "use item if found"
+kind = "Order"
+
+[[data]]
+name = "var <name>"
+description = "value of variable"
+kind = "Expression"
+
+[[data]]
+name = "depth <varname>"
+description = "depth of variable stack"
+kind = "Expression"
+
+[[data]]
+name = "set <varname> <expr>"
+description = "set variable to value"
+kind = "Order"
+
+[[data]]
+name = "define <varname> <expr>"
+description = "set variable to lazy expression"
+kind = "Order"
+
+[[data]]
+name = "push <varname> <expr>"
+description = "push a value to a variable"
+kind = "Order"
+
+[[data]]
+name = "pushdef <varname> <expr>"
+description = "push a lazy expression to a variable"
+kind = "Order"
+
+[[data]]
+name = "pop <varname>"
+description = "pop value from variable"
+kind = "Order"
+
+[[data]]
+name = "define <drone> <varname> <expr>"
+description = "set drone variable to lazy expression"
+kind = "Command"
+
+[[data]]
+name = "set <drone> <varname> <expr>"
+description = "set drone variable to value"
+kind = "Command"
+
+[[data]]
+name = "battery"
+description = "current battery"
+kind = "Expression"
+
+[[data]]
+name = "turn <direction>"
+description = "turn a direction/rotation"
+kind = "Order"
+
+[[data]]
+name = "clockwise"
+description = "clockwise rotation"
+kind = "Expression"
+
+[[data]]
+name = "widdershins"
+description = "counterclockwise rotation"
+kind = "Expression"
+
+[[data]]
+name = "cond <condition>"
+description = "conditional expression"
+kind = "Expression"

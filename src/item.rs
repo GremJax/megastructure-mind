@@ -4,7 +4,7 @@ use std::{collections::{HashMap, HashSet}, fmt, hash::{DefaultHasher, Hash, Hash
 use rand::{RngExt, SeedableRng, rngs::SmallRng};
 use serde::{Deserialize, Serialize};
 
-use crate::{command::RuntimeError::{self, MissingAttribute}, drone::DroneId, event::EventKind, gamestate::{GameState, Registry, RegistryError}, world::Position};
+use crate::{command::{CommandId, RuntimeError::{self, MissingAttribute}}, drone::DroneId, event::EventKind, gamestate::{GameState, Registry, RegistryError}, item, serialize::{self, SaveError}, world::Position};
 
 pub enum ItemError {
     NoSuchItem(ItemId),
@@ -36,7 +36,7 @@ pub struct ItemStack {
 #[derive(Debug, Clone, Eq, PartialEq, Hash, Serialize, Deserialize)]
 pub enum ItemAttribute {
     DataLog{
-        commands: Vec<(String, String)>,
+        commands: Vec<CommandId>,
         message: String,
     },
     Weapon{
@@ -168,18 +168,28 @@ pub struct ItemUseContext {
 
 pub type ItemEvent = fn(&mut GameState, &ItemUseContext) -> Result<(), RuntimeError>;
 
-pub const fn do_nothing(_:&mut GameState, _: &ItemUseContext) -> Result<(), RuntimeError> { Ok(()) }
-
-#[derive(Debug)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Item {
-    pub name: &'static str,
+    pub name: String,
 
+    #[serde(default, skip_serializing_if = "item::is_default_stack_size")]
     pub max_stack_size: u32,
+    #[serde(default, skip_serializing_if = "item::is_default_rarity")]
     pub rarity: u8,
 
-    pub event_pickup: ItemEvent,
-    pub event_use: ItemEvent,
-    pub event_drop: ItemEvent,
+    #[serde(skip)]
+    pub event_pickup: Option<ItemEvent>,
+    #[serde(skip)]
+    pub event_use: Option<ItemEvent>,
+    #[serde(skip)]
+    pub event_drop: Option<ItemEvent>,
+}
+
+pub fn is_default_stack_size(size: &u32) -> bool {
+    *size == 128
+}
+pub fn is_default_rarity(rarity: &u8) -> bool {
+    *rarity == 0
 }
 
 impl Default for Item {
@@ -188,9 +198,9 @@ impl Default for Item {
             name: Default::default(), 
             max_stack_size: 128, 
             rarity: 0,
-            event_pickup: do_nothing, 
-            event_use: do_nothing, 
-            event_drop: do_nothing 
+            event_pickup: None, 
+            event_use: None, 
+            event_drop: None 
         }
     }
 }
@@ -239,33 +249,25 @@ impl Registry {
         id
     }
 
-    pub fn init_items(&mut self) {
-        
-        let _test_item = self.register_item(Item {
-            name: "test_item",
-            ..Default::default()
-        });
-        
-        let _metal_plate = self.register_item(Item {
-            name: "metal_plate",
-            ..Default::default()
-        });
+    pub fn deserialize_items(&mut self) -> Result<(), SaveError> {
+        let saved: serialize::SaveVec<Item> = serialize::deserialize(serialize::DATA_DIR, "item", serialize::SerializeKind::TOML)?;
 
-        let _spring = self.register_item(Item {
-            name: "spring",
-            ..Default::default()
-        });
+        for item in saved.data {
+            self.register_item(item);
+        }
+        Ok(())
+    }
 
-        let _junk = self.register_item(Item {
-            name: "junk",
-            ..Default::default()
-        });
+    pub fn init_items(&mut self) -> Result<(), SaveError> {
+        self.deserialize_items()?;
 
         let _data_log = self.register_item(Item {
-            name: "data_log",
+            name: "data_log".into(),
             rarity: 2,
-            event_use: use_data_log,
+            event_use: Some(use_data_log),
             ..Default::default()
         });
+
+        Ok(())
     }
 }

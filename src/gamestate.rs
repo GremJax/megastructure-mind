@@ -4,23 +4,14 @@ use std::{cmp::max, collections::{HashMap, HashSet}};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    building::{Blueprint, Building, BuildingId, BuildingKind, CrafterKind}, 
-    command::{Condition, DroneProvider, EvaluateContext, Expression, NumberProvider, OrderProvider, PositionProvider, RuntimeError}, 
-    drone::{Drone, DroneAction, DroneGroup, DroneGroupId, DroneId, DroneOrder, FLAG_PAUSED}, 
-    event::{Event, EventKind}, 
-    item::{Inventory, Item, ItemId, ItemStack}, pos, 
-    power::{PowerGrid, PowerGridConnection, PowerGridConnectionId, PowerGridId}, 
-    recipe::{Recipe, RecipeId}, 
-    routine::{Order, OrderStatus, Routine, RoutineId, SignalId}, 
-    terminal::{Camera, UiState}, 
-    world::{self, CHUNK_SIZE, ChunkId, ChunkPos, KnownChunk, Position, Tile, World},
-    serialize::{map_as_vec, map_as_values},
+    building::{Blueprint, Building, BuildingId}, command::{CommandDef, CommandId, EvaluateContext, Expression, PositionProvider, RuntimeError}, drone::{Drone, DroneAction, DroneGroup, DroneGroupId, DroneId, DroneOrder, FLAG_PAUSED}, event::{Event, EventKind}, item::{Inventory, Item, ItemId, ItemStack}, pos, power::{PowerGrid, PowerGridConnection, PowerGridConnectionId, PowerGridId}, recipe::{Recipe, RecipeId}, routine::{Order, OrderStatus, Routine, RoutineId, SignalId}, serialize::{map_as_values, map_as_vec}, terminal::{Camera, UiState}, world::{self, ChunkPos, Position, Tile, World},
 };
 
 #[derive(Debug, Clone)]
 pub enum RegistryError {
     NoSuchItem(ItemId),
     NoSuchRecipe(RecipeId),
+    NoSuchCommand(CommandId),
 }
 impl fmt::Display for RegistryError {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
@@ -28,6 +19,7 @@ impl fmt::Display for RegistryError {
         match self {
             NoSuchItem(id) => write!(f, "NO SUCH ITEM ID: {}", id),
             NoSuchRecipe(id) => write!(f, "NO SUCH RECIPE ID: {}", id),
+            NoSuchCommand(id) => write!(f, "NO SUCH COMMAND ID: {}", id),
         }
     }
 }
@@ -46,21 +38,25 @@ pub enum ErrorAlert {
     BuildingError(BuildingId, RuntimeError),
 }
 
+#[derive(Debug)]
 pub struct Registry {
     pub items: HashMap<ItemId, Item>,
     pub recipes: HashMap<RecipeId, Recipe>,
+    pub commands: HashMap<CommandId, CommandDef>,
 }
 impl Registry {
     pub fn new() -> Self {
         Registry {
-            items: HashMap::new(),
-            recipes: HashMap::new(),
+            items: HashMap::default(),
+            recipes: HashMap::default(),
+            commands: HashMap::default(),
         }
     }
 
     pub fn init(&mut self) {
         self.init_items();
         self.init_recipes();
+        self.init_commands();
     }
 }
 impl Default for Registry {
@@ -74,6 +70,9 @@ impl Default for Registry {
 #[derive(Default, Serialize, Deserialize)]
 pub struct GameState {
     pub world: World,
+
+    pub camera_target: PositionProvider,
+    pub cursor_target: PositionProvider,
     
     #[serde(skip)]
     pub registry: Registry,
@@ -119,12 +118,14 @@ pub struct GameState {
     #[serde(with = "map_as_values")]
     pub routines: HashMap<RoutineId, Routine>,
     pub last_routine_id: RoutineId,
+    #[serde(with = "map_as_values")]
+    pub cancer_routines: HashMap<RoutineId, Routine>,
     
     #[serde(skip)]
     pub editing_routine: Option<RoutineId>,
 
     pub named_inputs: HashMap<String, Expression>,
-    pub known_commands: Vec<(String, String)>,
+    pub known_commands: Vec<CommandId>,
 
     #[serde(skip)]
     pub errors: Vec<ErrorAlert>,
@@ -165,6 +166,8 @@ impl GameState {
 
         GameState{
             world, registry,
+            camera_target: PositionProvider::Cursor,
+            cursor_target: PositionProvider::Coord(pos!(0,0)),
             ..Default::default()
         }
     }
