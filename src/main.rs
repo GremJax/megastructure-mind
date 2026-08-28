@@ -13,6 +13,7 @@ pub mod power;
 pub mod audio;
 pub mod serialize;
 pub mod boot;
+pub mod cancer;
 
 fn main() -> std::io::Result<()> {
     println!("Hello, world!");

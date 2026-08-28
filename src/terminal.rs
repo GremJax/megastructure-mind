@@ -423,7 +423,12 @@ fn draw_world(
 
             // Drone
             if game_state.does_drone_exist(&position) {
-                line += "@";
+                let icon = if game_state.pos_to_drone.get(&position).unwrap().iter()
+                    .find(|id| !game_state.get_drone(**id).unwrap().is_cancer()).is_some() {
+                        "@"
+                } else { "&" };
+
+                line += icon;
                 continue;
             }
 
@@ -437,14 +442,6 @@ fn draw_world(
                 line += icon;
                 continue
             }
-            
-            // Item
-            if game_state.world.chunks.items.contains_key(&position) {
-                let inv = game_state.world.chunks.items.get(&position).unwrap();
-                let icon = inv.ground_icon(&game_state.registry);
-                line += icon;
-                continue;
-            }
 
             // Tile
             let tile = world.get_tile(
@@ -455,8 +452,16 @@ fn draw_world(
             );
 
             // Signal
-            if !matches!(tile, Tile::Wall | Tile::Building(_)) && game_state.signals.contains_key(&position) {
+            if blink && !matches!(tile, Tile::Wall | Tile::Building(_)) && game_state.signals.contains_key(&position) {
                 line += "!";
+                continue;
+            }
+            
+            // Item
+            if game_state.world.chunks.items.contains_key(&position) {
+                let inv = game_state.world.chunks.items.get(&position).unwrap();
+                let icon = inv.ground_icon(&game_state.registry);
+                line += icon;
                 continue;
             }
 
@@ -552,7 +557,7 @@ fn get_stats(
                     format!("Order: {}", order)
                 }
                 DroneOrder::Routine{routine, line} => {
-                    let order = game_state.get_order(*routine, *line).unwrap();
+                    let order = game_state.get_order(*routine, *line, drone.is_cancer()).unwrap();
                     format!("Order: {}", order)
                 }
             };
@@ -562,6 +567,13 @@ fn get_stats(
                 let item_name = &game_state.registry.get_item(&item.id).unwrap().name;
                 stats += format!("\tHolding {}: {}\n", item_name, item.count).as_str();
             }
+        }
+    }
+
+    if let Some(signals) = game_state.signals.get(&camera.cursor) {
+        stats += "\nSignals:\n";
+        for signal in signals {
+            stats += format!("{}: {}\n", signal.id, signal.end - game_state.tick).as_str();
         }
     }
 
@@ -612,7 +624,11 @@ fn get_drone_order_string(
         return string
     };
 
-    let routine = game_state.get_routine(routine).unwrap();
+    let routine = if drone.is_cancer() {
+        game_state.cancer_routines.get(&routine).unwrap()
+    } else {
+        game_state.get_routine(routine).unwrap()
+    };
 
     for (index, order) in routine.orders.iter().enumerate() {
         if let Some(label) = routine.get_line_label(&index) {

@@ -10,6 +10,7 @@ pub type DroneGroupId = u32;
 
 pub type Flag = u8;
 pub const FLAG_PAUSED: Flag     = 0b0000_0001;
+pub const FLAG_CANCER: Flag     = 0b0000_0010;
 
 pub const DRONE_STACK_SIZE: usize = 32;
 
@@ -57,6 +58,16 @@ impl Direction {
             East => origin.right(distance),
             South => origin.down(distance),
             West => origin.left(distance),
+        }
+    }
+
+    pub fn sideways(&self, origin: &Position, distance: i32) -> Position {
+        use Direction::*;
+        match self {
+            North => origin.right(distance),
+            East => origin.down(distance),
+            South => origin.left(distance),
+            West => origin.up(distance),
         }
     }
 
@@ -109,21 +120,22 @@ impl Into<Option<(RoutineId, usize)>> for DroneOrder {
 pub struct Drone {
     pub id: DroneId,
     pub pos: Position, 
-    //#[serde(default, skip_serializing_if = "Direction::is_north")]
+    pub target_pos: Option<Position>,
     pub direction: Direction,
+
     pub flags: Flag,
     pub order: DroneOrder,
-    //#[serde(default, skip_serializing_if = "VariableDefinitions::is_empty")]
     pub variables: VariableDefinitions,
-    pub battery: Power,
 
-    //#[serde(default, skip_serializing_if = "Option::is_none")]
+    pub battery: Power,
+    pub health: u8,
+
     pub held_item: Option<ItemStack>,
-    //#[serde(default, skip_serializing_if = "Option::is_none")]
     pub casting_signal: Option<SignalId>,
 }
 
 pub const MAX_BATTERY: Power = 1000;
+pub const MAX_HEALTH: u8 = 100;
 
 impl Drone {
 
@@ -131,6 +143,7 @@ impl Drone {
         Drone{
             id, pos,
             battery: MAX_BATTERY,
+            health: MAX_HEALTH,
             ..Default::default()
         }
     }
@@ -152,6 +165,10 @@ impl Drone {
     }
     pub fn clr_flag(&mut self, flag:Flag) {
         self.flags &= !flag
+    }
+
+    pub fn is_cancer(&self) -> bool {
+        self.check_flag(FLAG_CANCER)
     }
 
     pub fn jump(&mut self, dest:JumpDest) -> Result<(), RuntimeError> {

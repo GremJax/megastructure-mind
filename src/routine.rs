@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::building::BuildingKind;
 use crate::command::{Condition, ContextError, DirectionProvider, EvaluateContext, Expression, JumpDestProvider, OrderProvider, PositionProvider, RuntimeError, SignalProvider};
-use crate::drone::{DRONE_STACK_SIZE, DroneAction, DroneOrder};
+use crate::drone::{DRONE_STACK_SIZE, DroneAction, DroneId, DroneOrder};
 use crate::gamestate::{GameState, Tick};
 use crate::item::{ItemStack, ItemUseContext};
 use crate::{pos, world};
@@ -292,19 +292,46 @@ impl GameState {
             },
 
             Move(pos) => {
+                let target = match pos {
+                    PositionProvider::Coord(pos) => {
+                        let drone = self.get_drone_mut(id)?;
+                        drone.target_pos = None;
+                        
+                        pos.clone()
+                    }
+                    PositionProvider::Variable(_) | PositionProvider::Cursor
+                    | PositionProvider::Target(_) => {
+                        let drone = self.get_drone_mut(id)?;
+                        drone.target_pos = None;
+
+                        self.evaluate_pos(pos, context)?
+                    }
+                    PositionProvider::DirVec(_) | PositionProvider::Vec(_) => {
+                        match drone.target_pos {
+                            Some(pos) => pos,
+                            None => {
+                                let pos = self.evaluate_pos(pos, context)?;
+                                
+                                let drone = self.get_drone_mut(id)?;
+                                drone.target_pos = Some(pos.clone());
+                                pos
+                            }
+                        }
+                    }
+                };
+
                 // Move x
-                let pos = self.evaluate_pos(&pos, context)?;
-                let res_x = if pos.x > drone.pos.x {
+                let res_x = if target.x > drone.pos.x {
                     Some(self.try_move(id, pos!(drone.pos.x + 1, drone.pos.y)))
-                } else if pos.x < drone.pos.x {
+                } else if target.x < drone.pos.x {
                     Some(self.try_move(id, pos!(drone.pos.x - 1, drone.pos.y)))
                 } else { None };
 
                 // Move y
                 let drone_pos = self.get_drone(id)?.pos.clone();
-                let res_y = if pos.y > drone_pos.y {
+                let res_y = if target.y > drone_pos.y {
                     Some(self.try_move(id, pos!(drone_pos.x, drone_pos.y + 1)))
-                } else if pos.y < drone.pos.y {
+                } else if target.y < drone.pos.y {
                     Some(self.try_move(id, pos!(drone_pos.x, drone_pos.y - 1)))
                 } else { None };
 
@@ -318,7 +345,10 @@ impl GameState {
                 }
 
                 let drone_pos = self.get_drone(id)?.pos.clone();
-                if pos == drone_pos {
+                if target == drone_pos {
+                    let drone = self.get_drone_mut(id)?;
+                    drone.target_pos = None;
+
                     OrderStatus::Completed
                 } else {
                     OrderStatus::Working
@@ -548,7 +578,8 @@ impl GameState {
 #[derive(Debug, Default, Clone, Copy, Eq, PartialEq, Hash, Serialize, Deserialize)]
 pub enum SignalId {
     Signal(u32),
-    #[default] Cancer,
+    Drone(DroneId),
+    #[default] Cancer, 
     None,
 }
 impl Display for SignalId {
@@ -556,6 +587,7 @@ impl Display for SignalId {
         use SignalId::*;
         match self {
             Signal(signal) => write!(f,"{}",signal),
+            Drone(id) => write!(f,"ID: {}", id),
             Cancer => write!(f, "CANCER"),
             None => write!(f, "No signal"),
         }

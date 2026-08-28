@@ -1,10 +1,11 @@
 use std::{thread, time::Duration};
 
 use crossterm::event::{self, Event, KeyCode, KeyEventKind};
+use rand::{SeedableRng, rngs::SmallRng};
 use ratatui::{Frame, layout::{Constraint, Direction, Layout, Rect}, widgets::{Block, Borders, Paragraph}};
 use serde::{Deserialize, Serialize};
 
-use crate::{building, command::{self, RuntimeError}, event::EventKind, gamestate::GameState, item::{Inventory, ItemAttribute, ItemStack}, pos, serialize::SaveError, terminal, world::{self, ChunkPos, Position}};
+use crate::{building, command::{self, ParseError, RuntimeError}, event::EventKind, gamestate::GameState, item::{Inventory, ItemAttribute, ItemStack}, pos, serialize::SaveError, terminal, world::{self, ChunkPos, Position}};
 
 #[derive(Default)]
 pub struct BootConfig {
@@ -14,7 +15,7 @@ pub struct BootConfig {
     pub display: String,
 
     pub should_start: bool,
-    pub new_game_config: Option<NewGameConfig>,
+    pub new_game_config: NewGameConfig,
 }
 
 pub fn boot() -> std::io::Result<()> {
@@ -113,15 +114,32 @@ fn process_command(config: &mut BootConfig) -> Option<GameState> {
     };
 
     let result = match next.as_str() {
-        "start" => {
+        "startnew" => {
             let new_config = config.new_game_config.clone();
-            return Some(new_state(&new_config.unwrap_or_default()).unwrap())
+            return Some(new_state(&new_config).unwrap())
         }
-        "help" => "load, new, skipintro".into(),
-        "skipintro" => {
-            config.display = "FUCK YOU".into();
-            "FUCK YOU".into()
+        "config" => {
+            let Ok(name) = command::expect_next(&mut tokens, "Config name") else {
+                config.command_output = "MISSING CONFIG NAME".into();
+                return None;
+            };
+
+            match name.as_str() {
+                "skipintro" => {
+                    let value = match get_bool_value(&mut tokens) {
+                        Ok(val) => val,
+                        Err(e) => { 
+                            config.command_output = format!("{}", e);
+                            return None;
+                        }
+                    };
+                    config.new_game_config.skip_intro = value;
+                    format!("Set skipintro to {}", value)
+                }
+                other => format!("INVALID CONFIG NAME: {}", other)
+            }
         }
+        "help" => "load, startnew, config <name> <value>".into(),
         "load" => {
             let Ok(filename) = command::expect_next(&mut tokens, "Filename") else {
                 config.command_output = "MISSING FILENAME".into();
@@ -138,6 +156,14 @@ fn process_command(config: &mut BootConfig) -> Option<GameState> {
 
     config.command_output = result;
     None
+}
+
+fn get_bool_value(tokens: &mut command::Tokens) -> Result<bool, ParseError> {
+    match command::expect_next(tokens, "Value")?.as_str() {
+        "true" | "t" | "1" => Ok(true),
+        "false" | "f" | "0" => Ok(false),
+        other => Err(ParseError::Unexpected(command::Expression::String(other.into()), "bool".into()))
+    }
 }
 
 fn render(frame: &mut Frame, config: &BootConfig) -> std::io::Result<()> {
@@ -196,8 +222,16 @@ fn draw_world(
     area: Rect,
     config: &BootConfig,
 ) {
+    let display = format!(
+        "New Game Config:\n
+        \t- Seed: {}\n
+        \t- SkipIntro: {}\n",
+        config.new_game_config.seed.map(|s| format!("{}",s)).unwrap_or("Random".into()),
+        config.new_game_config.skip_intro,
+    );
+
     frame.render_widget(
-        Paragraph::new(config.display.clone())
+        Paragraph::new(display)
             .block(
                 Block::default()
                     .title("Boot Menu")
@@ -209,8 +243,10 @@ fn draw_world(
     );
 }
 
-fn load_state(file: &String) -> Result<GameState, SaveError> {
-    GameState::load(file)
+fn load_state(file: &String) -> Result<GameState, RuntimeError> {
+    let mut state = GameState::load(file)?;
+    state.init()?;
+    Ok(state)
 }
 
 #[derive(Debug, Default, Clone)]
@@ -318,6 +354,9 @@ fn new_state(config: &NewGameConfig) -> Result<GameState, RuntimeError> {
         game_state.registry.command_from_name("view data")?,
         game_state.registry.command_from_name("save <file>")?,
     ]);
+
+    let cancer_routine = game_state.generate_cancer_routine(&mut SmallRng::seed_from_u64(seed));
+    game_state.spawn_cancer_drone(cancer_routine, pos!(12, 12));
 
     Ok(game_state)
 }

@@ -104,6 +104,27 @@ impl fmt::Display for RuntimeError {
 }
 impl std::error::Error for RuntimeError {}
 
+impl From<ParseError> for RuntimeError {
+    fn from(value: ParseError) -> Self {
+        RuntimeError::Parse(value)
+    }
+}
+impl From<SaveError> for RuntimeError {
+    fn from(value: SaveError) -> Self {
+        RuntimeError::Save(value)
+    }
+}
+impl From<RegistryError> for RuntimeError {
+    fn from(value: RegistryError) -> Self {
+        RuntimeError::Registry(value)
+    }
+}
+impl From<ContextError> for RuntimeError {
+    fn from(value: ContextError) -> Self {
+        RuntimeError::Context(value)
+    }
+}
+
 #[derive(Debug, Clone)]
 pub enum ContextError {
     Drone, 
@@ -195,7 +216,7 @@ pub enum CamCommand {
     Speed(u8),
 }
 
-type Tokens = Peekable<IntoIter<String>>;
+pub type Tokens = Peekable<IntoIter<String>>;
 
 pub static COMMAND_KEYWORDS: &[&str] = &[
     "drone", "routine", "do", "signal", "move", "order",
@@ -367,8 +388,10 @@ impl fmt::Display for Condition {
 pub enum PositionProvider {
     Coord(Position),
     Vec(Position),
+    DirVec(Position),
     Target(DroneProvider),
     #[default] Cursor,
+
     Variable(CommandVariable),
 }
 impl fmt::Display for PositionProvider {
@@ -380,7 +403,7 @@ impl fmt::Display for PositionProvider {
             Target(id) => write!(f, "Drone {}", id),
             Cursor => write!(f, "Cursor"),
             Variable(var) => write!(f, "{}", var),
-            _ => todo!()
+            DirVec(vec) => write!(f, "<{} astarboard, {} ahead>", vec.x, vec.y),
         }
     }
 }
@@ -411,6 +434,7 @@ impl fmt::Display for DroneProvider {
 #[derive(Debug, Clone, Eq, PartialEq, Serialize, Deserialize)]
 pub enum SignalProvider {
     Signal(SignalId),
+    Drone(DroneProvider),
     Cancer,
     None,
     Variable(CommandVariable)
@@ -420,6 +444,7 @@ impl fmt::Display for SignalProvider {
         use SignalProvider::*;
         match self {
             Signal(id) => write!(f, "Signal {}", id),
+            Drone(id) => write!(f, "ID: {} Signal", id),
             Cancer => write!(f, "CANCER SIGNAL"),
             None => write!(f, "None"),
             Variable(var) => write!(f, "{}", var),
@@ -710,6 +735,34 @@ pub fn parse_expression(tokens: &mut Tokens, game_state: &GameState, camera: &Ca
                 };
                 Expression::Position(PositionProvider::Vec(Position{x:dist,y:0}))
             }
+            "ahead" => {
+                let dist = match parse_expression(tokens, game_state, camera)? {
+                    Expression::Number(NumberProvider::Num(val)) => val as i32,
+                    invalid => return Err(ParseError::Unexpected(invalid, "distance".into()))
+                };
+                Expression::Position(PositionProvider::DirVec(Position{x:0,y:-dist}))
+            }
+            "astern" => {
+                let dist = match parse_expression(tokens, game_state, camera)? {
+                    Expression::Number(NumberProvider::Num(val)) => val as i32,
+                    invalid => return Err(ParseError::Unexpected(invalid, "distance".into()))
+                };
+                Expression::Position(PositionProvider::DirVec(Position{x:0,y:dist}))
+            }
+            "aport" => {
+                let dist = match parse_expression(tokens, game_state, camera)? {
+                    Expression::Number(NumberProvider::Num(val)) => val as i32,
+                    invalid => return Err(ParseError::Unexpected(invalid, "distance".into()))
+                };
+                Expression::Position(PositionProvider::DirVec(Position{x:-dist,y:0}))
+            }
+            "astarboard" => {
+                let dist = match parse_expression(tokens, game_state, camera)? {
+                    Expression::Number(NumberProvider::Num(val)) => val as i32,
+                    invalid => return Err(ParseError::Unexpected(invalid, "distance".into()))
+                };
+                Expression::Position(PositionProvider::DirVec(Position{x:dist,y:0}))
+            }
             "clockwise" => Expression::Direction(DirectionProvider::Rotation(Rotation::Clockwise)),
             "widdershins" => Expression::Direction(DirectionProvider::Rotation(Rotation::Widdershins)),
             "north" => Expression::Direction(DirectionProvider::Direction(Direction::North)),
@@ -751,6 +804,10 @@ pub fn parse_expression(tokens: &mut Tokens, game_state: &GameState, camera: &Ca
                 };
                 Expression::Signal(SignalProvider::Signal(id))
             }
+            "idsignal" => {
+                let id = parse_expression(tokens, game_state, camera)?.expect_drone("Drone Id")?;
+                Expression::Signal(SignalProvider::Drone(id))
+            }
             "nosignal" => Expression::Signal(SignalProvider::None),
             "group" => {
                 let id = match parse_expression(tokens, game_state, camera)? {
@@ -775,7 +832,7 @@ pub fn parse_expression(tokens: &mut Tokens, game_state: &GameState, camera: &Ca
                                 Expression::Number(NumberProvider::Num(val)) => val as usize,
                                 invalid => return Err(ParseError::Unexpected(invalid, "Routine Line".into()))
                             };
-                            game_state.get_order(routine, line).map_err(|e|ParseError::Runtime(Box::new(e)))?;
+                            game_state.get_order(routine, line, false).map_err(|e|ParseError::Runtime(Box::new(e)))?;
                             Some(line)
                         }
                         _ => None
@@ -1537,59 +1594,68 @@ impl GameState {
 
     pub fn evaluate_variable_pos(&self, var: &CommandVariable, context: &EvaluateContext) -> Result<Position, RuntimeError> {
         let expr = self.get_variable_expr(var, context)?.clone();
-        let val = expr.expect_pos(var.as_str()).map_err(|err|RuntimeError::Parse(err))?;
+        let val = expr.expect_pos(var.as_str())?;
         self.evaluate_pos(&val, context)
     }
     
     pub fn evaluate_variable_drone(&self, var: &CommandVariable, context: &EvaluateContext) -> Result<DroneId, RuntimeError> {
         let expr = self.get_variable_expr(var, context)?.clone();
-        let val = expr.expect_drone(var.as_str()).map_err(|err|RuntimeError::Parse(err))?;
+        let val = expr.expect_drone(var.as_str())?;
         self.evaluate_drone(&val, context)
     }
     
     pub fn evaluate_variable_num(&self, var: &CommandVariable, context: &EvaluateContext) -> Result<i64, RuntimeError> {
         let expr = self.get_variable_expr(var, context)?.clone();
-        let val = expr.expect_num(var.as_str()).map_err(|err|RuntimeError::Parse(err))?;
+        let val = expr.expect_num(var.as_str())?;
         self.evaluate_num(&val, context)
     }
     
     pub fn evaluate_variable_order(&self, var: &CommandVariable, context: &EvaluateContext) -> Result<Order, RuntimeError> {
         let expr = self.get_variable_expr(var, context)?.clone();
-        let val = expr.expect_order(var.as_str()).map_err(|err|RuntimeError::Parse(err))?;
+        let val = expr.expect_order(var.as_str())?;
         self.evaluate_order(&val, context)
     }
     
     pub fn evaluate_variable_jump_dest(&self, var: &CommandVariable, context: &EvaluateContext) -> Result<JumpDest, RuntimeError> {
         let expr = self.get_variable_expr(var, context)?.clone();
-        let val = expr.expect_jump_dest(var.as_str()).map_err(|err|RuntimeError::Parse(err))?;
+        let val = expr.expect_jump_dest(var.as_str())?;
         self.evaluate_jump_dest(&val, context)
     }
     
     pub fn evaluate_variable_item(&self, var: &CommandVariable, context: &EvaluateContext) -> Result<ResolvedItem, RuntimeError> {
         let expr = self.get_variable_expr(var, context)?.clone();
-        let val = expr.expect_item(var.as_str()).map_err(|err|RuntimeError::Parse(err))?;
+        let val = expr.expect_item(var.as_str())?;
         self.evaluate_item(&val, context)
     }
     
     pub fn evaluate_variable_direction(&self, var: &CommandVariable, context: &EvaluateContext) -> Result<Direction, RuntimeError> {
         let expr = self.get_variable_expr(var, context)?.clone();
-        let val = expr.expect_direction(var.as_str()).map_err(|err|RuntimeError::Parse(err))?;
+        let val = expr.expect_direction(var.as_str())?;
         self.evaluate_direction(&val, context)
     }
     
     pub fn evaluate_variable_signal(&self, var: &CommandVariable, context: &EvaluateContext) -> Result<Option<SignalId>, RuntimeError> {
         let expr = self.get_variable_expr(var, context)?.clone();
-        let val = expr.expect_signal(var.as_str()).map_err(|err|RuntimeError::Parse(err))?;
+        let val = expr.expect_signal(var.as_str())?;
         self.evaluate_signal(&val, context)
     }
     
     pub fn evaluate_variable_cond(&self, var: &CommandVariable, context: &EvaluateContext) -> Result<bool, RuntimeError> {
-        todo!()
+        let expr = self.get_variable_expr(var, context)?.clone();
+        match expr {
+            Expression::Condition(cond) => self.evaluate_condition(&cond, context),
+            invalid => Err(RuntimeError::Parse(ParseError::Unexpected(invalid, var.as_str().into()))),
+        }
     }
 
     pub fn evaluate_signal(&self, signal: &SignalProvider, context: &EvaluateContext) -> Result<Option<SignalId>, RuntimeError> {
         match signal {
             SignalProvider::Signal(signal) => Ok(Some(signal.clone())),
+            SignalProvider::Drone(drone) => {
+                let id = self.evaluate_drone(drone, context)?;
+                let drone = self.get_drone(id)?;
+                Ok(Some(SignalId::Drone(drone.id)))
+            }
             SignalProvider::Cancer => Ok(Some(SignalId::Cancer)),
             SignalProvider::None => Ok(None),
             SignalProvider::Variable(var) => Ok(self.evaluate_variable_signal(var, context)?),
@@ -1603,6 +1669,14 @@ impl GameState {
             Vec(vec) => {
                 let origin = context.origin()?;
                 Ok(Position{x:vec.x + origin.x, y:vec.y + origin.y})
+            }
+            DirVec(vec) => {
+                let drone = self.get_drone(context.drone()?)?;
+                let direction = &drone.direction;
+                
+                let ahead = direction.forward(&drone.pos, vec.y);
+                let astarboard = direction.sideways(&ahead, vec.x);
+                Ok(astarboard)
             }
             Target(id) => Ok(self.get_drone(self.evaluate_drone(id, context)?)?.pos.clone()),
             Cursor => {
@@ -1654,10 +1728,11 @@ impl GameState {
             OrderProvider::Order(order) => Ok(order.clone()),
             OrderProvider::OrderOf(drone) => {
                 let drone = self.evaluate_drone(drone, context)?;
-                let order = &self.get_drone(drone)?.order;
+                let drone = self.get_drone(drone)?;
+                let order = &drone.order;
                 match order {
                     DroneOrder::None => Ok(Order::NoOp),
-                    DroneOrder::Routine{routine, line} => self.get_order(*routine, *line),
+                    DroneOrder::Routine{routine, line} => self.get_order(*routine, *line, drone.is_cancer()),
                     DroneOrder::Order(order) => Ok(order.clone()),
                 }
             },

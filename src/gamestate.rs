@@ -89,11 +89,6 @@ pub struct GameState {
     #[serde(skip)]
     pub pos_to_drone: HashMap<Position, HashSet<DroneId>>,
 
-    #[serde(with = "map_as_values")]
-    pub cancer_drones: HashMap<DroneId, Drone>,
-    #[serde(skip)]
-    pub pos_to_cancer_drone: HashMap<Position, HashSet<DroneId>>,
-
     #[serde(skip)]
     pub selected_drones: HashSet<DroneId>,
     #[serde(skip)]
@@ -139,7 +134,6 @@ impl GameState {
 
     pub fn init(&mut self) -> Result<(), RuntimeError> {
         self.pos_to_drone.clear();
-        self.pos_to_cancer_drone.clear();
 
         let drones: Vec<(u32, Position)> = self.drones.values()
             .map(|drone| (drone.id, drone.pos.clone()))
@@ -252,10 +246,17 @@ impl GameState {
         let end = self.tick + duration;
         let signal = Signal{id, end};
 
-        self.signals
-            .entry(pos.clone())
-            .or_insert_with(Vec::new)
-            .push(signal);
+        let Some(signals) = self.signals.get_mut(pos) else {
+            self.signals.insert(pos.clone(), vec![signal]);
+            return
+        };
+
+        if let Some(found) = signals.iter_mut().find(|sig| sig.id == id) {
+            if found.end >= end { return }
+            found.end = end;
+        } else {
+            signals.push(signal);
+        }
     }
 
     pub fn get_signals(&self, pos: &Position) -> HashSet<SignalId> {
@@ -361,8 +362,12 @@ impl GameState {
         Ok(())
     }
 
-    pub fn get_order(&self, routine_id: RoutineId, line:usize) -> Result<Order, RuntimeError> {
-        let routine = self.get_routine(routine_id)?;
+    pub fn get_order(&self, routine_id: RoutineId, line:usize, cancer:bool) -> Result<Order, RuntimeError> {
+        let routine = if cancer {
+            self.cancer_routines.get(&routine_id).unwrap()
+        } else {
+            self.get_routine(routine_id)?
+        };
         let line = routine.orders.get(line).ok_or(RuntimeError::OOB(routine_id, line))?.clone();
         Ok(line)
     }
@@ -371,9 +376,17 @@ impl GameState {
         let drone = self.drones.get(&id).unwrap();
         if drone.check_flag(FLAG_PAUSED) { return Ok(()) }
 
+        // Broadcast
+        if let Some(signal) = drone.casting_signal {
+            for pos in self.get_tiles_in_radius(&drone.pos, 3) {
+                self.send_signal(signal, &pos, 5);
+            }
+        }
+        let drone = self.drones.get(&id).unwrap();
+
         let order = match drone.order.clone() {
             DroneOrder::None => return Ok(()),
-            DroneOrder::Routine{routine, line} => self.get_order(routine, line)?,
+            DroneOrder::Routine{routine, line} => self.get_order(routine, line, drone.is_cancer())?,
             DroneOrder::Order(order) => order
         };
 
@@ -394,7 +407,13 @@ impl GameState {
                 let drone = self.get_drone(id)?;
                 if let DroneOrder::Routine{routine, line} = &drone.order {
 
-                    let routine = self.get_routine(*routine)?;
+                    let routine = if drone.is_cancer() {
+                        self.cancer_routines.get(routine).unwrap()
+                    } else {
+                        self.get_routine(*routine)?
+                    };
+
+
                     if line + 1 >= routine.orders.len() {
                         let drone = self.get_drone_mut(id)?;
                         drone.order = DroneOrder::None
@@ -439,9 +458,9 @@ impl GameState {
 
         self.drones.insert(id, Drone::new(id, pos.clone()));
 
-        let mut set = HashSet::new();
-        set.insert(id);
-        self.pos_to_drone.insert(pos, set);
+        self.pos_to_drone.entry(pos)
+            .or_insert(HashSet::new())
+            .insert(id);
 
         id
     }

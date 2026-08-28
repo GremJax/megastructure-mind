@@ -92,6 +92,8 @@ impl GameState {
         tiles.remove(idx);
         tiles.insert(idx, Tile::Building(id));
 
+        self.world.set_changed(&pos);
+
         id
     }
 
