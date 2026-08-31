@@ -2,10 +2,10 @@ use std::{thread, time::Duration};
 
 use crossterm::event::{self, Event, KeyCode, KeyEventKind};
 use rand::{SeedableRng, rngs::SmallRng};
-use ratatui::{Frame, layout::{Constraint, Direction, Layout, Rect}, widgets::{Block, Borders, Paragraph}};
+use ratatui::{Frame, layout::{Constraint, Direction, Layout, Rect}, style::{Color, Stylize}, widgets::{Block, Borders, Paragraph}};
 use serde::{Deserialize, Serialize};
 
-use crate::{building, command::{self, ParseError, RuntimeError}, event::EventKind, gamestate::GameState, item::{Inventory, ItemAttribute, ItemStack}, pos, serialize::SaveError, terminal, world::{self, ChunkPos, Position}};
+use crate::{command::{self, ParseError, RuntimeError}, event::EventKind, gamestate::GameState, item::{Inventory, ItemAttribute, ItemStack}, pos, serialize::SaveError, terminal, world::{self, ChunkPos, Position}};
 
 #[derive(Default)]
 pub struct BootConfig {
@@ -209,6 +209,7 @@ fn draw_command(
             .block(
                 Block::default()
                     .title("Command")
+                    .fg(Color::Cyan)
                     .borders(
                         Borders::ALL
                     )
@@ -235,6 +236,7 @@ fn draw_world(
             .block(
                 Block::default()
                     .title("Boot Menu")
+                    .fg(Color::Cyan)
                     .borders(
                         Borders::ALL
                     )
@@ -314,37 +316,6 @@ fn new_state(config: &NewGameConfig) -> Result<GameState, RuntimeError> {
             ]
         }
     );
-
-    let generator = building::Building {
-        power: None,
-        kind: building::BuildingKind::Crafter{
-            recipe: Some(game_state.registry.recipe_from_name("test_power_gen").unwrap()),
-            end: 0,
-            inventory: Inventory::new(),
-            kind: building::CrafterKind::Generator,
-        },
-        status: building::BuildingStatus::Idle,
-        id:0
-    };
-    let charger = building::Building {
-        power: None,
-        kind: building::BuildingKind::Charger,
-        status: building::BuildingStatus::Idle,
-        id:0
-    };
-
-    game_state.create_building(pos!(10, 5), generator);
-    game_state.create_building(pos!(5, 10), charger);
-
-    let blueprint = building::Blueprint {
-        kind: building::BuildingKind::Crafter { recipe: None, end: 0, inventory: Inventory::new(), kind: building::CrafterKind::Assembler },
-        power: None,
-        materials: Inventory::new(),
-    };
-    game_state.blueprints.insert(pos!(10, 8), blueprint);
-
-    game_state.create_connection(0, 1)?;
-    game_state.add_power_in_building(0, 100)?;
 
     game_state.known_commands.extend([
         game_state.registry.command_from_name("help")?,

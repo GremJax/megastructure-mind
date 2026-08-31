@@ -1,20 +1,31 @@
-use crate::{building::CrafterKind, command::RuntimeError, gamestate::{Registry, RegistryError, Tick}, item::{ItemId, ItemStack}, power::Power};
+use serde::{Deserialize, Serialize};
+
+use crate::{command::RuntimeError, gamestate::{Registry, RegistryError, Tick}, item::{ItemAttribute, ItemId, ItemStack}, serialize::{self, SaveError, SerializeKind}};
 
 pub type RecipeId = u32;
 
-#[derive(Debug, Clone)]
-pub enum RecipeIngredient {
-    Item{id: ItemId, count: u32},
-    Power(Power),
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub enum RecipeInput {
+    ItemStack {
+        id: ItemId,
+        count: u32,
+        min_attributes: Vec<ItemAttribute>
+    },
+    Tool {
+        id: ItemId
+    }
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub enum RecipeOutput {
+    ItemStack(ItemStack),
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Recipe {
-    pub name: &'static str,
-    pub inputs: Vec<RecipeIngredient>,
-    pub duration: Tick,
-    pub outputs: Vec<RecipeIngredient>,
-    pub kind: CrafterKind,
+    pub name: String,
+    pub inputs: Vec<RecipeInput>,
+    pub outputs: Vec<RecipeOutput>,
 }
 
 impl Registry {
@@ -36,18 +47,18 @@ impl Registry {
         id
     }
 
-    pub fn init_recipes(&mut self) {
-        use RecipeIngredient::*;
+    pub fn deserialize_recipes(&mut self) -> Result<(), SaveError> {
+        let saved: serialize::SaveVec<Recipe> = serialize::deserialize(serialize::DATA_DIR, "recipe", SerializeKind::TOML)?;
 
-        self.register_recipe(Recipe{
-            name: "test_power_gen",
-            inputs: vec![Item{
-                id: self.item_from_name("test_item").unwrap(),
-                count: 1,
-            }],
-            duration: 1,
-            outputs: vec![Power(10)],
-            kind: CrafterKind::Generator,
-        });
+        for recipe in saved.data {
+            self.register_recipe(recipe);
+        }
+        Ok(())
+    }
+
+    pub fn init_recipes(&mut self) -> Result<(), SaveError> {
+        self.deserialize_recipes()?;
+
+        Ok(())
     }
 }

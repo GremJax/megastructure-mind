@@ -2,6 +2,7 @@ use core::hash;
 use std::{collections::{HashMap, HashSet}, fmt, hash::{DefaultHasher, Hash, Hasher}, sync::{LazyLock, atomic::{AtomicU64, Ordering}}};
 
 use rand::{RngExt, SeedableRng, rngs::SmallRng};
+use ratatui::style::{Color, Style};
 use serde::{Deserialize, Serialize};
 
 use crate::{command::{CommandId, RuntimeError::{self, MissingAttribute}}, drone::DroneId, event::EventKind, gamestate::{GameState, Registry, RegistryError}, item, serialize::{self, SaveError}, world::Position};
@@ -42,6 +43,17 @@ pub enum ItemAttribute {
     Weapon{
         damage: u32,
         range: u32,
+    },
+    Temperature(u32),
+}
+impl PartialOrd for ItemAttribute {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        use ItemAttribute::*;
+
+        match (self, other) {
+            (Temperature(t1), Temperature(t2)) => Some(t1.cmp(t2)),
+            _ => None
+        }
     }
 }
 
@@ -118,19 +130,34 @@ impl Inventory {
         self.items.iter()
             .map(|i|i.id)
             .map(|i| registry.get_item(&i).unwrap().rarity)
-            .max().unwrap_or(0)
+            .max()
+            .unwrap_or(0)
     }
 
-    pub fn ground_icon(&self, registry: &Registry) -> &'static str {
-        let rarity = self.highest_rarity(registry);
+    pub fn highest_color(&self, registry: &Registry) -> Color {
+        self.items.iter()
+            .map(|i| i.id)
+            .map(|i| {
+                let item = registry.get_item(&i).unwrap();
+                (&item.name, item.color)
+            }).max_by(|(n1, _), (n2, _)| n1.cmp(n2))
+            .map(|(_,c)|c)
+            .unwrap_or(Color::Gray)
+    }
 
-        if rarity >= 2 {
-            "$"
+    pub fn ground_icon(&self, registry: &Registry) -> (char, Style) {
+        let rarity = self.highest_rarity(registry);
+        let color = self.highest_color(registry);
+
+        let icon = if rarity >= 2 {
+            '$'
         } else if rarity >= 1 {
-            "%"
+            '%'
         } else {
-            "჻"
-        }
+            '჻'
+        };
+
+        (icon, Style::default().fg(color))
     }
 }
 
@@ -172,10 +199,15 @@ pub type ItemEvent = fn(&mut GameState, &ItemUseContext) -> Result<(), RuntimeEr
 pub struct Item {
     pub name: String,
 
-    #[serde(default, skip_serializing_if = "item::is_default_stack_size")]
+    #[serde(default, skip_serializing_if = "is_default_stack_size")]
     pub max_stack_size: u32,
-    #[serde(default, skip_serializing_if = "item::is_default_rarity")]
+    #[serde(default, skip_serializing_if = "is_default_rarity")]
     pub rarity: u8,
+    #[serde(default, skip_serializing_if = "is_default_color")]
+    pub color: Color,
+
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub default_attributes: Vec<ItemAttribute>,
 
     #[serde(skip)]
     pub event_pickup: Option<ItemEvent>,
@@ -185,19 +217,27 @@ pub struct Item {
     pub event_drop: Option<ItemEvent>,
 }
 
+const DEFAULT_RARITY: u8 = 0;
+const DEFAULT_STACK_SIZE: u32 = 128;
+
 pub fn is_default_stack_size(size: &u32) -> bool {
-    *size == 128
+    *size == DEFAULT_STACK_SIZE
 }
 pub fn is_default_rarity(rarity: &u8) -> bool {
-    *rarity == 0
+    *rarity == DEFAULT_RARITY
+}
+pub fn is_default_color(color: &Color) -> bool {
+    *color == Color::DarkGray
 }
 
 impl Default for Item {
     fn default() -> Self {
         Self { 
             name: Default::default(), 
-            max_stack_size: 128, 
-            rarity: 0,
+            max_stack_size: DEFAULT_STACK_SIZE, 
+            rarity: DEFAULT_RARITY,
+            color: Color::DarkGray,
+            default_attributes: Vec::new(),
             event_pickup: None, 
             event_use: None, 
             event_drop: None 

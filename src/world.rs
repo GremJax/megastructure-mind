@@ -3,7 +3,7 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use std::{collections::{HashMap, HashSet}, fmt};
 
-use crate::{building::{self, BuildingId}, drone::Direction, gamestate::{GameState, Registry}, item::{Inventory, ItemPool, ItemPoolEntry}, serialize::map_as_vec,};
+use crate::{drone::Direction, gamestate::{GameState, Registry}, item::{Inventory, ItemPool, ItemPoolEntry}, serialize::map_as_vec,};
 
 #[derive(Debug, Clone, Default, Eq, Hash, PartialEq, Serialize, Deserialize)]
 pub struct Position {
@@ -73,7 +73,6 @@ pub enum Tile {
     Wall,
     Empty,
     Ground,
-    Building(BuildingId),
 }
 
 impl GameState {
@@ -81,25 +80,12 @@ impl GameState {
         if !self.world.is_tile_known(pos) {
             return "Unknown"
         }
-        use building::BuildingKind::*;
-        use building::CrafterKind::*;
         
         let tile = self.world.get_tile(pos);
         match tile {
             Tile::Wall => "Wall",
             Tile::Ground => "Ground",
             Tile::Empty => "Empty",
-            Tile::Building(id) => {
-                let building = self.get_building(*id).unwrap();
-                match &building.kind {
-                    Charger => "Charger",
-                    Pylon(_) => "Pylon",
-                    Crafter { kind, .. } => match kind {
-                        Generator => "Generator",
-                        Assembler => "Assembler",
-                    },
-                }
-            },
             //_ => todo!()
         }
     }
@@ -114,10 +100,6 @@ impl GameState {
             Tile::Wall => "#",
             Tile::Ground => " ",
             Tile::Empty => "_",
-            Tile::Building(id) => {
-                let building = self.get_building(*id).unwrap();
-                building.get_icon()
-            },
             //_ => todo!()
         }
     }

@@ -8,8 +8,6 @@ pub mod event;
 pub mod item;
 pub mod room;
 pub mod recipe;
-pub mod building;
-pub mod power;
 pub mod audio;
 pub mod serialize;
 pub mod boot;

@@ -171,24 +171,6 @@ impl HasId for crate::routine::Routine {
         self.id
     }
 }
-impl HasId for crate::power::PowerGrid {
-    type Id = crate::power::PowerGridId;
-    fn id(&self) -> Self::Id {
-        self.id
-    }
-}
-impl HasId for crate::power::PowerGridConnection {
-    type Id = crate::power::PowerGridConnectionId;
-    fn id(&self) -> Self::Id {
-        self.id
-    }
-}
-impl HasId for crate::building::Building {
-    type Id = crate::building::BuildingId;
-    fn id(&self) -> Self::Id {
-        self.id
-    }
-}
 
 // Turn {id: value} map into [value]
 pub mod map_as_values {

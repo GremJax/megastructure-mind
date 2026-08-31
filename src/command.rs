@@ -3,7 +3,7 @@ use std::{fmt, fs::File, io::Read, iter::Peekable, ops::Mul, vec::IntoIter};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    building::BuildingId, command::ParseError::NoCommand, drone::{Direction, DroneAction, DroneGroupId, DroneId, DroneOrder, Rotation}, gamestate::{GameState, Registry, RegistryError, Tick}, item::{ItemId, ItemStack}, power::PowerGridId, routine::{self, JumpDest, Order, Routine, RoutineId, RoutineVariable, SignalId, VariableDefinitions}, serialize::{self, SaveError, SerializeKind}, terminal::{Camera, UiState}, world::{Path, Position, Tile}
+    command::ParseError::NoCommand, drone::{Direction, DroneAction, DroneGroupId, DroneId, DroneOrder, Rotation}, gamestate::{GameState, Registry, RegistryError, Tick}, item::{ItemId, ItemStack}, routine::{self, JumpDest, Order, Routine, RoutineId, RoutineVariable, SignalId, VariableDefinitions}, serialize::{self, SaveError, SerializeKind}, terminal::{Camera, Lines, UiState}, world::{Path, Position, Tile}
 };
 
 #[derive(Debug)]
@@ -42,8 +42,6 @@ pub enum RuntimeError {
     NoSuchDrone(DroneId),
     NoSuchRoutine(RoutineId),
     NoSuchGroup(DroneGroupId),
-    NoSuchBuilding(BuildingId),
-    NoSuchGrid(PowerGridId),
     NoHeldItem(DroneId),
     InvalidPosition(Position),
     ////InvalidPath(Path),
@@ -75,8 +73,6 @@ impl fmt::Display for RuntimeError {
             NoSuchDrone(id) => write!(f, "DRONE DOES NOT EXIST: {}", *id),
             NoSuchRoutine(id) => write!(f, "ROUTINE DOES NOT EXIST: {}", *id),
             NoSuchGroup(id) => write!(f, "GROUP DOES NOT EXIST: {}", *id),
-            NoSuchBuilding(id) => write!(f, "BUILDING DOES NOT EXIST: {}", *id),
-            NoSuchGrid(id) => write!(f, "POWER GRID DOES NOT EXIST: {}", *id),
             NoHeldItem(id) => write!(f, "DRONE {} IS NOT HOLDING ITEM", *id),
             AlreadyExistsRoutine(id) => write!(f, "ROUTINE ALREADY EXISTS: {}", *id),
             StackOverflow(var) => write!(f, "VARIABLE {} OVERFLOWED ITS STACK OF SIZE 32", var),
@@ -1891,16 +1887,24 @@ impl GameState {
         Ok(expr)
     }
 
-    pub fn get_help(&self) -> Result<String, RuntimeError> {
-        let mut string = String::new();
+    pub fn get_help(&self) -> Result<Lines, RuntimeError> {
+        let mut string = Lines::new();
 
         for command in &self.known_commands {
             let command = self.registry.get_command(command)?;
-            string += format!("-{}: ({})- {}\n", command.name, command.kind.msg(), command.description).as_str()
+            string.add_raw(format!("-{}: ({})- {}", command.name, command.kind.msg(), command.description));
+            string.next_line();
         }
-        string += "\nMEMORY CORRUPTED; FIND LOGS TO LEARN MORE COMMANDS\n";
-        string += "\nLegend:\n";
-        string += "ORD: Drone orders\nEXPR: Expression for args\nCMD: Terminal command\nRTN: Routine command";
+        
+        string.next_line();
+        string.add_raw("MEMORY CORRUPTED; FIND LOGS TO LEARN MORE COMMANDS");
+        string.next_line();
+        
+        string.next_line();
+        string.add_raw("Legend:");
+        string.next_line();
+        
+        string.add_raw("ORD: Drone orders\nEXPR: Expression for args\nCMD: Terminal command\nRTN: Routine command");
 
         Ok(string)
     }

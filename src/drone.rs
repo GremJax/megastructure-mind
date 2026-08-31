@@ -3,7 +3,7 @@ use std::fmt;
 use rand::RngExt;
 use serde::{Deserialize, Serialize};
 
-use crate::{command::{Expression, ItemProvider, ResolvedItem, RuntimeError}, gamestate::{GameState, Routines}, item::ItemStack, power::Power, routine::{JumpDest, Order, Routine, RoutineId, RoutineVariable, SignalId, VariableDefinitions}, world::Position};
+use crate::{command::{Expression, ItemProvider, ResolvedItem, RuntimeError}, gamestate::{GameState, Routines}, item::ItemStack, routine::{JumpDest, Order, Routine, RoutineId, RoutineVariable, SignalId, VariableDefinitions}, world::Position};
 
 pub type DroneId = u32;
 pub type DroneGroupId = u32;
@@ -127,14 +127,14 @@ pub struct Drone {
     pub order: DroneOrder,
     pub variables: VariableDefinitions,
 
-    pub battery: Power,
+    pub battery: u32,
     pub health: u8,
 
     pub held_item: Option<ItemStack>,
     pub casting_signal: Option<SignalId>,
 }
 
-pub const MAX_BATTERY: Power = 1000;
+pub const MAX_BATTERY: u32 = 1000;
 pub const MAX_HEALTH: u8 = 100;
 
 impl Drone {
@@ -209,6 +209,15 @@ impl Drone {
 
         self.variables.push(var, expr);
         Ok(())
+    }
+
+    pub fn get_symbol(&self) -> char {
+        match self.direction {
+            Direction::North => 'U',
+            Direction::East => '⊂',
+            Direction::South => '∩',
+            Direction::West => '⊃',
+        }
     }
 }
 

@@ -63,3 +63,4 @@ finish
 drone 1 define startpos getpos drone 1
 cam movecursor target drone 1
 setroutine drone 1 hoover
+view drone drone 1

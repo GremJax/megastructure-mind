@@ -1,9 +1,10 @@
 use std::{io, thread, time::{Duration, Instant, SystemTime, UNIX_EPOCH}};
 
 use crossterm::{event::{self, Event, KeyCode, KeyEventKind, KeyModifiers}, execute, terminal::{EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode}};
-use ratatui::{Frame, Terminal, layout::{Constraint, Direction, Layout, Rect}, prelude::CrosstermBackend, widgets::{Block, Borders, Paragraph, Wrap}};
+use ratatui::{Frame, Terminal, layout::{Constraint, Direction, Layout, Rect}, prelude::CrosstermBackend, style::{Color, Style, Stylize}, text::{Line, Span, Text}, widgets::{Block, Borders, Paragraph, Wrap}
+};
 
-use crate::{audio, building::BuildingKind, command::{self, EvaluateContext, PositionProvider, ViewCommand}, drone::{Drone, DroneOrder}, gamestate::{ErrorAlert, GameState}, item, pos, routine::Routine, world::{self, Position, Tile, World}};
+use crate::{audio, command::{self, EvaluateContext, PositionProvider, ViewCommand}, drone::{Drone, DroneOrder}, gamestate::{ErrorAlert, GameState}, item, pos, routine::{Routine, SignalId}, world::{self, Position, Tile, World}};
 
 pub struct Camera {
     pub position: Position,
@@ -25,6 +26,51 @@ pub struct UiState {
     pub sidebar_scroll: u16,
 
     pub view_panel: ViewCommand,
+}
+
+
+#[derive(Clone, Debug, Default)]
+pub struct Lines<'a> {
+    pub lines: Vec<Line<'a>>,
+    pub current_line: Vec<Span<'a>>
+}
+impl<'a> Lines<'a> {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn add(&mut self, span: Span<'a>) {
+        self.current_line.push(span)
+    }
+    
+    pub fn add_raw<T: Into<std::borrow::Cow<'a, str>>>(&mut self, content: T) {
+        self.add(Span::raw(content))
+    }
+    
+    pub fn add_styled<T: Into<std::borrow::Cow<'a, str>>>(&mut self, content: T, style: Style) {
+        self.add(Span::styled(content, style))
+    }
+    
+    pub fn add_color<T: Into<std::borrow::Cow<'a, str>>>(&mut self, content: T, color: Color) {
+        self.add_styled(content, Style::default().fg(color))
+    }
+    
+    pub fn add_all(&mut self, spans: Vec<Span<'a>>) {
+        for span in spans {
+            self.add(span)
+        }
+    }
+
+    pub fn next_line(&mut self) {
+        let line = Line::from(self.current_line.clone());
+        self.lines.push(line);
+        self.current_line.clear();
+    }
+
+    pub fn into_text(mut self) -> Text<'a> {
+        self.next_line();
+        self.lines.into()
+    }
 }
 
 pub const TICK_RATE: Duration = Duration::from_millis(60);
@@ -378,6 +424,43 @@ pub fn millis() -> u128 {
         .as_millis()
 }
 
+fn get_symbol(game_state: &GameState, position: &Position) -> (char, Style) {
+
+    // Fog
+    if !game_state.world.is_tile_known(position) {
+        return ('~', Style::default().dark_gray());
+    }
+
+    // Drone
+    if game_state.does_drone_exist(position) {
+        let drone_id = game_state.pos_to_drone.get(position).unwrap().iter().min().unwrap();
+        let drone = game_state.get_drone(*drone_id).unwrap();
+
+        if drone.is_cancer() {
+            return ('&', Style::default().red());
+        } else {
+            return (drone.get_symbol(), Style::default().white());
+        };
+    }
+
+    // Tile
+    let tile = game_state.world.get_tile(position);
+
+    // Wall
+    if matches!(tile, Tile::Wall) {
+        return ('#', Style::default().gray().on_dark_gray());
+    }
+    
+    // Item
+    if game_state.world.chunks.items.contains_key(position) {
+        let inv = game_state.world.chunks.items.get(position).unwrap();
+        return inv.ground_icon(&game_state.registry);
+    }
+
+    // Tile
+    return (' ', Style::default());
+}
+
 fn draw_world(
     frame: &mut Frame,
     area: Rect,
@@ -397,85 +480,65 @@ fn draw_world(
 
     for screen_y in 0..height {
 
-        let mut line = String::new();
+        let mut line = Vec::new();
+
+        let mut prev_style = None;
+        let mut current_span = Vec::new();
 
         for screen_x in 0..width {
 
             let world_x = camera.position.x + screen_x - width/2;
             let world_y = camera.position.y + screen_y - height/2;
-
-            // Cursor
-            if world_x == camera.cursor.x
-                && world_y == camera.cursor.y
-                && blink
-            {
-                line += "█";
-                continue;
-            }
-
             let position = Position{x:world_x, y:world_y};
 
-            // Fog
-            if !game_state.world.is_tile_known(&position) {
-                line += "~";
-                continue
-            }
+            let (symbol, mut style) = get_symbol(game_state, &position);
 
-            // Drone
-            if game_state.does_drone_exist(&position) {
-                let icon = if game_state.pos_to_drone.get(&position).unwrap().iter()
-                    .find(|id| !game_state.get_drone(**id).unwrap().is_cancer()).is_some() {
-                        "@"
-                } else { "&" };
-
-                line += icon;
-                continue;
-            }
-
-            // Blueprints
-            if let Some(blueprint) = game_state.blueprints.get(&position) {
-                let icon = if blink {
-                    "/"
-                } else {
-                    blueprint.kind.get_icon()
-                };
-                line += icon;
-                continue
-            }
-
-            // Tile
-            let tile = world.get_tile(
-                &Position {
-                    x: world_x,
-                    y: world_y
-                }
-            );
-
-            // Signal
-            if blink && !matches!(tile, Tile::Wall | Tile::Building(_)) && game_state.signals.contains_key(&position) {
-                line += "!";
-                continue;
+            // Cursor
+            if blink 
+                && world_x == camera.cursor.x
+                && world_y == camera.cursor.y
+            {
+                style = Style::new().black().on_white();
             }
             
-            // Item
-            if game_state.world.chunks.items.contains_key(&position) {
-                let inv = game_state.world.chunks.items.get(&position).unwrap();
-                let icon = inv.ground_icon(&game_state.registry);
-                line += icon;
-                continue;
+            // Signal
+            else if blink && game_state.signals.contains_key(&position) {
+                style = style.on_cyan();
             }
 
-            // Tile
-            line += game_state.get_tile_icon(&position);
+            // First style of line
+            if prev_style.is_none() {
+                prev_style = Some(style);
+            }
+            
+            // New style: add to line
+            else if style != prev_style.unwrap() {
+                let string: String = current_span.clone().into_iter().collect();
+                let span = Span::styled(string, prev_style.unwrap());
+                line.push(span);
+
+                prev_style = Some(style);
+                current_span.clear();
+            }
+
+            current_span.push(symbol);
+
         }
 
+        // Push final span
+        let string: String = current_span.clone().into_iter().collect();
+        let span = Span::styled(string, prev_style.unwrap());
+        line.push(span);
+
+        let line = Line::from(line);
         lines.push(line);
     }
 
     frame.render_widget(
-        Paragraph::new(lines.join("\n"))
+        Paragraph::new(lines)
         .block(
             Block::default()
+                .green()
                 .title("World")
                 .borders(Borders::ALL)
         ),
@@ -483,58 +546,38 @@ fn draw_world(
     );
 }
 
-fn get_stats(
-    game_state: &GameState,
-    camera: &Camera,
-) -> String {
-    let mut stats = String::new();
-    stats += format!("CURSOR POS: ({}, {})\n", camera.cursor.x, camera.cursor.y).as_str();
+fn get_stats<'a>(
+    game_state: &'a GameState,
+    camera: &'a Camera,
+) -> Lines<'a> {
+    let mut stats = Lines::new();
+    stats.add_raw(format!("CURSOR POS: ({}, {})", camera.cursor.x, camera.cursor.y));
+    stats.next_line();
 
     let chunk_pos = world::world_to_chunk(&camera.cursor);
-    stats += format!("CHUNK POS: ({}, {})\n", chunk_pos.x, chunk_pos.y).as_str();
+    stats.add_raw(format!("CHUNK POS: ({}, {})", chunk_pos.x, chunk_pos.y));
+    stats.next_line();
     
     let rel_pos = world::world_to_relative(&camera.cursor);
-    stats += format!("CHUNK RELATIVE POS: ({}, {})\n", rel_pos.x, rel_pos.y).as_str();
+    stats.add_raw(format!("CHUNK RELATIVE POS: ({}, {})", rel_pos.x, rel_pos.y));
+    stats.next_line();
 
-    stats += format!("\nTILE TYPE: {}\n", game_state.get_tile_type(&camera.cursor)).as_str();
+    stats.next_line();
+    stats.add_raw(format!("TILE TYPE: {}", game_state.get_tile_type(&camera.cursor)));
+    stats.next_line();
+    
     match game_state.world.get_tile(&camera.cursor) {
-        Tile::Building(id) => {
-            let building = game_state.get_building(*id).unwrap();
-            
-            match building.power {
-                Some(power) => {
-                    let connection = game_state.get_power_grid_connection(power).unwrap();
-                    stats += format!("\tGrid: {}\n", connection.grid).as_str();
-                }
-                None => stats += "\tUnpowered\n",
-            }
-
-            match &building.kind {
-                BuildingKind::Crafter { recipe, inventory, .. } => {
-                    stats += format!("\tStatus: {:?}\n", building.status).as_str();
-                    match recipe {
-                        Some(recipe) => {
-                            let recipe = game_state.registry.get_recipe(recipe).unwrap();
-                            stats += format!("\tRecipe: {}\n", recipe.name).as_str();
-                        }
-                        None => stats += "\tNo recipe set\n",
-                    }
-                    stats += "\tInventory:\n";
-                    for item in &inventory.items {
-                        let item_name = &game_state.registry.get_item(&item.id).unwrap().name;
-                        stats += format!("\t{}: {}\n", item_name, item.count).as_str();
-                    }
-                }
-                _ => {}
-            }
-        }
         Tile::Ground => {
 
             if let Some(items) = game_state.world.chunks.items.get(&camera.cursor) {
-                stats += "Items:\n";
+                stats.add_raw("Items:");
+                stats.next_line();
+
                 for stack in &items.items {
                     let Ok(item) = game_state.registry.get_item(&stack.id) else { continue };
-                    stats += format!("{}: {}\n", item.name, stack.count).as_str();
+
+                    stats.add_raw(format!("{}: {}", item.name, stack.count));
+                    stats.next_line();
                 }
             }
 
@@ -542,13 +585,20 @@ fn get_stats(
         _ => {}
     }
 
-    stats += "\nNAMES:\n";
+    stats.next_line();
+    stats.add_styled("NAMES:", Style::default().white().on_yellow());
+    stats.next_line();
+
     for (name, expr) in &game_state.named_inputs {
-        stats += format!("{}: {}\n", name, expr).as_str();
+        stats.add_color(format!("{}: {}", name, expr), Color::Yellow);
+        stats.next_line();
     }
 
     if let Some(drones) = game_state.pos_to_drone.get(&camera.cursor) {
-        stats += "\nDrones:\n";
+        stats.next_line();
+        stats.add_raw("Drones:");
+        stats.next_line();  
+
         for id in drones {
             let Ok(drone) = game_state.get_drone(*id) else { continue };
             let order_message = match &drone.order {
@@ -561,37 +611,42 @@ fn get_stats(
                     format!("Order: {}", order)
                 }
             };
-            stats += format!("Drone {}: {}\n", id, order_message).as_str();
+            stats.add_raw(format!("Drone {}: {}", id, order_message));
+            stats.next_line();  
 
             if let Some(item) = &drone.held_item {
                 let item_name = &game_state.registry.get_item(&item.id).unwrap().name;
-                stats += format!("\tHolding {}: {}\n", item_name, item.count).as_str();
+
+                stats.add_raw(format!("\tHolding {}: {}", item_name, item.count));
+                stats.next_line();  
             }
         }
     }
 
     if let Some(signals) = game_state.signals.get(&camera.cursor) {
-        stats += "\nSignals:\n";
-        for signal in signals {
-            stats += format!("{}: {}\n", signal.id, signal.end - game_state.tick).as_str();
-        }
-    }
+        stats.next_line();  
+        stats.add_styled("Signals:", Style::default().white().on_cyan());
+        stats.next_line();  
 
-    stats += "\nGrids:\n";
-    for (id, grid) in &game_state.grids {
-        stats += format!("{}- Power: {}\n", id, grid.power).as_str();
+        for signal in signals {
+            let color = if matches!(signal.id, SignalId::Cancer) {
+                Color::Red
+            } else {
+                Color::Cyan
+            };
+
+            stats.add_color(format!("{}: {}", signal.id, signal.end - game_state.tick), color);
+            stats.next_line();  
+        }
     }
     
-    stats += "\nERRORS:\n";
+    stats.next_line();  
+    stats.add_styled("ERRORS:", Style::default().black().on_red());
+    stats.next_line();  
+
     for err in &game_state.errors {
-        match err {
-            ErrorAlert::DroneError(id, err) => {
-                stats += format!("Drone {}: {}\n", id, err).as_str();
-            }
-            ErrorAlert::BuildingError(id, err) => {
-                stats += format!("Building {}: {}\n", id, err).as_str();
-            }
-        }
+        stats.add_styled(format!("Drone {}: {}", err.id, err.error), Style::default().red());
+        stats.next_line();  
     }
 
     stats
@@ -599,26 +654,30 @@ fn get_stats(
 
 fn get_routine_string(
     routine: &Routine,
-) -> String {
-    let mut string = String::new();
+) -> Lines<'_> {
+    let mut string = Lines::new();
 
     for (index, order) in routine.orders.iter().enumerate() {
         if let Some(label) = routine.get_line_label(&index) {
-            string += format!("{}:\n", label).as_str();
+            string.add_color(format!("{}:", label), Color::Yellow);
+            string.next_line();
         }
-        string += format!("{}: {}\n", index, order).as_str();
+
+        string.add_raw(format!("{}: ", index));
+        string.add_all(order.get_span());
+        string.next_line();
     }
 
-    string += "\nCommands: Finish, Add [order], Replace [index] [order], Remove [index?], Insert [index?] [order]\n";
+    string.add(Span::raw("\nCommands: Finish, Add [order], Replace [index] [order], Remove [index?], Insert [index?] [order]\n"));
 
     string
 }
 
-fn get_drone_order_string(
-    game_state: &GameState,
-    drone: &Drone,
-) -> String {
-    let mut string = String::new();
+fn get_drone_order_string<'a>(
+    game_state: &'a GameState,
+    drone: &'a Drone,
+) -> Lines<'a> {
+    let mut string = Lines::new();
 
     let DroneOrder::Routine{routine, line} = drone.order else {
         return string
@@ -632,15 +691,19 @@ fn get_drone_order_string(
 
     for (index, order) in routine.orders.iter().enumerate() {
         if let Some(label) = routine.get_line_label(&index) {
-            string += format!("{}:\n", label).as_str();
+            string.add_color(format!("{}:", label), Color::Yellow);
+            string.next_line();
         }
 
         if index == line {
-            string += ">"
+            string.add(Span::raw(">"))
         } else {
-            string += " "
+            string.add(Span::raw(" "))
         }
-        string += format!("{}: {}\n", index, order).as_str();
+
+        string.add_raw(format!("{}: ", index));
+        string.add_all(order.get_span());
+        string.next_line();
     }
 
     string
@@ -653,7 +716,7 @@ fn draw_sidebar(
     camera: &Camera,
     ui: &mut UiState,
 ) {
-    let (title, mut string) = match ui.view_panel {
+    let (title, string) = match ui.view_panel {
         ViewCommand::Default => ("Data".into(), get_stats(game_state, camera)),
         ViewCommand::Routine(id) => {
             let routine = game_state.get_routine(id).ok().unwrap();
@@ -666,23 +729,24 @@ fn draw_sidebar(
         ViewCommand::Help => ("Help".into(), game_state.get_help().unwrap()),
     };
 
-    let width = area.width as usize;
-    let height = area.height as i32;
+    //let width = area.width as usize;
+    //let height = area.height as i32;
 
-    let lines: usize = string.split('\n').map(|s| s.chars().count() / width + 1).sum();
-    let max_scroll = ((lines as i32) - height).max(0);
+    //let lines: usize = string.split('\n').map(|s| s.chars().count() / width + 1).sum();
+    //let max_scroll = ((lines as i32) - height).max(0);
 
     //string += format!("scroll:{}", ui.sidebar_scroll).as_str();
     // Max sidebar scroll with line count
     //ui.sidebar_scroll = ui.sidebar_scroll.min(max_scroll as u16);
 
     frame.render_widget(
-        Paragraph::new(string)
+        Paragraph::new(string.into_text())
         .wrap(Wrap { trim: false })
         .scroll((ui.sidebar_scroll, 0))
         .block(
             Block::default()
                 .title(title)
+                .green()
                 .borders(Borders::ALL)
         ),
         area,
@@ -702,8 +766,10 @@ fn draw_message(
     frame.render_widget(
         Paragraph::new(message)
         .wrap(Wrap { trim: false })
+        .white()
         .block(
             Block::default()
+                .green()
                 .title("Message")
                 .borders(Borders::ALL)
         ),
@@ -735,6 +801,7 @@ fn draw_command(
         Paragraph::new(text)
             .block(
                 Block::default()
+                    .green()
                     .title("Command")
                     .borders(
                         Borders::ALL

@@ -2,10 +2,11 @@ use std::cmp::max;
 use std::collections::{HashMap, HashSet};
 use std::fmt::{self, Display};
 
+use ratatui::style::{Color, Style};
+use ratatui::text::Span;
 use serde::{Deserialize, Serialize};
 
-use crate::building::BuildingKind;
-use crate::command::{Condition, ContextError, DirectionProvider, EvaluateContext, Expression, JumpDestProvider, OrderProvider, PositionProvider, RuntimeError, SignalProvider};
+use crate::command::{Condition, ContextError, DirectionProvider, DroneProvider, EvaluateContext, Expression, ItemProvider, JumpDestProvider, OrderProvider, PositionProvider, RuntimeError, SignalProvider};
 use crate::drone::{DRONE_STACK_SIZE, DroneAction, DroneId, DroneOrder};
 use crate::gamestate::{GameState, Tick};
 use crate::item::{ItemStack, ItemUseContext};
@@ -206,6 +207,221 @@ impl fmt::Display for Order {
             PushSet(var, expr) => write!(f, "Push {} to {}", expr, var),
             Pop(var) => write!(f, "Pop {}", var),
         }
+    }
+}
+
+fn primitive_span<T: Display>(prim: T) -> Span<'static> {
+    Span::styled(format!("{}", prim), STYLE_PRIMITIVE)
+}
+
+trait Passthrough<T : Sized> : Sized {
+    fn append(&mut self, other: &mut Self);
+    
+    fn appended(mut self, mut other: Self) -> Self {
+        self.append(&mut other);
+        self
+    }
+}
+impl<T> Passthrough<T> for Vec<T> {
+    fn append(&mut self, other: &mut Self) {
+        self.append(other)
+    }
+}
+
+pub const STYLE_JUMP: Style = Style::new().green();
+pub const STYLE_VAR: Style = Style::new().yellow();
+pub const STYLE_SETVAR: Style = Style::new().yellow();
+pub const STYLE_PRIMITIVE: Style = Style::new().blue();
+pub const STYLE_SIGNAL: Style = Style::new().cyan();
+pub const STYLE_ITEM: Style = Style::new().magenta();
+pub const STYLE_ERROR: Style = Style::new().red();
+pub const STYLE_INTERACTION: Style = Style::new().white();
+
+impl Order {
+    pub fn get_span(&self) -> Vec<Span<'_>> {
+        match self {
+            Order::NoOp => vec![Span::raw("NoOp")],
+            Order::Halt => vec![Span::raw("Halt")],
+            Order::Wait(ticks, _) => vec![
+                Span::raw("Wait "),
+                primitive_span(ticks),
+                Span::raw(" ticks")
+            ],
+            Order::Jump(to) => vec![
+                Span::styled("Jump to ", STYLE_JUMP)
+            ].appended(
+                to.get_span()
+            ),
+            Order::If(cond, to) => vec![
+                Span::styled("If (", STYLE_JUMP),
+            ].appended(
+                cond.get_span()
+            ).appended(vec![
+                Span::styled(") jump to ", STYLE_JUMP),
+            ]).appended(
+                to.get_span()
+            ),
+            Order::Define(var, expr) => vec![
+                Span::styled("Define ", STYLE_SETVAR),
+                Span::styled(var, STYLE_VAR),
+                Span::styled(" as ", STYLE_SETVAR),
+            ].appended(
+                expr.get_span()
+            ),
+            Order::Set(var, expr) => vec![
+                Span::styled("Set ", STYLE_SETVAR),
+                Span::styled(var, STYLE_VAR),
+                Span::styled(" to ", STYLE_SETVAR),
+            ].appended(
+                expr.get_span()
+            ),
+            Order::PushDef(var, expr) => vec![
+                Span::styled("Pushdef ", STYLE_SETVAR),
+            ].appended(
+                expr.get_span()    
+            ).appended(vec![
+                Span::styled(" to ", STYLE_SETVAR),
+                Span::styled(var, STYLE_VAR),
+            ]),
+            Order::PushSet(var, expr) => vec![
+                Span::styled("Push ", STYLE_SETVAR),
+            ].appended(
+                expr.get_span()    
+            ).appended(vec![
+                Span::styled(" to ", STYLE_SETVAR),
+                Span::styled(var, STYLE_VAR),
+            ]),
+            Order::Pop(var) => vec![
+                Span::styled("Pop ", STYLE_SETVAR),
+                Span::styled(var, STYLE_VAR),
+            ],
+            Order::Send(signal) => vec![
+                Span::styled("Send ", STYLE_SIGNAL),
+            ].appended(
+                signal.get_span()
+            ),
+            Order::Broadcast(signal) => vec![
+                Span::styled("Broadcast ", STYLE_SIGNAL),
+            ].appended(
+                signal.get_span()
+            ),
+            Order::Move(pos) => vec![
+                Span::styled("Move ", STYLE_INTERACTION),
+            ].appended(
+                pos.get_span()
+            ),
+            Order::Turn(dir) => vec![
+                Span::styled("Turn ", STYLE_INTERACTION),
+            ].appended(
+                dir.get_span()
+            ),
+            Order::Act(DroneAction::PickUp(item)) => vec![
+                Span::styled("Pick up ", STYLE_INTERACTION),
+            ].appended(
+                item.get_span()
+            ),
+            Order::Act(DroneAction::Drop(item)) => vec![
+                Span::styled("Drop ", STYLE_INTERACTION),
+            ].appended(
+                item.get_span()
+            ),
+            Order::Act(DroneAction::Use(item)) => vec![
+                Span::styled("Use ", STYLE_INTERACTION),
+            ].appended(
+                item.get_span()
+            ),
+            Order::Act(DroneAction::Charge) => vec![
+                Span::styled("Charge", STYLE_INTERACTION),
+            ],
+            Order::Throw(msg) => vec![Span::styled(format!("Throw {}", msg), STYLE_ERROR)],
+        }
+    }
+}
+impl Expression {
+    fn get_span(&self) -> Vec<Span> {
+        match self {
+            Expression::Any => vec![Span::raw("any")],
+            Expression::None => vec![Span::raw("none")],
+            Expression::Order(order) => order.get_span(),
+            Expression::Dest(dest) => dest.get_span(),
+            Expression::Position(pos) => pos.get_span(),
+            Expression::Signal(sig) => sig.get_span(),
+            Expression::Direction(dir) => dir.get_span(),
+            Expression::Number(num) => vec![primitive_span(num)],
+            Expression::Item(item) => item.get_span(),
+            Expression::String(str) => vec![primitive_span(str)],
+            Expression::Bool(bool) => vec![primitive_span(bool)],
+            Expression::Drone(drone) => drone.get_span(),
+            Expression::DroneGroup(_) => todo!(),
+            Expression::Condition(cond) => cond.get_span(),
+            Expression::Variable(var) => vec![Span::styled(format!("{}", var), STYLE_VAR)],
+            Expression::Array(expressions) => todo!(),
+        }
+    }
+}
+impl JumpDestProvider {
+    fn get_span(&self) -> Vec<Span> {
+        match self { 
+            JumpDestProvider::Dest(dest) => vec![Span::styled(format!("{}", dest), STYLE_JUMP)],
+            JumpDestProvider::DestOf(drone) => vec![Span::styled("destof ", STYLE_PRIMITIVE)].appended(drone.get_span()),
+            JumpDestProvider::Label(label) => vec![Span::styled(format!("label {}", label), STYLE_VAR)],
+            JumpDestProvider::Variable(var) => vec![Span::styled(format!("{}", var), STYLE_VAR)],
+        }
+    }
+}
+impl Condition {
+    fn get_span(&self) -> Vec<Span> {
+        match self {
+            Condition::Recieve(signal) => vec![Span::styled("recieve ", STYLE_SIGNAL)].appended(signal.get_span()),
+            Condition::Variable(var) => vec![Span::styled(format!("{}", var), STYLE_VAR)],
+            other => vec![primitive_span(other)]
+        }
+    }
+}
+impl SignalProvider {
+    fn get_span(&self) -> Vec<Span> {
+        match self {
+            SignalProvider::Signal(signal_id) => vec![Span::styled(format!("signal {}", signal_id), STYLE_SIGNAL)],
+            SignalProvider::Drone(drone) => vec![Span::styled(format!("id signal for {}", drone), STYLE_SIGNAL)],
+            SignalProvider::Cancer => vec![Span::styled("cancer", STYLE_SIGNAL)],
+            SignalProvider::None => vec![Span::styled("none", STYLE_SIGNAL)],
+            SignalProvider::Variable(var) => vec![Span::styled(format!("{}", var), STYLE_VAR)],
+        }
+    }
+}
+impl PositionProvider {
+    fn get_span(&self) -> Vec<Span> {
+        vec![Span::styled(format!("{}", self), STYLE_INTERACTION)]
+    }
+}
+impl DirectionProvider {
+    fn get_span(&self) -> Vec<Span> {
+        vec![Span::styled(format!("{}", self), STYLE_INTERACTION)]
+    }
+}
+impl OrderProvider {
+    fn get_span(&self) -> Vec<Span> {
+        match self {
+            OrderProvider::Order(order) => order.get_span(),
+            OrderProvider::OrderOf(drone) => vec![
+                Span::raw("order of ")
+            ].appended(
+                drone.get_span()
+            ),
+            OrderProvider::Variable(var) => vec![
+                Span::styled(format!("{}", var), STYLE_VAR)
+            ]
+        }
+    }
+}
+impl DroneProvider {
+    fn get_span(&self) -> Vec<Span> {
+        vec![Span::styled(format!("{}", self), STYLE_INTERACTION)]
+    }
+}
+impl ItemProvider {
+    fn get_span(&self) -> Vec<Span> {
+        vec![Span::styled(format!("{}", self), STYLE_ITEM)]
     }
 }
 
@@ -432,16 +648,6 @@ impl GameState {
                 // Add to world
                 let tile = self.world.get_tile(&drone.pos).clone();
                 match tile {
-                    Tile::Building(id) => {
-                        let building = self.get_building_mut(id)?;
-                        match &mut building.kind {
-                            // Add to building inventory
-                            BuildingKind::Crafter{inventory, ..} => {
-                                inventory.add(to_drop);
-                            }
-                            _ => return Err(RuntimeError::DestinationFull(drone.pos))
-                        }
-                    }
                     Tile::Ground => {
                         // Drop item on ground
                         self.put_item_on_ground(&drone.pos, &to_drop);
@@ -469,15 +675,6 @@ impl GameState {
                 // Get world inventory
                 let tile = self.world.get_tile(&drone.pos).clone();
                 let inventory = match tile {
-                    Tile::Building(id) => {
-                        let building = self.get_building_mut(id)?;
-                        match &mut building.kind {
-                            BuildingKind::Crafter{inventory, ..} => {
-                                inventory
-                            }
-                            _ => return Ok(OrderStatus::Completed)
-                        }
-                    }
                     Tile::Ground => {
                         let Some(inv) = self.world.chunks.items.get_mut(&drone.pos) else {
                             return Ok(OrderStatus::Completed)

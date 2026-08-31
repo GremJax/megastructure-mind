@@ -4,7 +4,15 @@ use std::{cmp::max, collections::{HashMap, HashSet}};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    building::{Blueprint, Building, BuildingId}, command::{CommandDef, CommandId, EvaluateContext, Expression, PositionProvider, RuntimeError}, drone::{Drone, DroneAction, DroneGroup, DroneGroupId, DroneId, DroneOrder, FLAG_PAUSED}, event::{Event, EventKind}, item::{Inventory, Item, ItemId, ItemStack}, pos, power::{PowerGrid, PowerGridConnection, PowerGridConnectionId, PowerGridId}, recipe::{Recipe, RecipeId}, routine::{Order, OrderStatus, Routine, RoutineId, SignalId}, serialize::{map_as_values, map_as_vec}, terminal::{Camera, UiState}, world::{self, ChunkPos, Position, Tile, World},
+    command::{CommandDef, CommandId, EvaluateContext, Expression, PositionProvider, RuntimeError}, 
+    drone::{Drone, DroneAction, DroneGroup, DroneGroupId, DroneId, DroneOrder, FLAG_PAUSED}, 
+    event::{Event, EventKind}, 
+    item::{Inventory, Item, ItemId, ItemStack}, pos, 
+    recipe::{Recipe, RecipeId}, 
+    routine::{Order, OrderStatus, Routine, RoutineId, SignalId}, 
+    serialize::{map_as_values, map_as_vec}, 
+    terminal::{Camera, UiState}, 
+    world::{self, ChunkPos, Position, Tile, World},
 };
 
 #[derive(Debug, Clone)]
@@ -33,9 +41,9 @@ pub struct Signal {
 }
 
 #[derive(Debug)]
-pub enum ErrorAlert {
-    DroneError(DroneId, RuntimeError),
-    BuildingError(BuildingId, RuntimeError),
+pub struct ErrorAlert {
+    pub id: DroneId,
+    pub error: RuntimeError,
 }
 
 #[derive(Debug)]
@@ -96,19 +104,6 @@ pub struct GameState {
 
     //#[serde(with = "map_as_vec")]
     pub signals: HashMap<Position, Vec<Signal>>,
-
-    #[serde(with = "map_as_values")]
-    pub buildings: HashMap<BuildingId, Building>,
-    pub next_building_id: BuildingId,
-    //#[serde(with = "map_as_vec")]
-    pub blueprints: HashMap<Position, Blueprint>,
-
-    #[serde(with = "map_as_values")]
-    pub grids: HashMap<PowerGridId, PowerGrid>,
-    pub next_grid_id: PowerGridId,
-    #[serde(with = "map_as_values")]
-    pub grid_connections: HashMap<PowerGridConnectionId, PowerGridConnection>,
-    pub next_grid_connection_id: PowerGridConnectionId,
     
     #[serde(with = "map_as_values")]
     pub routines: HashMap<RoutineId, Routine>,
@@ -169,11 +164,6 @@ impl GameState {
     pub fn tick_tile(&mut self, pos: Position) {
         let tile = self.world.get_tile(&pos).clone();
         match tile {
-            Tile::Building(id) => {
-                if let Err(error) = self.tick_building(id, pos) {
-                    self.errors.push(ErrorAlert::BuildingError(id, error))
-                }
-            }
             _ => {}
         }
     }
@@ -226,7 +216,7 @@ impl GameState {
         for id in 0..self.last_drone_id {
             if self.drones.contains_key(&id) {
                 if let Err(error) = self.tick_drone(id, camera) {
-                    self.errors.push(ErrorAlert::DroneError(id, error))
+                    self.errors.push(ErrorAlert{id, error})
                 }
             }
         }
