@@ -5,7 +5,7 @@ use rand::{SeedableRng, rngs::SmallRng};
 use ratatui::{Frame, layout::{Constraint, Direction, Layout, Rect}, style::{Color, Stylize}, widgets::{Block, Borders, Paragraph}};
 use serde::{Deserialize, Serialize};
 
-use crate::{command::{self, ParseError, RuntimeError}, event::EventKind, gamestate::GameState, item::{Inventory, ItemAttribute, ItemStack}, pos, serialize::SaveError, terminal, world::{self, ChunkPos, Position}};
+use crate::{command::{self, ParseError, RuntimeError, StringProvider}, event::{EventKind, MessageSpan}, gamestate::GameState, item::{Inventory, ItemAttribute, ItemStack}, pos, serialize::SaveError, terminal, world::{self, ChunkPos, Position}};
 
 #[derive(Default)]
 pub struct BootConfig {
@@ -162,7 +162,7 @@ fn get_bool_value(tokens: &mut command::Tokens) -> Result<bool, ParseError> {
     match command::expect_next(tokens, "Value")?.as_str() {
         "true" | "t" | "1" => Ok(true),
         "false" | "f" | "0" => Ok(false),
-        other => Err(ParseError::Unexpected(command::Expression::String(other.into()), "bool".into()))
+        other => Err(ParseError::Unexpected(command::Expression::String(StringProvider::String(other.into())), "bool".into()))
     }
 }
 
@@ -276,16 +276,21 @@ fn new_state(config: &NewGameConfig) -> Result<GameState, RuntimeError> {
         game_state.queue_event(EventKind::ShowMessage(
             "ACTIVATING RESTORATION SEQUENCE...".into()
         ), 50);
-        game_state.queue_event(EventKind::ShowMessage(
-            "DRONE COMMANDS... ONLINE\nDIGITAL EMULATION... ONLINE\nBUILDING FRAMEWORK... ONLINE\nEMERGENCY POWER... ACTIVE\nMEMORY BANKS... OFFLINE".into()
-        ), 100);
+        game_state.queue_event(EventKind::ShowMessage(vec![
+            vec![MessageSpan::raw("DRONE COMMANDS...     ".into()),MessageSpan::color("ONLINE".into(), Color::Cyan)],
+            vec![MessageSpan::raw("WORLD EMULATION...    ".into()),MessageSpan::color("ONLINE".into(), Color::Cyan)],
+            vec![MessageSpan::raw("ASSEMBLY MATRIX...    ".into()),MessageSpan::color("OFFLINE".into(), Color::Red)],
+            vec![MessageSpan::raw("EMERGENCY POWER...    ".into()),MessageSpan::color("ONLINE".into(), Color::Cyan)],
+            vec![MessageSpan::raw("MEMORY BANKS...       ".into()),MessageSpan::color("CORRUPTED".into(), Color::Red)],
+            vec![MessageSpan::raw("NETWORK CONNECTION... ".into()),MessageSpan::color("OFFLINE".into(), Color::Red)],
+        ].into()), 100);
         game_state.queue_event(EventKind::ShowMessage(
             "SCANNING LOCAL AREA...".into()
-        ), 200);
-        game_state.queue_event(EventKind::RevealMap(ChunkPos{x:0,y:0}), 160);
+        ), 250);
+        game_state.queue_event(EventKind::RevealMap(ChunkPos{x:0,y:0}), 250);
         game_state.queue_event(EventKind::ShowMessage(
             "LOCAL AREA SCANNING COMPLETE".into()
-        ), 466);
+        ), 450);
     }
 
     game_state.put_item_on_ground(

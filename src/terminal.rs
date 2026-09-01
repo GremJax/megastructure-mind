@@ -4,7 +4,7 @@ use crossterm::{event::{self, Event, KeyCode, KeyEventKind, KeyModifiers}, execu
 use ratatui::{Frame, Terminal, layout::{Constraint, Direction, Layout, Rect}, prelude::CrosstermBackend, style::{Color, Style, Stylize}, text::{Line, Span, Text}, widgets::{Block, Borders, Paragraph, Wrap}
 };
 
-use crate::{audio, command::{self, EvaluateContext, PositionProvider, ViewCommand}, drone::{Drone, DroneOrder}, gamestate::{ErrorAlert, GameState}, item, pos, routine::{Routine, SignalId}, world::{self, Position, Tile, World}};
+use crate::{audio, command::{self, EvaluateContext, PositionProvider, ViewCommand}, drone::{Drone, DroneOrder}, event::MessageLines, gamestate::{ErrorAlert, GameState}, item, pos, routine::{Routine, SignalId}, world::{self, Position, Tile, World}};
 
 pub struct Camera {
     pub position: Position,
@@ -20,7 +20,7 @@ pub struct UiState {
 
     pub world_area: Rect, 
 
-    pub message: String,
+    pub message: MessageLines,
     pub message_index: usize,
 
     pub sidebar_scroll: u16,
@@ -761,7 +761,8 @@ fn draw_message(
     if ui.message_index < ui.message.len() {
         ui.message_index += 1;
     }
-    let message = ui.message.get(0..ui.message_index).unwrap_or_default();
+    
+    let message = Text::from(ui.message.get(ui.message_index));
     
     frame.render_widget(
         Paragraph::new(message)

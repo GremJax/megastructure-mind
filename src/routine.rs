@@ -6,7 +6,7 @@ use ratatui::style::{Color, Style};
 use ratatui::text::Span;
 use serde::{Deserialize, Serialize};
 
-use crate::command::{Condition, ContextError, DirectionProvider, DroneProvider, EvaluateContext, Expression, ItemProvider, JumpDestProvider, OrderProvider, PositionProvider, RuntimeError, SignalProvider};
+use crate::command::{Condition, ContextError, DirectionProvider, DroneProvider, EvaluateContext, Expression, ItemProvider, JumpDestProvider, OrderProvider, PositionProvider, RuntimeError, SignalProvider, StringProvider};
 use crate::drone::{DRONE_STACK_SIZE, DroneAction, DroneId, DroneOrder};
 use crate::gamestate::{GameState, Tick};
 use crate::item::{ItemStack, ItemUseContext};
@@ -160,12 +160,12 @@ pub enum Order {
     Jump(JumpDestProvider),
     If(Condition, JumpDestProvider),
 
-    Define(String, Box<Expression>),
-    Set(String, Box<Expression>),
+    Define(StringProvider, Box<Expression>),
+    Set(StringProvider, Box<Expression>),
     
-    PushDef(String, Box<Expression>),
-    PushSet(String, Box<Expression>),
-    Pop(String),
+    PushDef(StringProvider, Box<Expression>),
+    PushSet(StringProvider, Box<Expression>),
+    Pop(StringProvider),
 
     Send(SignalProvider),
     Broadcast(SignalProvider),
@@ -175,7 +175,7 @@ pub enum Order {
     Act(DroneAction),
     //Join(GroupProvider),
 
-    Throw(String),
+    Throw(StringProvider),
 }
 impl fmt::Display for Order {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
@@ -263,16 +263,20 @@ impl Order {
             ),
             Order::Define(var, expr) => vec![
                 Span::styled("Define ", STYLE_SETVAR),
-                Span::styled(var, STYLE_VAR),
-                Span::styled(" as ", STYLE_SETVAR),
             ].appended(
+                var.get_span()
+            ).appended(vec![
+                Span::styled(" to ", STYLE_SETVAR),
+            ]).appended(
                 expr.get_span()
             ),
             Order::Set(var, expr) => vec![
                 Span::styled("Set ", STYLE_SETVAR),
-                Span::styled(var, STYLE_VAR),
-                Span::styled(" to ", STYLE_SETVAR),
             ].appended(
+                var.get_span()
+            ).appended(vec![
+                Span::styled(" to ", STYLE_SETVAR),
+            ]).appended(
                 expr.get_span()
             ),
             Order::PushDef(var, expr) => vec![
@@ -281,20 +285,23 @@ impl Order {
                 expr.get_span()    
             ).appended(vec![
                 Span::styled(" to ", STYLE_SETVAR),
-                Span::styled(var, STYLE_VAR),
-            ]),
+            ]).appended(
+                var.get_span()
+            ),
             Order::PushSet(var, expr) => vec![
                 Span::styled("Push ", STYLE_SETVAR),
             ].appended(
                 expr.get_span()    
             ).appended(vec![
-                Span::styled(" to ", STYLE_SETVAR),
-                Span::styled(var, STYLE_VAR),
-            ]),
+                Span::styled(" to ", STYLE_SETVAR), 
+            ]).appended(
+                var.get_span()
+            ),
             Order::Pop(var) => vec![
                 Span::styled("Pop ", STYLE_SETVAR),
-                Span::styled(var, STYLE_VAR),
-            ],
+            ].appended(
+                var.get_span()
+            ),
             Order::Send(signal) => vec![
                 Span::styled("Send ", STYLE_SIGNAL),
             ].appended(
@@ -399,6 +406,11 @@ impl DirectionProvider {
         vec![Span::styled(format!("{}", self), STYLE_INTERACTION)]
     }
 }
+impl StringProvider {
+    fn get_span(&self) -> Vec<Span> {
+        vec![Span::styled(format!("{}", self), STYLE_VAR)]
+    }
+}
 impl OrderProvider {
     fn get_span(&self) -> Vec<Span> {
         match self {
@@ -445,30 +457,35 @@ impl GameState {
             NoOp => OrderStatus::Completed,
 
             Define(variable, expr) => {
+                let variable = self.evaluate_string(variable, context)?;
                 let drone = self.get_drone_mut(context.drone()?)?;
-                drone.variables.set(variable, *expr.clone());
+                drone.variables.set(&variable, *expr.clone());
                 OrderStatus::Completed
             }
             Set(variable, expr) => {
                 let expr = self.evaluate_expr(expr, context)?;
+                let variable = self.evaluate_string(variable, context)?;
                 let drone = self.get_drone_mut(context.drone()?)?;
-                drone.variables.set(variable, expr);
+                drone.variables.set(&variable, expr);
                 OrderStatus::Completed
             }
             PushDef(variable, expr) => {
+                let variable = self.evaluate_string(variable, context)?;
                 let drone = self.get_drone_mut(context.drone()?)?;
-                drone.push(variable, *expr.clone())?;
+                drone.push(&variable, *expr.clone())?;
                 OrderStatus::Completed
             }
             PushSet(variable, expr) => {
                 let expr = self.evaluate_expr(expr, context)?;
+                let variable = self.evaluate_string(variable, context)?;
                 let drone = self.get_drone_mut(context.drone()?)?;
-                drone.push(variable, expr)?;
+                drone.push(&variable, expr)?;
                 OrderStatus::Completed
             }
             Pop(variable) => {
+                let variable = self.evaluate_string(variable, context)?;
                 let drone = self.get_drone_mut(context.drone()?)?;
-                drone.variables.pop(variable);
+                drone.variables.pop(&variable);
                 OrderStatus::Completed
             }
 
@@ -766,7 +783,10 @@ impl GameState {
                 OrderStatus::Completed
             },
 
-            Throw(error) => return Err(RuntimeError::Throw(error.clone())),
+            Throw(error) => {
+                let error = self.evaluate_string(error, context)?;
+                return Err(RuntimeError::Throw(error))
+            }
         };
         Ok(res)
     }

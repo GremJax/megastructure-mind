@@ -1,10 +1,79 @@
+use ratatui::{style::{Color, Style}, text::{Line, Span}};
 use serde::{Deserialize, Serialize};
 
-use crate::{command::RuntimeError, gamestate::{GameState, Tick}, routine::OrderStatus, terminal::{Camera, UiState}, world::{self, ChunkPos}};
+use crate::{command::RuntimeError, gamestate::{GameState, Tick}, routine::OrderStatus, terminal::{Camera, Lines, UiState}, world::{self, ChunkPos}};
+
+#[derive(Debug, Clone, Default, Eq, PartialEq, Hash, Serialize, Deserialize)]
+pub struct MessageSpan {
+    pub text: String,
+    pub style: Style,
+}
+impl MessageSpan {
+    pub fn raw(text: String) -> Self {
+        MessageSpan{text, style: Style::default()}
+    }
+    pub fn color(text: String, color: Color) -> Self {
+        MessageSpan{text, style: Style::default().fg(color)}
+    }
+}
+
+#[derive(Debug, Clone, Default, Eq, PartialEq, Hash, Serialize, Deserialize)]
+pub struct MessageLines {
+    pub lines: Vec<Vec<MessageSpan>>
+}
+impl MessageLines {
+    pub fn len(&self) -> usize {
+        self.lines
+            .iter()
+            .map(|line| line.iter().map(|span| span.text.len()).sum::<usize>())
+            .sum::<usize>()
+    }
+
+    pub fn get(&self, mut to: usize) -> Vec<Line<'_>> {
+        let mut lines = Vec::new();
+
+        for line in &self.lines {
+            let mut spans = Vec::new();
+            
+            for span in line {
+                let len = span.text.len();
+                let text: String = span.text.clone().drain(0..to.min(len)).collect();
+                spans.push(Span::styled(text, span.style));
+                
+                if len >= to {
+                    // Return when finished
+                    let line = Line::from(spans);
+                    lines.push(line);
+                    return lines;
+                }
+
+                to -= len;
+            }
+            
+            let line = Line::from(spans);
+            lines.push(line);
+        }
+
+        lines
+    }
+}
+impl From<&str> for MessageLines {
+    fn from(value: &str) -> Self {
+        MessageLines {
+            lines: vec![vec![MessageSpan::raw(value.into())]]
+        }
+    }
+}
+impl From<Vec<Vec<MessageSpan>>> for MessageLines {
+    fn from(lines: Vec<Vec<MessageSpan>>) -> Self {
+        MessageLines {lines}
+    }
+}
+
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub enum EventKind {
-    ShowMessage(String),
+    ShowMessage(MessageLines),
     RevealMap(ChunkPos),
 }
 

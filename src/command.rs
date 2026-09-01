@@ -166,8 +166,8 @@ pub enum ParsedCommand {
 
 #[derive(Debug, Clone, Eq, Hash, PartialEq, Serialize, Deserialize)]
 pub enum CommandVariable {
-    Drone(RoutineVariable),
-    Global(RoutineVariable),
+    Drone(StringProvider),
+    Global(StringProvider),
 }
 impl fmt::Display for CommandVariable {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
@@ -182,7 +182,10 @@ impl CommandVariable {
     pub fn as_str(&self) -> &str {
         use CommandVariable::*;
         match self {
-            Drone(var) | Global(var) => var.as_str()
+            Drone(var) | Global(var) => match var {
+                StringProvider::String(string) => string.as_str(),
+                StringProvider::Variable(var) => var.as_str(),
+            }
         }
     }
 }
@@ -299,7 +302,7 @@ impl fmt::Display for OrderProvider {
 pub enum JumpDestProvider {
     Dest(JumpDest),
     DestOf(DroneProvider),
-    Label(String),
+    Label(StringProvider),
     Variable(CommandVariable),
 }
 impl fmt::Display for JumpDestProvider {
@@ -316,7 +319,7 @@ impl fmt::Display for JumpDestProvider {
 
 #[derive(Debug, Clone, Eq, Hash, PartialEq, Serialize, Deserialize)]
 pub enum ItemProvider {
-    Name(String),
+    Name(StringProvider),
     Id(ItemId),
     All,
     Resolved(ResolvedItem),
@@ -465,6 +468,21 @@ impl fmt::Display for DirectionProvider {
     }
 }
 
+#[derive(Debug, Clone, Eq, Hash, PartialEq, Serialize, Deserialize)]
+pub enum StringProvider {
+    String(String),
+    Variable(Box<CommandVariable>)
+}
+impl fmt::Display for StringProvider {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        use StringProvider::*;
+        match self {
+            String(r) => write!(f, "{}", r),
+            Variable(var) => write!(f, "{}", var),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Eq, PartialEq, Serialize, Deserialize)]
 pub enum Expression {
     Order(OrderProvider),
@@ -474,7 +492,7 @@ pub enum Expression {
     Direction(DirectionProvider),
     Number(NumberProvider),
     Item(ItemProvider),
-    String(String),
+    String(StringProvider),
     Bool(bool),
     Drone(DroneProvider),
     DroneGroup(DroneGroupId),
@@ -577,7 +595,7 @@ impl Expression {
         }
     }
 
-    pub fn expect_string(self, loc: &str) -> Result<String, ParseError> {
+    pub fn expect_string(self, loc: &str) -> Result<StringProvider, ParseError> {
         match self {
             Expression::String(val) => Ok(val),
             invalid => Err(ParseError::Unexpected(invalid, loc.into()))
@@ -685,7 +703,7 @@ pub fn parse_expression(tokens: &mut Tokens, game_state: &GameState, camera: &Ca
                 let op = match expect_next(tokens, "Operator")?.as_str() {
                     "+" => Add, "-" => Sub, "*" => Mul, "/" => Div, "%" => Mod, "^" => Exp,
                     ".&" => BAnd, ".|" => BOr, ".^" => BXor, ".<<" => BShl, ".>>" => BShr,
-                    invalid => return Err(ParseError::Unexpected(Expression::String(invalid.into()), "Operator".into()))
+                    invalid => return Err(ParseError::Unexpected(Expression::String(StringProvider::String(invalid.into())), "Operator".into()))
                 };
                 let num2 = parse_expression(tokens, game_state, camera)?.expect_num("Num 2")?;
 
@@ -772,7 +790,7 @@ pub fn parse_expression(tokens: &mut Tokens, game_state: &GameState, camera: &Ca
             "any" => Expression::Any,
             "none" => Expression::None,
             "itemname" => {
-                let name = expect_next(tokens, "Item Name")?;
+                let name = parse_expression(tokens, game_state, camera)?.expect_string("Item Name")?;
                 Expression::Item(ItemProvider::Name(name))
             }
             "itemcount" => {
@@ -845,7 +863,7 @@ pub fn parse_expression(tokens: &mut Tokens, game_state: &GameState, camera: &Ca
                 Expression::Dest(JumpDestProvider::Dest(JumpDest{routine:None, line:Some(line)}))
             }
             "label" => {
-                let name = expect_next(tokens, "Label name")?;
+                let name = parse_expression(tokens, game_state, camera)?.expect_string("Label Name")?;
                 Expression::Dest(JumpDestProvider::Label(name))
             }
             "battery" => Expression::Number(NumberProvider::Battery),
@@ -871,10 +889,10 @@ pub fn parse_expression(tokens: &mut Tokens, game_state: &GameState, camera: &Ca
                     Expression::Number(NumberProvider::Num(num))
                 } 
                 else if game_state.named_inputs.contains_key(&string.to_string()) {
-                    Expression::Variable(CommandVariable::Global(string.into()))
+                    Expression::Variable(CommandVariable::Global(StringProvider::String(string.into())))
                 }
                 else {
-                    Expression::String(string.into())
+                    Expression::String(StringProvider::String(string.into()))
                 }
             }
         }
@@ -918,28 +936,28 @@ pub fn parse_order(tokens: &mut Tokens, game_state: &GameState, camera: &Camera)
             }
 
             "define" => {
-                let var = expect_next(tokens, "Variable name")?;
+                let var = parse_expression(tokens, game_state, camera)?.expect_string("Variable name")?;
                 let expr = parse_expression(tokens, game_state, camera)?;
                 Order::Define(var, Box::new(expr))
             }
             "set" => {
-                let var = expect_next(tokens, "Variable name")?;
+                let var = parse_expression(tokens, game_state, camera)?.expect_string("Variable name")?;
                 let expr = parse_expression(tokens, game_state, camera)?;
                 Order::Set(var, Box::new(expr))
             }
             
             "pushdef" => {
-                let var = expect_next(tokens, "Variable name")?;
+                let var = parse_expression(tokens, game_state, camera)?.expect_string("Variable name")?;
                 let expr = parse_expression(tokens, game_state, camera)?;
                 Order::PushDef(var, Box::new(expr))
             }
             "push" => {
-                let var = expect_next(tokens, "Variable name")?;
+                let var = parse_expression(tokens, game_state, camera)?.expect_string("Variable name")?;
                 let expr = parse_expression(tokens, game_state, camera)?;
                 Order::PushSet(var, Box::new(expr))
             }
             "pop" => {
-                let var = expect_next(tokens, "Variable name")?;
+                let var = parse_expression(tokens, game_state, camera)?.expect_string("Variable name")?;
                 Order::Pop(var)
             }
 
@@ -970,7 +988,7 @@ pub fn parse_order(tokens: &mut Tokens, game_state: &GameState, camera: &Camera)
             }
 
             "throw" => {
-                let error = expect_next(tokens, "error")?;
+                let error = parse_expression(tokens, game_state, camera)?.expect_string("error")?;
                 Order::Throw(error)
             }
             invalid => return Err(ParseError::InvalidOrder(invalid.into()))
@@ -1059,7 +1077,7 @@ pub fn parse_routine(tokens: &mut Tokens, game_state: &GameState, camera: &Camer
         "finish" => Ok(ParsedCommand::RoutineEdit(RoutineEditCommand::Finish)),
         "name" => {
             let name = match parse_expression(tokens, game_state, camera)? {
-                Expression::String(name) => {
+                Expression::String(StringProvider::String(name)) => {
                     if COMMAND_KEYWORDS.contains(&name.as_str()) {
                         return Err(ParseError::InvalidName(name));
                     }
@@ -1092,7 +1110,7 @@ pub fn parse_routine(tokens: &mut Tokens, game_state: &GameState, camera: &Camer
         "insert" => {
             let index = match parse_expression(tokens, game_state, camera)? {
                 Expression::Number(NumberProvider::Num(val)) => Some(val as usize),
-                Expression::String(str) if str == "last" => None,
+                Expression::String(StringProvider::String(str)) if str == "last" => None,
                 invalid => return Err(ParseError::Unexpected(invalid, "Index".into()))
             };
             let order = parse_order(tokens, game_state, camera)?;
@@ -1101,7 +1119,7 @@ pub fn parse_routine(tokens: &mut Tokens, game_state: &GameState, camera: &Camer
         "remove" => {
             let index = match parse_expression(tokens, game_state, camera)? {
                     Expression::Number(NumberProvider::Num(val)) => Some(val as usize),
-                    Expression::String(str) if str == "last" => None,
+                    Expression::String(StringProvider::String(str)) if str == "last" => None,
                     invalid => return Err(ParseError::Unexpected(invalid, "Index".into()))
                 };
             Ok(ParsedCommand::RoutineEdit(RoutineEditCommand::Remove(index)))
@@ -1181,7 +1199,7 @@ pub fn parse_command(tokens: &mut Tokens, game_state: &GameState, camera: &Camer
         "name" => {
             let input = parse_expression(tokens, game_state, camera)?;
             let name = match parse_expression(tokens, game_state, camera)? {
-                Expression::String(name) => {
+                Expression::String(StringProvider::String(name)) => {
                     if COMMAND_KEYWORDS.contains(&name.as_str()) {
                         return Err(ParseError::InvalidName(name));
                     }
@@ -1583,8 +1601,14 @@ impl EvaluateContext<'_> {
 impl GameState {
     pub fn get_variable_expr(&self, var: &CommandVariable, context: &EvaluateContext) -> Result<Expression, RuntimeError> {
         match var {
-            CommandVariable::Drone(var) => Ok(context.variable(var)?.last().unwrap().clone()),
-            CommandVariable::Global(var) => Ok(self.get_named_input(var)?.clone()),
+            CommandVariable::Drone(var) => {
+                let var = self.evaluate_string(var, context)?;
+                Ok(context.variable(&var)?.last().unwrap().clone())
+            }
+            CommandVariable::Global(var) => {
+                let var = self.evaluate_string(var, context)?;
+                Ok(self.get_named_input(&var)?.clone())
+            }
         }
     }
 
@@ -1628,6 +1652,12 @@ impl GameState {
         let expr = self.get_variable_expr(var, context)?.clone();
         let val = expr.expect_direction(var.as_str())?;
         self.evaluate_direction(&val, context)
+    }
+    
+    pub fn evaluate_variable_string(&self, var: &CommandVariable, context: &EvaluateContext) -> Result<String, RuntimeError> {
+        let expr = self.get_variable_expr(var, context)?.clone();
+        let val = expr.expect_string(var.as_str())?;
+        self.evaluate_string(&val, context)
     }
     
     pub fn evaluate_variable_signal(&self, var: &CommandVariable, context: &EvaluateContext) -> Result<Option<SignalId>, RuntimeError> {
@@ -1748,13 +1778,14 @@ impl GameState {
                 }
             },
             JumpDestProvider::Label(label) => {
+                let label = self.evaluate_string(label, context)?;
                 let drone = self.get_drone(context.drone()?)?;
                 let DroneOrder::Routine{routine, ..} = drone.order else {
                     return Err(RuntimeError::NoRoutine(drone.id))
                 };
 
                 let routine = self.get_routine(routine)?;
-                let dest = routine.get_label_dest(label)?;
+                let dest = routine.get_label_dest(&label)?;
                 Ok(dest)
             },
             JumpDestProvider::Variable(var) => Ok(self.evaluate_variable_jump_dest(var, context)?),
@@ -1842,10 +1873,19 @@ impl GameState {
         }
     }
 
+    pub fn evaluate_string(&self, str: &StringProvider, context: &EvaluateContext) -> Result<String, RuntimeError> {
+        use StringProvider::*;
+        match str {
+            String(d) => Ok(d.clone()),
+            Variable(var) => Ok(self.evaluate_variable_string(var, context)?),
+        }
+    }
+
     pub fn evaluate_item(&self, item: &ItemProvider, context: &EvaluateContext) -> Result<ResolvedItem, RuntimeError> {
         use ItemProvider::*;
         match item {
             Name(name) => {
+                let name = self.evaluate_string(name, context)?;
                 let id = self.registry.item_from_name(name.as_str())?;
                 Ok(ResolvedItem{id:Some(id), count:None})
             },

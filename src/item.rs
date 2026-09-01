@@ -5,7 +5,7 @@ use rand::{RngExt, SeedableRng, rngs::SmallRng};
 use ratatui::style::{Color, Style};
 use serde::{Deserialize, Serialize};
 
-use crate::{command::{CommandId, RuntimeError::{self, MissingAttribute}}, drone::DroneId, event::EventKind, gamestate::{GameState, Registry, RegistryError}, item, serialize::{self, SaveError}, world::Position};
+use crate::{command::{CommandId, RuntimeError::{self, MissingAttribute}}, drone::DroneId, event::{EventKind, MessageLines}, gamestate::{GameState, Registry, RegistryError}, item, serialize::{self, SaveError}, world::Position};
 
 pub enum ItemError {
     NoSuchItem(ItemId),
@@ -38,7 +38,7 @@ pub struct ItemStack {
 pub enum ItemAttribute {
     DataLog{
         commands: Vec<CommandId>,
-        message: String,
+        message: MessageLines,
     },
     Weapon{
         damage: u32,
