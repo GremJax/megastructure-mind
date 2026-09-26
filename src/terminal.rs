@@ -12,20 +12,28 @@ pub struct Camera {
 }
 
 #[derive(Default)]
+pub enum SelectedSide {
+    #[default] Left,
+    Right
+}
+
+#[derive(Default)]
 pub struct UiState {
+    pub side: SelectedSide,
+
     pub command: String,
     pub last_command: String,
     pub command_output: String,
-    pub cursor_pos: usize,
+    pub command_cursor: usize,
+    
+    pub side_cursor: (usize, usize),
+    pub sidebar_scroll: u16,
+    pub view_panel: ViewCommand,
 
     pub world_area: Rect, 
 
     pub message: MessageLines,
     pub message_index: usize,
-
-    pub sidebar_scroll: u16,
-
-    pub view_panel: ViewCommand,
 }
 
 
@@ -189,23 +197,23 @@ fn char_to_byte_idx(s: &str, char_idx: usize) -> usize {
 
 fn delete_word_back(ui: &mut UiState) {
     // Skip any trailing spaces first
-    while ui.cursor_pos > 0 {
-        let byte_idx = char_to_byte_idx(&ui.command, ui.cursor_pos - 1);
+    while ui.command_cursor > 0 {
+        let byte_idx = char_to_byte_idx(&ui.command, ui.command_cursor - 1);
         if ui.command[byte_idx..].starts_with(' ') {
             ui.command.remove(byte_idx);
-            ui.cursor_pos -= 1;
+            ui.command_cursor -= 1;
         } else {
             break;
         }
     }
     // Then delete the word
-    while ui.cursor_pos > 0 {
-        let byte_idx = char_to_byte_idx(&ui.command, ui.cursor_pos - 1);
+    while ui.command_cursor > 0 {
+        let byte_idx = char_to_byte_idx(&ui.command, ui.command_cursor - 1);
         if ui.command[byte_idx..].starts_with(' ') {
             break;
         }
         ui.command.remove(byte_idx);
-        ui.cursor_pos -= 1;
+        ui.command_cursor -= 1;
     }
 }
 
@@ -237,21 +245,21 @@ fn handle_input(camera: &mut Camera, ui: &mut UiState, game_state:&mut GameState
                     
                     KeyCode::Tab => {
                         try_autocomplete(ui, game_state);
-                        ui.cursor_pos = ui.command.chars().count();
+                        ui.command_cursor = ui.command.chars().count();
                     }
 
                     KeyCode::Left if ctrl => {
-                        if ui.cursor_pos > 0 {
-                            ui.cursor_pos -= 1;
+                        if ui.command_cursor > 0 {
+                            ui.command_cursor -= 1;
                         }
                     }
                     KeyCode::Right if ctrl => {
-                        if ui.cursor_pos < ui.command.chars().count() {
-                            ui.cursor_pos += 1;
+                        if ui.command_cursor < ui.command.chars().count() {
+                            ui.command_cursor += 1;
                         }
                     }
                     KeyCode::Up if ctrl => {
-                        if ui.cursor_pos > 0 {
+                        if ui.command_cursor > 0 {
                             ui.sidebar_scroll -= 1;
                         }
                     }
@@ -280,23 +288,22 @@ fn handle_input(camera: &mut Camera, ui: &mut UiState, game_state:&mut GameState
                         delete_word_back(ui);
                     }
                     KeyCode::Backspace => {
-                        if ui.cursor_pos > 0 {
-                            let byte_idx = char_to_byte_idx(&ui.command, ui.cursor_pos - 1);
+                        if ui.command_cursor > 0 {
+                            let byte_idx = char_to_byte_idx(&ui.command, ui.command_cursor - 1);
                             ui.command.remove(byte_idx);
-                            ui.cursor_pos -= 1;
+                            ui.command_cursor -= 1;
                         }
                     }
 
                     KeyCode::Delete => {
-                        if ui.cursor_pos < ui.command.chars().count() {
-                            let byte_idx = char_to_byte_idx(&ui.command, ui.cursor_pos);
+                        if ui.command_cursor < ui.command.chars().count() {
+                            let byte_idx = char_to_byte_idx(&ui.command, ui.command_cursor);
                             ui.command.remove(byte_idx);
-                            // cursor_pos stays the same
+                            // command_cursor stays the same
                         }
                     }
 
                     KeyCode::Enter => {
-
                         process_command(
                             ui.command.clone(),
                             game_state,
@@ -306,13 +313,13 @@ fn handle_input(camera: &mut Camera, ui: &mut UiState, game_state:&mut GameState
 
                         ui.last_command = ui.command.clone();
                         ui.command.clear();
-                        ui.cursor_pos = 0;
+                        ui.command_cursor = 0;
                     }
 
                     KeyCode::Char(c) => {
-                        let byte_idx = char_to_byte_idx(&ui.command, ui.cursor_pos);
+                        let byte_idx = char_to_byte_idx(&ui.command, ui.command_cursor);
                         ui.command.insert(byte_idx, c);
-                        ui.cursor_pos += 1;
+                        ui.command_cursor += 1;
                     }
 
                     _ => {}
@@ -357,33 +364,33 @@ fn render(
 ) {
 
     let main_chunks = Layout::default()
-        .direction(Direction::Vertical)
-        .constraints([
-            Constraint::Min(0),
-            Constraint::Length(4),
-        ])
-        .split(frame.area());
-
-    let top_chunks = Layout::default()
         .direction(Direction::Horizontal)
         .constraints([
             Constraint::Percentage(75),
             Constraint::Percentage(25),
         ])
+        .split(frame.area());
+
+    let left_chunks = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([
+            Constraint::Min(0),
+            Constraint::Length(4),
+        ])
         .split(main_chunks[0]);
 
-    let side_chunks = Layout::default()
+    let right_chunks = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
             Constraint::Percentage(60),
             Constraint::Percentage(40),
         ])
-        .split(top_chunks[1]);
+        .split(main_chunks[1]);
 
-    let world_area = top_chunks[0];
-    let sidebar_area = side_chunks[0];
-    let message_area = side_chunks[1];
-    let command_area = main_chunks[1];
+    let world_area = left_chunks[0];
+    let command_area = left_chunks[1];
+    let sidebar_area = right_chunks[0];
+    let message_area = right_chunks[1];
 
     ui_state.world_area = world_area.clone();
 
@@ -391,6 +398,7 @@ fn render(
         frame,
         world_area,
         game_state,
+        ui_state,
         camera
     );
 
@@ -465,6 +473,7 @@ fn draw_world(
     frame: &mut Frame,
     area: Rect,
     game_state: &GameState,
+    ui: &UiState,
     camera: &Camera,
 ) {
     let millis = millis();
@@ -534,11 +543,17 @@ fn draw_world(
         lines.push(line);
     }
 
+    let color = if matches!(ui.side, SelectedSide::Left) {
+        Color::White
+    } else {
+        Color::Green
+    };
+
     frame.render_widget(
         Paragraph::new(lines)
         .block(
             Block::default()
-                .green()
+                .fg(color)
                 .title("World")
                 .borders(Borders::ALL)
         ),
@@ -739,6 +754,12 @@ fn draw_sidebar(
     // Max sidebar scroll with line count
     //ui.sidebar_scroll = ui.sidebar_scroll.min(max_scroll as u16);
 
+    let color = if matches!(ui.side, SelectedSide::Right) {
+        Color::White
+    } else {
+        Color::Green
+    };
+
     frame.render_widget(
         Paragraph::new(string.into_text())
         .wrap(Wrap { trim: false })
@@ -746,7 +767,7 @@ fn draw_sidebar(
         .block(
             Block::default()
                 .title(title)
-                .green()
+                .fg(color)
                 .borders(Borders::ALL)
         ),
         area,
@@ -763,6 +784,12 @@ fn draw_message(
     }
     
     let message = Text::from(ui.message.get(ui.message_index));
+
+    let color = if matches!(ui.side, SelectedSide::Right) {
+        Color::White
+    } else {
+        Color::Green
+    };
     
     frame.render_widget(
         Paragraph::new(message)
@@ -770,7 +797,7 @@ fn draw_message(
         .white()
         .block(
             Block::default()
-                .green()
+                .fg(color)
                 .title("Message")
                 .borders(Borders::ALL)
         ),
@@ -788,7 +815,7 @@ fn draw_command(
 
     let mut command = ui_state.command.clone();
     //if blink {
-        command.insert(char_to_byte_idx(command.as_str(), ui_state.cursor_pos), '|');
+        command.insert(char_to_byte_idx(command.as_str(), ui_state.command_cursor), '|');
     //}
 
     let text=format!(
@@ -796,13 +823,19 @@ fn draw_command(
         ui_state.command_output,
         command
     );
+    
+    let color = if matches!(ui_state.side, SelectedSide::Left) {
+        Color::White
+    } else {
+        Color::Green
+    };
 
     frame.render_widget(
 
         Paragraph::new(text)
             .block(
                 Block::default()
-                    .green()
+                    .fg(color)
                     .title("Command")
                     .borders(
                         Borders::ALL
