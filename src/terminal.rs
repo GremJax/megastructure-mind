@@ -217,6 +217,94 @@ fn delete_word_back(ui: &mut UiState) {
     }
 }
 
+fn right_side_keys(key: KeyCode, shift: bool, ctrl: bool, camera: &mut Camera, ui: &mut UiState, game_state:&mut GameState) {
+    
+}
+
+fn left_side_keys(key: KeyCode, shift: bool, ctrl: bool, camera: &mut Camera, ui: &mut UiState, game_state:&mut GameState) {
+    let speed = 1;
+    match key {
+        KeyCode::PageDown => {
+            try_autocomplete(ui, game_state);
+            ui.command_cursor = ui.command.chars().count();
+        }
+
+        KeyCode::Left if ctrl => {
+            if ui.command_cursor > 0 {
+                ui.command_cursor -= 1;
+            }
+        }
+        KeyCode::Right if ctrl => {
+            if ui.command_cursor < ui.command.chars().count() {
+                ui.command_cursor += 1;
+            }
+        }
+        KeyCode::Up if ctrl => {
+            ui.command_cursor = 0;
+        }
+        KeyCode::Down if ctrl => {
+            ui.command_cursor = ui.command.chars().count() - 1;
+        }
+
+        KeyCode::Left => {
+            let new_pos = pos!(camera.cursor.x - speed, camera.cursor.y);
+            game_state.cursor_target = PositionProvider::Coord(new_pos);
+        }
+        KeyCode::Right => {
+            let new_pos = pos!(camera.cursor.x + speed, camera.cursor.y);
+            game_state.cursor_target = PositionProvider::Coord(new_pos);
+        }
+        KeyCode::Up => {
+            let new_pos = pos!(camera.cursor.x, camera.cursor.y - speed);
+            game_state.cursor_target = PositionProvider::Coord(new_pos);
+        }
+        KeyCode::Down => {
+            let new_pos = pos!(camera.cursor.x, camera.cursor.y + speed);
+            game_state.cursor_target = PositionProvider::Coord(new_pos);
+        }
+
+        KeyCode::Backspace | KeyCode::Char('w') if ctrl => {
+            delete_word_back(ui);
+        }
+        KeyCode::Backspace => {
+            if ui.command_cursor > 0 {
+                let byte_idx = char_to_byte_idx(&ui.command, ui.command_cursor - 1);
+                ui.command.remove(byte_idx);
+                ui.command_cursor -= 1;
+            }
+        }
+
+        KeyCode::Delete => {
+            if ui.command_cursor < ui.command.chars().count() {
+                let byte_idx = char_to_byte_idx(&ui.command, ui.command_cursor);
+                ui.command.remove(byte_idx);
+                // command_cursor stays the same
+            }
+        }
+
+        KeyCode::Enter => {
+            process_command(
+                ui.command.clone(),
+                game_state,
+                ui,
+                camera
+            );
+
+            ui.last_command = ui.command.clone();
+            ui.command.clear();
+            ui.command_cursor = 0;
+        }
+
+        KeyCode::Char(c) => {
+            let byte_idx = char_to_byte_idx(&ui.command, ui.command_cursor);
+            ui.command.insert(byte_idx, c);
+            ui.command_cursor += 1;
+        }
+
+        _ => {}
+    }
+}
+
 fn handle_input(camera: &mut Camera, ui: &mut UiState, game_state:&mut GameState, should_quit:&mut bool) -> std::io::Result<()> {
     while event::poll(Duration::ZERO)? {
 
@@ -231,9 +319,7 @@ fn handle_input(camera: &mut Camera, ui: &mut UiState, game_state:&mut GameState
                 }
 
                 let shift = key.modifiers.contains(KeyModifiers::SHIFT);
-                let ctrl = key.modifiers.contains(KeyModifiers::CONTROL); 
-
-                let speed = if shift { 5 } else { 1 };
+                let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
 
                 audio::play_sfx("click.wav");
 
@@ -244,85 +330,18 @@ fn handle_input(camera: &mut Camera, ui: &mut UiState, game_state:&mut GameState
                     }
                     
                     KeyCode::Tab => {
-                        try_autocomplete(ui, game_state);
-                        ui.command_cursor = ui.command.chars().count();
-                    }
-
-                    KeyCode::Left if ctrl => {
-                        if ui.command_cursor > 0 {
-                            ui.command_cursor -= 1;
+                        ui.side = match ui.side {
+                            SelectedSide::Left => SelectedSide::Right,
+                            SelectedSide::Right => SelectedSide::Left
                         }
                     }
-                    KeyCode::Right if ctrl => {
-                        if ui.command_cursor < ui.command.chars().count() {
-                            ui.command_cursor += 1;
+                    
+                    other => {
+                        match ui.side {
+                            SelectedSide::Left => left_side_keys(other, shift, ctrl, camera, ui, game_state),
+                            SelectedSide::Right => right_side_keys(other, shift, ctrl, camera, ui, game_state)
                         }
                     }
-                    KeyCode::Up if ctrl => {
-                        if ui.command_cursor > 0 {
-                            ui.sidebar_scroll -= 1;
-                        }
-                    }
-                    KeyCode::Down if ctrl => {
-                        ui.sidebar_scroll += 1;
-                    }
-
-                    KeyCode::Left => {
-                        let new_pos = pos!(camera.cursor.x - speed, camera.cursor.y);
-                        game_state.cursor_target = PositionProvider::Coord(new_pos);
-                    }
-                    KeyCode::Right => {
-                        let new_pos = pos!(camera.cursor.x + speed, camera.cursor.y);
-                        game_state.cursor_target = PositionProvider::Coord(new_pos);
-                    }
-                    KeyCode::Up => {
-                        let new_pos = pos!(camera.cursor.x, camera.cursor.y - speed);
-                        game_state.cursor_target = PositionProvider::Coord(new_pos);
-                    }
-                    KeyCode::Down => {
-                        let new_pos = pos!(camera.cursor.x, camera.cursor.y + speed);
-                        game_state.cursor_target = PositionProvider::Coord(new_pos);
-                    }
-
-                    KeyCode::Backspace | KeyCode::Char('w') if ctrl => {
-                        delete_word_back(ui);
-                    }
-                    KeyCode::Backspace => {
-                        if ui.command_cursor > 0 {
-                            let byte_idx = char_to_byte_idx(&ui.command, ui.command_cursor - 1);
-                            ui.command.remove(byte_idx);
-                            ui.command_cursor -= 1;
-                        }
-                    }
-
-                    KeyCode::Delete => {
-                        if ui.command_cursor < ui.command.chars().count() {
-                            let byte_idx = char_to_byte_idx(&ui.command, ui.command_cursor);
-                            ui.command.remove(byte_idx);
-                            // command_cursor stays the same
-                        }
-                    }
-
-                    KeyCode::Enter => {
-                        process_command(
-                            ui.command.clone(),
-                            game_state,
-                            ui,
-                            camera
-                        );
-
-                        ui.last_command = ui.command.clone();
-                        ui.command.clear();
-                        ui.command_cursor = 0;
-                    }
-
-                    KeyCode::Char(c) => {
-                        let byte_idx = char_to_byte_idx(&ui.command, ui.command_cursor);
-                        ui.command.insert(byte_idx, c);
-                        ui.command_cursor += 1;
-                    }
-
-                    _ => {}
                 }
             }
 
@@ -511,7 +530,11 @@ fn draw_world(
             }
             
             // Signal
-            else if blink && game_state.signals.contains_key(&position) {
+            else if blink 
+                && game_state.world.is_tile_known(&position) 
+                && matches!(game_state.world.get_tile(&position), Tile::Ground) 
+                && game_state.signals.contains_key(&position) 
+            {
                 style = style.on_cyan();
             }
 
