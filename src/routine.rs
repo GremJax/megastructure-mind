@@ -345,7 +345,7 @@ impl Order {
     }
 }
 impl Expression {
-    fn get_span(&self) -> Vec<Span> {
+    fn get_span(&self) -> Vec<Span<'_>> {
         match self {
             Expression::Any => vec![Span::raw("any")],
             Expression::None => vec![Span::raw("none")],
@@ -367,7 +367,7 @@ impl Expression {
     }
 }
 impl JumpDestProvider {
-    fn get_span(&self) -> Vec<Span> {
+    fn get_span(&self) -> Vec<Span<'_>> {
         match self { 
             JumpDestProvider::Dest(dest) => vec![Span::styled(format!("{}", dest), STYLE_JUMP)],
             JumpDestProvider::DestOf(drone) => vec![Span::styled("destof ", STYLE_PRIMITIVE)].appended(drone.get_span()),
@@ -377,7 +377,7 @@ impl JumpDestProvider {
     }
 }
 impl Condition {
-    fn get_span(&self) -> Vec<Span> {
+    fn get_span(&self) -> Vec<Span<'_>> {
         match self {
             Condition::Recieve(signal) => vec![Span::styled("recieve ", STYLE_SIGNAL)].appended(signal.get_span()),
             Condition::Variable(var) => vec![Span::styled(format!("{}", var), STYLE_VAR)],
@@ -386,7 +386,7 @@ impl Condition {
     }
 }
 impl SignalProvider {
-    fn get_span(&self) -> Vec<Span> {
+    fn get_span(&self) -> Vec<Span<'_>> {
         match self {
             SignalProvider::Signal(signal_id) => vec![Span::styled(format!("signal {}", signal_id), STYLE_SIGNAL)],
             SignalProvider::Drone(drone) => vec![Span::styled(format!("id signal for {}", drone), STYLE_SIGNAL)],
@@ -397,22 +397,22 @@ impl SignalProvider {
     }
 }
 impl PositionProvider {
-    fn get_span(&self) -> Vec<Span> {
+    fn get_span(&self) -> Vec<Span<'_>> {
         vec![Span::styled(format!("{}", self), STYLE_INTERACTION)]
     }
 }
 impl DirectionProvider {
-    fn get_span(&self) -> Vec<Span> {
+    fn get_span(&self) -> Vec<Span<'_>> {
         vec![Span::styled(format!("{}", self), STYLE_INTERACTION)]
     }
 }
 impl StringProvider {
-    fn get_span(&self) -> Vec<Span> {
+    fn get_span(&self) -> Vec<Span<'_>> {
         vec![Span::styled(format!("{}", self), STYLE_VAR)]
     }
 }
 impl OrderProvider {
-    fn get_span(&self) -> Vec<Span> {
+    fn get_span(&self) -> Vec<Span<'_>> {
         match self {
             OrderProvider::Order(order) => order.get_span(),
             OrderProvider::OrderOf(drone) => vec![
@@ -427,12 +427,12 @@ impl OrderProvider {
     }
 }
 impl DroneProvider {
-    fn get_span(&self) -> Vec<Span> {
+    fn get_span(&self) -> Vec<Span<'_>> {
         vec![Span::styled(format!("{}", self), STYLE_INTERACTION)]
     }
 }
 impl ItemProvider {
-    fn get_span(&self) -> Vec<Span> {
+    fn get_span(&self) -> Vec<Span<'_>> {
         vec![Span::styled(format!("{}", self), STYLE_ITEM)]
     }
 }

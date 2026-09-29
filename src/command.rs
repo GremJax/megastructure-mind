@@ -3,7 +3,7 @@ use std::{fmt, fs::File, io::Read, iter::Peekable, ops::Mul, vec::IntoIter};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    command::ParseError::NoCommand, drone::{Direction, DroneAction, DroneGroupId, DroneId, DroneOrder, Rotation}, gamestate::{GameState, Registry, RegistryError, Tick}, item::{ItemId, ItemStack}, routine::{self, JumpDest, Order, Routine, RoutineId, RoutineVariable, SignalId, VariableDefinitions}, serialize::{self, SaveError, SerializeKind}, terminal::{Camera, Lines, UiState}, world::{Path, Position, Tile}
+    command::ParseError::NoCommand, drone::{Direction, DroneAction, DroneGroupId, DroneId, DroneOrder, Rotation}, gamestate::{GameState, Registry, RegistryError, Tick}, item::{ItemId, ItemStack}, lang::expression::{Expr, ExprKind}, routine::{self, JumpDest, Order, Routine, RoutineId, RoutineVariable, SignalId, VariableDefinitions}, serialize::{self, SaveError, SerializeKind}, terminal::{Camera, Lines, UiState}, world::{Path, Position, Tile}
 };
 
 #[derive(Debug)]
@@ -15,6 +15,7 @@ pub enum ParseError {
     Unexpected(Expression, String),
     Runtime(Box<RuntimeError>),
     InvalidJumpDest(JumpDest),
+    InvalidType(Box<Expr>, ExprKind),
 }
 impl fmt::Display for ParseError {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
@@ -32,6 +33,7 @@ impl fmt::Display for ParseError {
             Unexpected(invalid, expected) => write!(f, "UNEXPECTED ARGUMENT: {}; EXPECTED {}", invalid, expected.to_uppercase()),
             Runtime(err) => write!(f, "{}", *err),
             InvalidJumpDest(dest) => write!(f, "INVALID JUMP DEST: {}", dest),
+            InvalidType(expr, expected) => write!(f, "'{}' can not be of type: {}", *expr, expected),
         }
     }
 }

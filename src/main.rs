@@ -12,6 +12,7 @@ pub mod audio;
 pub mod serialize;
 pub mod boot;
 pub mod cancer;
+pub mod lang;
 
 fn main() -> std::io::Result<()> {
     println!("Hello, world!");

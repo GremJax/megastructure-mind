@@ -1,0 +1,97 @@
+use crate::{lang::expression::Expr};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Variable {
+    Global(Expr),
+    Local(Expr)
+}
+
+#[derive(Debug, Clone)]
+pub struct VarStack {
+    pub name: String,
+    pub stack: Vec<Expr>,
+}
+impl VarStack {
+    pub fn len(&self) -> usize {
+        self.stack.len()
+    }
+
+    pub fn get(&self) -> Option<&Expr> {
+        self.stack.last()
+    }
+
+    pub fn push(&mut self, value: Expr) -> usize {
+        self.stack.push(value);
+        self.stack.len()
+    }
+
+    pub fn pop(&mut self) -> usize {
+        self.stack.pop();
+        self.stack.len()
+    }
+
+    pub fn set(&mut self, value: Expr) {
+        if let Some(last) = self.stack.last_mut() {
+            *last = value;
+        } else {
+            self.push(value);
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct VarMemory {
+    pub stacks: Vec<VarStack>,
+}
+impl VarMemory {
+    pub fn total_len(&self) -> usize {
+        self.stacks.iter()
+            .map(|s| s.len())
+            .sum()
+    }
+
+    pub fn get_stack(&self, var: &String) -> Option<&VarStack> {
+        self.stacks.iter()
+            .find(|s| s.name == *var)
+    }
+
+    pub fn get_stack_mut(&mut self, var: &String) -> Option<&mut VarStack> {
+        self.stacks.iter_mut()
+            .find(|s| s.name == *var)
+    }
+
+    pub fn get_stack_or_new(&mut self, var: &String) -> &mut VarStack {
+        if self.get_stack_mut(var).is_none() {
+            self.stacks.push(VarStack { name: var.clone(), stack: Vec::new() });
+        }
+        self.get_stack_mut(var).unwrap()
+    }
+
+    pub fn push(&mut self, var: &String, value: Expr) {
+        let stack = self.get_stack_or_new(var);
+        let _size = stack.push(value);
+    }
+
+    pub fn set(&mut self, var: &String, value: Expr) {
+        let stack = self.get_stack_or_new(var);
+        stack.set(value);
+    }
+
+    pub fn pop(&mut self, var: &String) {
+        let Some(stack) = self.get_stack_mut(var) else {
+            return
+        };
+
+        let size = stack.pop();
+
+        // Remove empty stack
+        if size <= 0 {
+            self.stacks.retain(|s| s.name != *var);
+        }
+    }
+
+    pub fn get(&self, var: &String) -> Option<&Expr> {
+        let stack = self.get_stack(var)?;
+        stack.get()
+    }
+}
