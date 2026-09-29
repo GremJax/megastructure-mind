@@ -1,6 +1,10 @@
-use ratatui::style::{Style};
+use std::{iter::Peekable, vec::IntoIter};
+
+use ratatui::{style::Style, text::Span};
 
 use crate::{lang::expression::ExprKind};
+
+pub type Tokens = Peekable<IntoIter<Token>>;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TokenSpace {
@@ -13,52 +17,104 @@ const WHITESPACE: &[char] = &[
     ' ', ',', '(', ')', '{', '}', '\n', '\t', ';', ':', '\r',
 ];
 
-fn next_token(tokens: &mut Vec<Token>, token: &mut String, quote: bool, space: TokenSpace) {
-    if !token.is_empty() {
-        let t = if quote {
-            Token::String(token.clone())
-        } else {
-            Token::from_str(token.as_str(), space)
-        };
-        
-        tokens.push(t);
-        token.clear();
+type Chars<'a> = Peekable<std::str::Chars<'a>>;
+
+fn token_str(chars: &mut Chars, space: TokenSpace) -> (Token, String) {
+    let c = chars.peek().unwrap();
+    let mut str = String::new();
+
+    // String literal
+    if *c == '\"' {
+        chars.next();
+        loop {
+            let Some(c) = chars.next() else {
+                return (Token::String(str.clone()), str);
+            };
+            if c == '\"' {
+                return (Token::String(str.clone()), str);
+            }
+            str.push(c);
+        }
     }
+
+    // Token
+    loop {
+        let Some(c) = chars.next() else {
+            break
+        };
+        if WHITESPACE.contains(&c) {
+            break
+        }
+        str.push(c);
+    }
+
+    (Token::from_str(str.as_str(), space), str)
 }
 
 pub fn tokenize(str: String, space: TokenSpace) -> Vec<Token> {
     let str = str.to_lowercase();
 
     let mut tokens = Vec::new();
-    let mut token = String::new();
-    let mut quote = false;
+    let mut chars = str.chars().into_iter().peekable();
 
-    for c in str.chars() {
-        // Toggle quote
-        if c == '\"' {
-            quote = !quote;
-            continue
-        }
-
+    while let Some(c) = chars.peek() {
         // Comment
-        if c == '#' {
-            next_token(&mut tokens, &mut token, quote, space);
+        if *c == '#' {
             return tokens;
         }
 
-        // End token
-        if !quote && WHITESPACE.contains(&c) {
-            next_token(&mut tokens, &mut token, quote, space);
+        if WHITESPACE.contains(c) {
             continue
         }
 
-        token.push(c);
+        tokens.push(token_str(&mut chars, space).0);
     }
-    
-    next_token(&mut tokens, &mut token, quote, space);
 
     tokens
 }
+
+pub fn line<'a>(str: String, space: TokenSpace) -> Vec<Span<'a>> {
+    let str = str.to_lowercase();
+
+    let mut spans = Vec::new();
+    let mut chars = str.chars().into_iter().peekable();
+    let mut whitespace = String::new();
+
+    while let Some(c) = chars.peek() {
+        // Comment
+        if *c == '#' {
+            while let Some(c) = chars.next() {
+                whitespace.push(c);
+            }
+            spans.push(Span::styled(whitespace, STYLE_WHITESPACE));
+            return spans;
+        }
+
+        if WHITESPACE.contains(c) {
+            whitespace.push(*c);
+            chars.next();
+        } else if !whitespace.is_empty() {
+            spans.push(Span::styled(whitespace.clone(), STYLE_WHITESPACE));
+            whitespace.clear();
+        }
+
+        let (token, str) = token_str(&mut chars, space);
+        spans.push(Span::styled(str, token.color()))
+    }
+
+    spans
+}
+
+pub const STYLE_JUMP: Style = Style::new().magenta();
+pub const STYLE_STRING: Style = Style::new().yellow();
+pub const STYLE_VAR: Style = Style::new().yellow();
+pub const STYLE_PRIMITIVE: Style = Style::new().blue();
+pub const STYLE_OPERATOR: Style = Style::new().light_red();
+pub const STYLE_SIGNAL: Style = Style::new().light_cyan();
+pub const STYLE_ITEM: Style = Style::new().light_magenta();
+pub const STYLE_WORLD: Style = Style::new().light_blue();
+pub const STYLE_ERROR: Style = Style::new().red();
+pub const STYLE_WHITESPACE: Style = Style::new().gray();
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Token {
@@ -93,6 +149,17 @@ impl Token {
 
         return Token::String(str.into())
     }
+
+    pub const fn color(&self) -> Style {
+        match self {
+            Token::Number(_) => STYLE_PRIMITIVE,
+            Token::Operator(_) => STYLE_OPERATOR,
+            Token::String(_) => STYLE_STRING,
+            Token::Keyword(kw) => kw.color(),
+
+            _ => Style::new(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -102,8 +169,8 @@ pub enum Keyword {
     Any, None,
     
     // Variables
-    Var, Rawvar, Set, 
-    Push, Pop,
+    Var, Rawvar, Global,
+    Set, Push, Pop,
 
     // Control flow
     NoOp, Halt, Throw,
@@ -140,6 +207,7 @@ impl Keyword {
             "none" => None,
 
             "var" | "variable" | "get" => Var,
+            "global" => Global,
             "rawvar" | "getraw" => Rawvar,
             "set" => Set,
             "push" => Push,
@@ -199,7 +267,16 @@ impl Keyword {
     }
 
     pub const fn color(&self) -> Style {
+        use Keyword::*;
         match self {
+            True | False => STYLE_PRIMITIVE,
+            Jump | If | Line | Routine => STYLE_JUMP,
+            Label => STYLE_STRING,
+            Set | Push | Pop | Var | Global | Rawvar => STYLE_VAR,
+            Expr | Inst | NoOp | Halt => STYLE_OPERATOR,
+            Send | Recv => STYLE_SIGNAL,
+            North | South | East | West | Forward | Backward | Left | Right | Clockwise | Widdershins
+                => STYLE_WORLD,
             _ => Style::new()
         }
     }
@@ -207,7 +284,7 @@ impl Keyword {
 
 pub const OPERATOR_COLOR: Style = Style::new().blue();
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Operator {
     Add, Sub,
     Mul, Div, Mod,

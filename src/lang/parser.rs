@@ -1,0 +1,145 @@
+use crate::{drone::{Direction, Rotation}, lang::{
+    error::ParseError, expression::{DirectionExpr, Expr, ExprKind}, instruction::{Command, Instruction}, lexer::{self, Keyword, Token, TokenSpace, Tokens}, variable::Variable
+}};
+
+fn next(tokens: &mut Tokens, expected: &'static str) -> Result<Token, ParseError> {
+    tokens.next().ok_or(ParseError::Eof(expected))
+}
+
+pub fn parse_expr(tokens: &mut Tokens, expected: &'static str) -> Result<Expr, ParseError> {
+    // Unary op (prefix)
+    if let Some(Token::Operator(op)) = tokens.peek() {
+        let op = *op;
+        tokens.next();  // Consume operator
+        let expr = parse_expr(tokens, expected)?;
+        return Ok(Expr::UnOp(Box::new(expr), op.clone()))
+    }
+
+    // Expression
+    let expr = match next(tokens, expected)? {
+        Token::Number(num) => Expr::Number(num),
+        Token::String(str) => Expr::String(str),
+        Token::Keyword(Keyword::True) => Expr::Bool(true),
+        Token::Keyword(Keyword::False) => Expr::Bool(false),
+
+        Token::Keyword(Keyword::Any) => Expr::Any,
+        Token::Keyword(Keyword::None) => Expr::None,
+
+        Token::Keyword(Keyword::Var) => Expr::Variable(Box::new(Variable::Local(
+            parse_expr(tokens, "local var name")?.expect_kind(ExprKind::String)?
+        ))),
+        Token::Keyword(Keyword::Global) => Expr::Variable(Box::new(Variable::Global(
+            parse_expr(tokens, "global var name")?.expect_kind(ExprKind::String)?
+        ))),
+
+        Token::Keyword(Keyword::Label) => Expr::Label(Box::new(
+            parse_expr(tokens, "label")?.expect_kind(ExprKind::String)?
+        )),
+        Token::Keyword(Keyword::Line) => Expr::Line(Box::new(
+            parse_expr(tokens, "line number")?.expect_kind(ExprKind::Number)?
+        )),
+        Token::Keyword(Keyword::Routine) => {
+            let rtn = parse_expr(tokens, "routine id")?.expect_kind(ExprKind::Number)?;
+            let line = if let Some(Token::Keyword(Keyword::Line)) = tokens.next() {
+                // Get line
+                tokens.next();
+                Some(Box::new(parse_expr(tokens, "line number")?.expect_kind(ExprKind::Number)?))
+            } else {
+                None
+            };
+
+            Expr::Routine(Box::new(rtn), line)
+        },
+
+        Token::Keyword(Keyword::Drone) => Expr::Drone(Box::new(
+            parse_expr(tokens, "drone id")?.expect_kind(ExprKind::Number)?
+        )),
+
+        Token::Keyword(Keyword::North)      => Expr::Direction(DirectionExpr::World(Direction::North)),
+        Token::Keyword(Keyword::South)      => Expr::Direction(DirectionExpr::World(Direction::South)),
+        Token::Keyword(Keyword::East)       => Expr::Direction(DirectionExpr::World(Direction::East)),
+        Token::Keyword(Keyword::West)       => Expr::Direction(DirectionExpr::World(Direction::West)),
+        Token::Keyword(Keyword::Forward)    => Expr::Direction(DirectionExpr::Relative(Direction::North)),
+        Token::Keyword(Keyword::Backward)   => Expr::Direction(DirectionExpr::Relative(Direction::South)),
+        Token::Keyword(Keyword::Right)      => Expr::Direction(DirectionExpr::Relative(Direction::East)),
+        Token::Keyword(Keyword::Left)       => Expr::Direction(DirectionExpr::Relative(Direction::West)),
+        Token::Keyword(Keyword::Clockwise)  => Expr::Rotation(Rotation::Clockwise),
+        Token::Keyword(Keyword::Widdershins)=> Expr::Rotation(Rotation::Widdershins),
+
+        Token::Keyword(Keyword::Expr) => Expr::Expr(Box::new(parse_expr(tokens, expected)?)),
+        Token::Keyword(Keyword::Inst) => Expr::Instruction(Box::new(parse_instruction(tokens)?)),
+
+        other => return Err(ParseError::UnexpectedExpression(other)),
+    };
+
+    // Binary op (infix)
+    if let Some(Token::Operator(op)) = tokens.peek() {
+        let op = *op;
+        tokens.next();  // Consume operator
+        let rhs = parse_expr(tokens, expected)?;
+        return Ok(Expr::BinOp(Box::new(expr), op.clone(), Box::new(rhs)))
+    }
+
+    Ok(expr)
+}
+
+pub fn parse_instruction(tokens: &mut Tokens) -> Result<Instruction, ParseError> {
+    use Keyword::*;
+
+    let inst = match next(tokens, "instruction")? {
+        Token::Keyword(NoOp) => Instruction::NoOp,
+        Token::Keyword(Halt) => Instruction::Halt,
+
+        Token::Keyword(Set) => Instruction::Set {
+            var: parse_expr(tokens, "var name")?.expect_kind(ExprKind::String)?, 
+            value: parse_expr(tokens, "value")?
+        },
+        Token::Keyword(Push) => Instruction::Push {
+            var: parse_expr(tokens, "var name")?.expect_kind(ExprKind::String)?, 
+            value: parse_expr(tokens, "value")?
+        },
+        Token::Keyword(Pop) => Instruction::Pop {
+            var: parse_expr(tokens, "var name")?.expect_kind(ExprKind::String)?
+        },
+
+        other => return Err(ParseError::UnexpectedInstruction(other)),
+    };
+    Ok(inst)
+}
+
+pub fn parse_command(tokens: &mut Tokens) -> Result<Command, ParseError> {
+    use Keyword::*;
+
+    let cmd = match next(tokens, "command")? {
+        Token::Keyword(OrderDrone) => Command::OrderDrone { 
+            drone: parse_expr(tokens, "drone id")?.expect_kind(ExprKind::Drone)?, 
+            inst: parse_instruction(tokens)?
+        },
+        other => return Err(ParseError::UnexpectedCommand(other)),
+    };
+    Ok(cmd)
+}
+
+pub fn parse_full_command(tokens: Vec<Token>) -> Result<Command, ParseError> {
+    let mut tokens = tokens.into_iter().peekable();
+    let cmd = parse_command(&mut tokens)?;
+
+    // Extra tokens
+    if tokens.peek().is_some() {
+        return Err(ParseError::ExtraTokens(tokens.collect()))
+    }
+
+    Ok(cmd)
+}
+
+pub fn parse_full_instruction(tokens: Vec<Token>) -> Result<Instruction, ParseError> {
+    let mut tokens = tokens.into_iter().peekable();
+    let inst = parse_instruction(&mut tokens)?;
+
+    // Extra tokens
+    if tokens.peek().is_some() {
+        return Err(ParseError::ExtraTokens(tokens.collect()))
+    }
+
+    Ok(inst)
+}

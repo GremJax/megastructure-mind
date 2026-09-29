@@ -1,11 +1,11 @@
 use std::fmt::Display;
 
-use crate::{command::ParseError, drone::{Rotation}, lang::{instruction::Instruction, lexer::Operator, variable::Variable}};
+use crate::{drone::{Direction, Rotation}, lang::{error::ParseError, instruction::Instruction, lexer::Operator, variable::Variable}};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DirectionExpr {
-    North, South, East, West,
-    Forward, Backward, Left, Right,
+    World(Direction),
+    Relative(Direction),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -14,7 +14,7 @@ pub enum Expr {
     Bool(bool),
     Number(i32),
     String(String),
-    Direction(DirectionExpr, Option<Box<Expr>>),
+    Direction(DirectionExpr),
     Rotation(Rotation),
 
     // Operations
@@ -65,11 +65,11 @@ impl Display for ExprKind {
 }
 
 impl Expr {
-    pub fn expect_kind(&self, kind: ExprKind) -> Result<&Self, ParseError> {
+    pub fn expect_kind(self, kind: ExprKind) -> Result<Self, ParseError> {
         if self.can_be(&kind) {
             Ok(self)
         } else {
-            Err(ParseError::InvalidType(Box::new(self.clone()), kind))
+            Err(ParseError::InvalidType(self.clone(), kind))
         }
     }
 
@@ -90,9 +90,9 @@ impl Expr {
 
             (Expr::Recv(_), ExprKind::Number) => true,
             (Expr::Recv(_), ExprKind::Bool) => true,
+            (Expr::Drone(_), ExprKind::Drone) => true,
             
-            (Expr::Direction(_, _), ExprKind::Direction) => true,
-            (Expr::Direction(_, _), ExprKind::Position) => true,
+            (Expr::Direction(_), ExprKind::Direction) => true,
             (Expr::Rotation(_), ExprKind::Direction) => true,
 
             (Expr::Expr(_), ExprKind::Expr) => true,

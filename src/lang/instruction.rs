@@ -13,4 +13,12 @@ pub enum Instruction {
     Pop{var: Expr},
 
     Send{freq: Expr, value: Expr},
+
+    Turn{dir: Expr},
+    Move{pos: Expr},
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Command {
+    OrderDrone{drone: Expr, inst: Instruction},
 }
