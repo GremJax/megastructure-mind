@@ -218,9 +218,17 @@ impl GameState {
                 EvalExpr::Expr(value.clone())
             }
 
-            Line(expr) => todo!(),
-            Label(expr) => todo!(),
-            Routine(expr, expr1) => todo!(),
+            Line(expr) => EvalExpr::JumpDest(JumpDest::Line(Expect::<i32>::expect(self.eval_expr(*expr, context)?)? as usize)),
+            Label(expr) => EvalExpr::JumpDest(JumpDest::Label(self.eval_expr(*expr, context)?.expect()?)),
+            Routine(expr, line_expr) => {
+                let rtn = Expect::<i32>::expect(self.eval_expr(*expr, context)?)? as usize;
+                let ln = if let Some(expr) = line_expr {
+                    Some(Expect::<i32>::expect(self.eval_expr(*expr, context)?)? as usize)
+                } else {
+                    Option::None
+                };
+                EvalExpr::JumpDest(JumpDest::Routine(rtn, ln))
+            }
             
             Recv(expr) => todo!(),
 
