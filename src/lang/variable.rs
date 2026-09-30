@@ -1,12 +1,14 @@
+use serde::{Serialize, Deserialize};
+
 use crate::{lang::expression::Expr};
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Variable {
     Global(Expr),
     Local(Expr)
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct VarStack {
     pub name: String,
     pub stack: Vec<Expr>,
@@ -39,7 +41,7 @@ impl VarStack {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct VarMemory {
     pub stacks: Vec<VarStack>,
 }

@@ -16,20 +16,20 @@ impl Position {
         product.sqrt().round() as i64
     }
 
-    pub fn up(&self, amount:i32) -> Position {
+    pub const fn up(&self, amount:i32) -> Position {
         Position{x:self.x, y:self.y - amount}
     }
-    pub fn down(&self, amount:i32) -> Position {
+    pub const fn down(&self, amount:i32) -> Position {
         Position{x:self.x, y:self.y + amount}
     }
-    pub fn left(&self, amount:i32) -> Position {
+    pub const fn left(&self, amount:i32) -> Position {
         Position{x:self.x - amount, y:self.y}
     }
-    pub fn right(&self, amount:i32) -> Position {
+    pub const fn right(&self, amount:i32) -> Position {
         Position{x:self.x + amount, y:self.y}
     }
 
-    pub fn forward(&self, direction: &Direction, distance: i32) -> Position {
+    pub const fn forward(&self, direction: &Direction, distance: i32) -> Position {
         direction.forward(self, distance)
     }
 }

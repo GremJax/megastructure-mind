@@ -14,7 +14,7 @@ pub const FLAG_CANCER: Flag     = 0b0000_0010;
 
 pub const DRONE_STACK_SIZE: usize = 32;
 
-#[derive(Debug, Clone, Eq, PartialEq, Hash, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, Default, Serialize, Deserialize)]
 pub enum Direction {
     #[default] 
     North,
@@ -34,7 +34,7 @@ impl fmt::Display for Direction {
     }
 }
 impl Direction {
-    pub fn turn(&self, rotation: &Rotation) -> Self {
+    pub const fn turn(&self, rotation: &Rotation) -> Self {
         use Rotation::*;
         use Direction::*;
         
@@ -51,7 +51,7 @@ impl Direction {
         }
     }
 
-    pub fn forward(&self, origin: &Position, distance: i32) -> Position {
+    pub const fn forward(&self, origin: &Position, distance: i32) -> Position {
         use Direction::*;
         match self {
             North => origin.up(distance),
@@ -61,7 +61,7 @@ impl Direction {
         }
     }
 
-    pub fn sideways(&self, origin: &Position, distance: i32) -> Position {
+    pub const fn sideways(&self, origin: &Position, distance: i32) -> Position {
         use Direction::*;
         match self {
             North => origin.right(distance),
@@ -71,7 +71,27 @@ impl Direction {
         }
     }
 
-    pub fn is_north(&self) -> bool {
+    pub const fn relative(&self, dir: &Direction) -> Self {
+        use Direction::*;
+        match dir {
+            North => *self,
+            South => self.reverse(),
+            East => self.turn(&Rotation::Clockwise),
+            West => self.turn(&Rotation::Widdershins),
+        }
+    }
+
+    pub const fn reverse(&self) -> Self {
+        use Direction::*;
+        match self {
+            North => South,
+            South => North,
+            East => West,
+            West => East,
+        }
+    }
+
+    pub const fn is_north(&self) -> bool {
         matches!(self, Direction::North)
     }
 }

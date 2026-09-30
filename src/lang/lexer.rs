@@ -1,6 +1,7 @@
 use std::{iter::Peekable, vec::IntoIter};
 
 use ratatui::{style::Style, text::Span};
+use serde::{Serialize, Deserialize};
 
 use crate::{lang::expression::ExprKind};
 
@@ -161,6 +162,19 @@ impl Token {
         }
     }
 }
+impl std::fmt::Display for Token {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        use Token::*;
+        match self {
+            Number(t) => write!(f, "{t}"),
+            String(t) => write!(f, "{t}"),
+            Keyword(t) => write!(f, "{t:?}"),
+            Operator(t) => write!(f, "{t:?}"),
+            CommandKw(t) => write!(f, "{t:?}"),
+            MenuKw(t) => write!(f, "{t:?}"),
+        }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Keyword {
@@ -284,7 +298,7 @@ impl Keyword {
 
 pub const OPERATOR_COLOR: Style = Style::new().blue();
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Operator {
     Add, Sub,
     Mul, Div, Mod,

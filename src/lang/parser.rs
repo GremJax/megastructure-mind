@@ -55,16 +55,16 @@ pub fn parse_expr(tokens: &mut Tokens, expected: &'static str) -> Result<Expr, P
             parse_expr(tokens, "drone id")?.expect_kind(ExprKind::Number)?
         )),
 
-        Token::Keyword(Keyword::North)      => Expr::Direction(DirectionExpr::World(Direction::North)),
-        Token::Keyword(Keyword::South)      => Expr::Direction(DirectionExpr::World(Direction::South)),
-        Token::Keyword(Keyword::East)       => Expr::Direction(DirectionExpr::World(Direction::East)),
-        Token::Keyword(Keyword::West)       => Expr::Direction(DirectionExpr::World(Direction::West)),
-        Token::Keyword(Keyword::Forward)    => Expr::Direction(DirectionExpr::Relative(Direction::North)),
-        Token::Keyword(Keyword::Backward)   => Expr::Direction(DirectionExpr::Relative(Direction::South)),
-        Token::Keyword(Keyword::Right)      => Expr::Direction(DirectionExpr::Relative(Direction::East)),
-        Token::Keyword(Keyword::Left)       => Expr::Direction(DirectionExpr::Relative(Direction::West)),
-        Token::Keyword(Keyword::Clockwise)  => Expr::Rotation(Rotation::Clockwise),
-        Token::Keyword(Keyword::Widdershins)=> Expr::Rotation(Rotation::Widdershins),
+        Token::Keyword(Keyword::North)       => Expr::Direction(DirectionExpr::World(Direction::North)),
+        Token::Keyword(Keyword::South)       => Expr::Direction(DirectionExpr::World(Direction::South)),
+        Token::Keyword(Keyword::East)        => Expr::Direction(DirectionExpr::World(Direction::East)),
+        Token::Keyword(Keyword::West)        => Expr::Direction(DirectionExpr::World(Direction::West)),
+        Token::Keyword(Keyword::Forward)     => Expr::Direction(DirectionExpr::Relative(Direction::North)),
+        Token::Keyword(Keyword::Backward)    => Expr::Direction(DirectionExpr::Relative(Direction::South)),
+        Token::Keyword(Keyword::Right)       => Expr::Direction(DirectionExpr::Relative(Direction::East)),
+        Token::Keyword(Keyword::Left)        => Expr::Direction(DirectionExpr::Relative(Direction::West)),
+        Token::Keyword(Keyword::Clockwise)   => Expr::Rotation(Rotation::Clockwise),
+        Token::Keyword(Keyword::Widdershins) => Expr::Rotation(Rotation::Widdershins),
 
         Token::Keyword(Keyword::Expr) => Expr::Expr(Box::new(parse_expr(tokens, expected)?)),
         Token::Keyword(Keyword::Inst) => Expr::Instruction(Box::new(parse_instruction(tokens)?)),
@@ -120,8 +120,23 @@ pub fn parse_command(tokens: &mut Tokens) -> Result<Command, ParseError> {
     Ok(cmd)
 }
 
-pub fn parse_full_command(tokens: Vec<Token>) -> Result<Command, ParseError> {
-    let mut tokens = tokens.into_iter().peekable();
+pub fn parse_label(mut tokens: Tokens) -> Result<String, ParseError> {
+    tokens.next();  // Consume label keyword
+
+    let token = next(&mut tokens, "label")?;
+    let Token::String(label) = token else {
+        return Err(ParseError::UnexpectedLabel(token))
+    };
+    
+    // Extra tokens
+    if tokens.peek().is_some() {
+        return Err(ParseError::ExtraTokens(tokens.collect()))
+    }
+
+    Ok(label)
+}
+
+pub fn parse_full_command(mut tokens: Tokens) -> Result<Command, ParseError> {
     let cmd = parse_command(&mut tokens)?;
 
     // Extra tokens
@@ -132,8 +147,7 @@ pub fn parse_full_command(tokens: Vec<Token>) -> Result<Command, ParseError> {
     Ok(cmd)
 }
 
-pub fn parse_full_instruction(tokens: Vec<Token>) -> Result<Instruction, ParseError> {
-    let mut tokens = tokens.into_iter().peekable();
+pub fn parse_full_instruction(mut tokens: Tokens) -> Result<Instruction, ParseError> {
     let inst = parse_instruction(&mut tokens)?;
 
     // Extra tokens
@@ -142,4 +156,28 @@ pub fn parse_full_instruction(tokens: Vec<Token>) -> Result<Instruction, ParseEr
     }
 
     Ok(inst)
+}
+
+#[derive(Debug, Clone)]
+pub enum RoutineLine {
+    Inst(Instruction),
+    Label(String),
+    Empty
+}
+
+pub fn parse_routine_line(str: String) -> Result<RoutineLine, ParseError> {
+    let tokens = lexer::tokenize(str, TokenSpace::Routine);
+    let mut tokens = tokens.into_iter().peekable();
+
+    match tokens.peek() {
+        Some(Token::Keyword(Keyword::Label)) => {
+            let label = parse_label(tokens)?;
+            Ok(RoutineLine::Label(label))
+        }
+        Some(_) => {
+            let inst = parse_full_instruction(tokens)?;
+            Ok(RoutineLine::Inst(inst))
+        }
+        None => Ok(RoutineLine::Empty)
+    }
 }

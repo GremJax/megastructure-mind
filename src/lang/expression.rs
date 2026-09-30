@@ -1,14 +1,16 @@
 use std::fmt::Display;
 
-use crate::{drone::{Direction, Rotation}, lang::{error::ParseError, instruction::Instruction, lexer::Operator, variable::Variable}};
+use serde::{Serialize, Deserialize};
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+use crate::{drone::{Direction, DroneId, Rotation}, gamestate::GameState, lang::{error::{ContextError, ParseError, RuntimeError}, instruction::Instruction, lexer::Operator, routine::JumpDest, variable::{self, VarMemory, Variable}}, terminal::Camera, world::Position};
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum DirectionExpr {
     World(Direction),
     Relative(Direction),
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Expr {
     // Literals
     Bool(bool),
@@ -100,5 +102,133 @@ impl Expr {
 
             _ => false
         }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum EvalExpr {
+    Bool(bool),
+    Number(i32),
+    String(String),
+    Expr(Expr),
+    Instruction(Instruction),
+    Position(Position),
+    Direction(Direction),
+    JumpDest(JumpDest),
+    Drone(DroneId),
+    Item(),
+}
+trait Expect<T> {
+    fn expect(self) -> Result<T, RuntimeError>;
+}
+
+macro_rules! impl_expect {
+    ($ty:ty, $pat:ident) => {
+        impl Expect<$ty> for EvalExpr {
+            fn expect(self) -> Result<$ty, RuntimeError> {
+                use EvalExpr::*;
+                match self {
+                    $pat(val) => Ok(val),
+                    other => Err(RuntimeError::InvalidType(other, ExprKind::$pat))
+                }
+            }
+        }
+    }
+}
+
+impl_expect!(bool, Bool);
+impl_expect!(i32, Number);
+impl_expect!(String, String);
+impl_expect!(DroneId, Drone);
+impl_expect!(Expr, Expr);
+impl_expect!(Instruction, Instruction);
+impl_expect!(JumpDest, JumpDest);
+impl_expect!(Position, Position);
+impl_expect!(Direction, Direction);
+
+#[derive(Clone)]
+pub struct EvalContext<'a> {
+    pub camera: Option<&'a Camera>,
+    pub origin: Option<&'a Position>,
+    pub drone: Option<DroneId>,
+    pub variables: &'a VarMemory,
+}
+impl<'a> EvalContext<'a> {
+    pub fn camera(&self) -> Result<&Camera, RuntimeError> {
+        self.camera.ok_or(RuntimeError::Context(ContextError::Camera))
+    }
+    pub fn origin(&self) -> Result<&Position, RuntimeError> {
+        self.origin.ok_or(RuntimeError::Context(ContextError::Origin))
+    }
+    pub fn drone(&self) -> Result<DroneId, RuntimeError> {
+        self.drone.ok_or(RuntimeError::Context(ContextError::Drone))
+    }
+}
+
+impl GameState {
+    pub fn eval_expr(&self, expr: Expr, context: &EvalContext) -> Result<EvalExpr, crate::command::RuntimeError> {
+        let raw = self.eval_expr_raw(expr, context)?;
+        match raw {
+            EvalExpr::Expr(expr) => self.eval_expr(expr, context),
+            other => Ok(other)
+        }
+    }
+
+    pub fn eval_expr_raw(&self, expr: Expr, context: &EvalContext) -> Result<EvalExpr, crate::command::RuntimeError> {
+        use self::Expr::*;
+        let eval = match expr {
+            Bool(val) => EvalExpr::Bool(val),
+            Number(val) => EvalExpr::Number(val),
+            String(val) => EvalExpr::String(val),
+
+            Direction(val) => {
+                match val {
+                    DirectionExpr::World(dir) => EvalExpr::Direction(dir),
+                    DirectionExpr::Relative(dir) => {
+                        let drone = self.get_drone(context.drone()?)?;
+                        let dir = drone.direction.relative(&dir);
+                        EvalExpr::Direction(dir)
+                    }
+                }
+            }
+            Rotation(rot) => {
+                let drone: &crate::drone::Drone = self.get_drone(context.drone()?)?;
+                let dir = drone.direction.turn(&rot);
+                EvalExpr::Direction(dir)
+            }
+
+            UnOp(expr, op) => todo!(),
+            BinOp(lhs, op, rhs) => todo!(),
+
+            Any => todo!(),
+            None => todo!(),
+
+            Variable(var) => {
+                let (is_global, var) = match *var {
+                    variable::Variable::Global(expr) => (true, self.eval_expr(expr, context)?.expect()?),
+                    variable::Variable::Local(expr) => (false, self.eval_expr(expr, context)?.expect()?),
+                };
+
+                let value = if is_global {
+                    todo!()
+                } else {
+                    context.variables.get(&var).ok_or(RuntimeError::VariableNotFound(var))?
+                };
+
+                EvalExpr::Expr(value.clone())
+            }
+
+            Line(expr) => todo!(),
+            Label(expr) => todo!(),
+            Routine(expr, expr1) => todo!(),
+            
+            Recv(expr) => todo!(),
+
+            Drone(expr) => todo!(),
+
+            Expr(expr) => EvalExpr::Expr(*expr),
+            Instruction(inst) => EvalExpr::Instruction(*inst),
+        };
+        Ok(eval)
     }
 }

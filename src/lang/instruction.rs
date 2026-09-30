@@ -1,6 +1,8 @@
+use serde::{Deserialize, Serialize};
+
 use crate::lang::expression::Expr;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Instruction {
     NoOp, Halt,
     Throw{err: Expr},
