@@ -225,8 +225,91 @@ impl GameState {
                 }
             }
 
-            UnOp(expr, op) => todo!(),
-            BinOp(lhs, op, rhs) => todo!(),
+            UnOp(expr, op) => {
+                let operand = self.eval_expr(*expr, context)?;
+
+                match (operand, op) {
+                    (EvalExpr::Bool(val), Operator::Not) => EvalExpr::Bool(!val),
+
+                    (operand, op) => return Err(RuntimeError::InvalidUnOp(operand, op))
+                }
+            },
+            BinOp(lhs, op, rhs) => {
+                let lhs = self.eval_expr(*lhs, context)?;
+
+                match &lhs {
+                    // Bools
+                    EvalExpr::Bool(elhs) => {
+                        match op {
+                            Operator::Or => {
+                                if !elhs {
+                                    EvalExpr::Bool(false)
+                                } else {
+                                    let rhs = self.eval_expr(*rhs, context)?.expect()?;
+                                    EvalExpr::Bool(rhs)
+                                }   
+                            }
+                            Operator::And => {
+                                if *elhs {
+                                    EvalExpr::Bool(true)
+                                } else {
+                                    let rhs = self.eval_expr(*rhs, context)?.expect()?;
+                                    EvalExpr::Bool(rhs)
+                                }   
+                            }
+                            Operator::Eq => {
+                                let rhs: bool = self.eval_expr(*rhs, context)?.expect()?;
+                                EvalExpr::Bool(*elhs == rhs)  
+                            }
+                            other => {
+                                let rhs = self.eval_expr(*rhs, context)?;
+                                return Err(RuntimeError::InvalidBinOp(lhs, other, rhs))
+                            }
+                        }
+                    }
+
+                    // Strings
+                    EvalExpr::String(elhs) => {
+                        let rhs = self.eval_expr(*rhs, context)?;
+                        let erhs: std::string::String = rhs.clone().expect()?;
+                        
+                        match op {
+                            Operator::Add => {
+                                EvalExpr::String(format!{"{elhs}{erhs}"})
+                            }
+                            other => return Err(RuntimeError::InvalidBinOp(lhs, other, rhs))
+                        }
+                    }
+
+                    // Numbers
+                    EvalExpr::Number(elhs) => {
+                        let rhs = self.eval_expr(*rhs, context)?;
+                        let erhs: i32 = rhs.clone().expect()?;
+
+                        match op {
+                            Operator::Add => EvalExpr::Number(elhs + erhs),
+                            Operator::Sub => EvalExpr::Number(elhs - erhs),
+                            Operator::Mul => EvalExpr::Number(elhs * erhs),
+                            Operator::Div => EvalExpr::Number(elhs / erhs),
+                            Operator::Mod => EvalExpr::Number(elhs % erhs),
+                            
+                            Operator::Eq => EvalExpr::Bool(*elhs == erhs),
+                            Operator::Neq => EvalExpr::Bool(*elhs != erhs),
+                            Operator::Gt => EvalExpr::Bool(*elhs > erhs),
+                            Operator::Gte => EvalExpr::Bool(*elhs >= erhs),
+                            Operator::Lt => EvalExpr::Bool(*elhs < erhs),
+                            Operator::Lte => EvalExpr::Bool(*elhs <= erhs),
+
+                            other => return Err(RuntimeError::InvalidBinOp(lhs, other, rhs))
+                        }
+                    }
+
+                    _ => {
+                        let rhs = self.eval_expr(*rhs, context)?;
+                        return Err(RuntimeError::InvalidBinOp(lhs, op, rhs))
+                    }
+                }
+            }
 
             Any => todo!(),
             None => todo!(),

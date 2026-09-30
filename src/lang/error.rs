@@ -1,6 +1,6 @@
 use std::fmt::Display;
 
-use crate::{error::LookupError, lang::{expression::{EvalExpr, Expr, ExprKind}, lexer::Token}};
+use crate::{error::LookupError, lang::{expression::{EvalExpr, Expr, ExprKind}, lexer::{Operator, Token}}};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ParseError {
@@ -33,6 +33,8 @@ pub enum RuntimeError {
     Context(ContextError),
     Lookup(LookupError),
     InvalidType(EvalExpr, ExprKind),
+    InvalidUnOp(EvalExpr, Operator),
+    InvalidBinOp(EvalExpr, Operator, EvalExpr),
     NoSuchVariable(String),
     Throw(String),
 }
@@ -43,6 +45,8 @@ impl Display for RuntimeError {
             Context(e) => write!(f, "Context error: {e}"),
             Lookup(e) => write!(f, "{e}"),
             InvalidType(got, expected) => write!(f, "Got '{got:?}' where type {expected} was expected"),
+            InvalidUnOp(expr, op) => write!(f, "Operator '{op:?}' can not execute on '{expr:?}'"),
+            InvalidBinOp(lhs, op, rhs) => write!(f, "Operator '{op:?}' can not execute on '{lhs:?}' and '{rhs:?}'"),
             NoSuchVariable(var) => write!(f, "Variable not found: {var}"),
             Throw(e) => write!(f, "Threw: {e}"),
         }
