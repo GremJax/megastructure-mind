@@ -3,7 +3,7 @@ use std::fmt;
 use rand::RngExt;
 use serde::{Deserialize, Serialize};
 
-use crate::{command::{Expression, ItemProvider, ResolvedItem, RuntimeError}, gamestate::{GameState, Routines}, item::ItemStack, routine::{JumpDest, Order, Routine, RoutineId, RoutineVariable, SignalId, VariableDefinitions}, world::Position};
+use crate::{error::Error, gamestate::{GameState, Routines}, item::{ItemStack, ResolvedItem}, lang::{instruction::Instruction, routine::{RoutineId, RoutineLine}, variable::VarMemory}, world::Position};
 
 pub type DroneId = u32;
 pub type DroneGroupId = u32;
@@ -112,26 +112,17 @@ impl fmt::Display for Rotation {
     }
 }
 
-#[derive(Debug, Clone, Eq, PartialEq, Hash, Serialize, Deserialize)]
-pub enum DroneAction {
-    Charge,
-    Use(ItemProvider),
-    PickUp(ItemProvider), 
-    Drop(ItemProvider),
-}
-
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub enum DroneOrder {
-    Routine{routine: RoutineId, line: usize},
-    Order(Order),
+    Routine{routine: RoutineId, line: RoutineLine},
+    Order(Instruction),
     #[default] None
 }
-
-impl Into<Option<(RoutineId, usize)>> for DroneOrder {
-    fn into(self) -> Option<(RoutineId, usize)> {
+impl DroneOrder {
+    pub fn routine(&self) -> Option<usize> {
         match self {
-            DroneOrder::Routine{routine, line} => Some((routine, line)),
-            _ => None,
+            DroneOrder::Routine{routine, ..} => Some(*routine),
+            _ => None
         }
     }
 }
@@ -145,7 +136,7 @@ pub struct Drone {
 
     pub flags: Flag,
     pub order: DroneOrder,
-    pub variables: VariableDefinitions,
+    pub variables: VarMemory,
 
     pub battery: u32,
     pub health: u8,
@@ -191,22 +182,6 @@ impl Drone {
         self.check_flag(FLAG_CANCER)
     }
 
-    pub fn jump(&mut self, dest:JumpDest) -> Result<(), RuntimeError> {
-        let order = match (dest.routine, dest.line) {
-            (Some(routine), Some(line)) => DroneOrder::Routine{routine, line},
-            (Some(routine), None) => DroneOrder::Routine{routine, line:0},
-            (None, Some(line)) => {
-                let DroneOrder::Routine{routine, ..} = &self.order else {
-                    return Err(RuntimeError::NoRoutine(self.id));
-                };
-                DroneOrder::Routine{routine:*routine, line}
-            }
-            (None, None) => DroneOrder::None
-        };
-        self.order = order;
-        Ok(())
-    }
-
     pub fn has_item(&self, item:&ResolvedItem) -> bool {
         let Some(held_item) = &self.held_item else {
             return false
@@ -220,15 +195,8 @@ impl Drone {
         }
     }
 
-    pub fn push(&mut self, var:&RoutineVariable, expr:Expression) -> Result<(), RuntimeError> {
-        if let Some(stack) = self.variables.get_optional(var) {
-            if stack.iter().count() >= DRONE_STACK_SIZE {
-                return Err(RuntimeError::StackOverflow(var.clone()))
-            }
-        }
-
-        self.variables.push(var, expr);
-        Ok(())
+    pub fn routine(&self) -> Result<usize, Error> {
+        self.order.routine().ok_or(Error::NoRoutine(self.id))
     }
 
     pub fn get_symbol(&self) -> char {
@@ -246,4 +214,28 @@ pub struct DroneGroup {
     pub name: String,
     pub id: DroneGroupId,
     pub drone_ids: Vec<DroneId>,
+}
+
+#[derive(Debug, Default, Clone, Copy, Eq, PartialEq, Hash, Serialize, Deserialize)]
+pub enum SignalId {
+    Signal(u32),
+    Drone(DroneId),
+    #[default] Cancer, 
+    None,
+}
+impl std::fmt::Display for SignalId {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        use SignalId::*;
+        match self {
+            Signal(signal) => write!(f,"{}",signal),
+            Drone(id) => write!(f,"ID: {}", id),
+            Cancer => write!(f, "CANCER"),
+            None => write!(f, "No signal"),
+        }
+    }
+}
+impl From<u32> for SignalId {
+    fn from(value: u32) -> Self {
+        SignalId::Signal(value)
+    }
 }

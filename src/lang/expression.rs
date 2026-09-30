@@ -2,7 +2,7 @@ use std::fmt::Display;
 
 use serde::{Serialize, Deserialize};
 
-use crate::{drone::{Direction, DroneId, Rotation}, gamestate::GameState, lang::{error::{ContextError, ParseError, RuntimeError}, instruction::Instruction, lexer::Operator, routine::JumpDest, variable::{self, VarMemory, Variable}}, terminal::Camera, world::Position};
+use crate::{drone::{Direction, DroneId, Rotation}, gamestate::GameState, item::ResolvedItem, lang::{error::{ContextError, ParseError, RuntimeError}, instruction::Instruction, lexer::Operator, routine::JumpDest, variable::{self, VarMemory, Variable}}, terminal::Camera, world::Position};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum DirectionExpr {
@@ -11,6 +11,14 @@ pub enum DirectionExpr {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum PositionExpr {
+    Coord(Position),
+    Cursor,
+    Target(Box<Expr>),
+    Direction(Box<Expr>, Box<Expr>)
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Expr {
     // Literals
     Bool(bool),
@@ -18,6 +26,7 @@ pub enum Expr {
     String(String),
     Direction(DirectionExpr),
     Rotation(Rotation),
+    Position(PositionExpr),
 
     // Operations
     UnOp(Box<Expr>, Operator),
@@ -25,7 +34,7 @@ pub enum Expr {
 
     // Untyped
     Any,
-    None,
+    #[default] None,
     Variable(Box<Variable>),
 
     // Control flow
@@ -105,7 +114,7 @@ impl Expr {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum EvalExpr {
     Bool(bool),
     Number(i32),
@@ -116,9 +125,9 @@ pub enum EvalExpr {
     Direction(Direction),
     JumpDest(JumpDest),
     Drone(DroneId),
-    Item(),
+    Item(ResolvedItem),
 }
-trait Expect<T> {
+pub trait Expect<T> {
     fn expect(self) -> Result<T, RuntimeError>;
 }
 
@@ -145,13 +154,14 @@ impl_expect!(Instruction, Instruction);
 impl_expect!(JumpDest, JumpDest);
 impl_expect!(Position, Position);
 impl_expect!(Direction, Direction);
+impl_expect!(ResolvedItem, Item);
 
-#[derive(Clone)]
+#[derive(Clone, Default)]
 pub struct EvalContext<'a> {
     pub camera: Option<&'a Camera>,
     pub origin: Option<&'a Position>,
     pub drone: Option<DroneId>,
-    pub variables: &'a VarMemory,
+    pub variables: VarMemory,
 }
 impl<'a> EvalContext<'a> {
     pub fn camera(&self) -> Result<&Camera, RuntimeError> {
@@ -166,15 +176,16 @@ impl<'a> EvalContext<'a> {
 }
 
 impl GameState {
-    pub fn eval_expr(&self, expr: Expr, context: &EvalContext) -> Result<EvalExpr, crate::command::RuntimeError> {
+    pub fn eval_expr(&self, expr: Expr, context: &EvalContext) -> Result<EvalExpr, RuntimeError> {
         let raw = self.eval_expr_raw(expr, context)?;
         match raw {
+            // Recursively evaluate nested lazy expressions
             EvalExpr::Expr(expr) => self.eval_expr(expr, context),
             other => Ok(other)
         }
     }
 
-    pub fn eval_expr_raw(&self, expr: Expr, context: &EvalContext) -> Result<EvalExpr, crate::command::RuntimeError> {
+    pub fn eval_expr_raw(&self, expr: Expr, context: &EvalContext) -> Result<EvalExpr, RuntimeError> {
         use self::Expr::*;
         let eval = match expr {
             Bool(val) => EvalExpr::Bool(val),
@@ -196,6 +207,23 @@ impl GameState {
                 let dir = drone.direction.turn(&rot);
                 EvalExpr::Direction(dir)
             }
+            Position(pos) => {
+                match pos {
+                    PositionExpr::Coord(pos) => EvalExpr::Position(pos),
+                    PositionExpr::Cursor => EvalExpr::Position(context.camera()?.cursor.clone()),
+                    PositionExpr::Target(expr) => {
+                        let id = self.eval_expr(*expr, context)?.expect()?;
+                        let drone = self.get_drone(id)?;
+                        EvalExpr::Position(drone.pos.clone())
+                    }
+                    PositionExpr::Direction(dir, distance) => {
+                        let dir = self.eval_expr(*dir, context)?.expect()?;
+                        let distance = self.eval_expr(*distance, context)?.expect()?;
+                        let origin = context.origin()?;
+                        EvalExpr::Position(origin.direction(dir, distance))
+                    }
+                }
+            }
 
             UnOp(expr, op) => todo!(),
             BinOp(lhs, op, rhs) => todo!(),
@@ -212,10 +240,9 @@ impl GameState {
                 let value = if is_global {
                     todo!()
                 } else {
-                    context.variables.get(&var).ok_or(RuntimeError::VariableNotFound(var))?
+                    context.variables.get(&var).ok_or(RuntimeError::NoSuchVariable(var))?
                 };
-
-                EvalExpr::Expr(value.clone())
+                value.clone()
             }
 
             Line(expr) => EvalExpr::JumpDest(JumpDest::Line(Expect::<i32>::expect(self.eval_expr(*expr, context)?)? as usize)),

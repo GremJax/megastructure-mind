@@ -5,7 +5,7 @@ use rand::{RngExt, SeedableRng, rngs::SmallRng};
 use ratatui::style::{Color, Style};
 use serde::{Deserialize, Serialize};
 
-use crate::{command::{CommandId, RuntimeError::{self, MissingAttribute}}, drone::DroneId, event::{EventKind, MessageLines}, gamestate::{GameState, Registry, RegistryError}, item, serialize::{self, SaveError}, world::Position};
+use crate::{drone::DroneId, error::Error, event::{EventKind, MessageLines}, gamestate::{GameState, Registry, RegistryError}, item, lang::command::CommandId, serialize::{self, SaveError}, world::Position};
 
 pub enum ItemError {
     NoSuchItem(ItemId),
@@ -32,6 +32,12 @@ pub struct ItemStack {
 
     //#[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub attributes: Vec<ItemAttribute>,
+}
+
+#[derive(Debug, Clone, Eq, Hash, PartialEq, Serialize, Deserialize)]
+pub struct ResolvedItem {
+    pub id: Option<ItemId>,
+    pub count: Option<u32>,
 }
 
 #[derive(Debug, Clone, Eq, PartialEq, Hash, Serialize, Deserialize)]
@@ -193,7 +199,7 @@ pub struct ItemUseContext {
     pub position: Position,
 }
 
-pub type ItemEvent = fn(&mut GameState, &ItemUseContext) -> Result<(), RuntimeError>;
+pub type ItemEvent = fn(&mut GameState, &ItemUseContext) -> Result<(), Error>;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Item {
@@ -245,7 +251,7 @@ impl Default for Item {
     }
 }
 
-pub fn use_data_log(game_state: &mut GameState, context: &ItemUseContext) -> Result<(), RuntimeError> {
+pub fn use_data_log(game_state: &mut GameState, context: &ItemUseContext) -> Result<(), Error> {
 
     for attribute in &context.item_stack.attributes {
         match attribute {
@@ -267,20 +273,20 @@ pub fn use_data_log(game_state: &mut GameState, context: &ItemUseContext) -> Res
         }
     }
 
-    Err(MissingAttribute(context.item_stack.clone(), "DATA LOG".into()))
+    Err(Error::MissingAttribute(context.item_stack.clone(), "DATA LOG".into()))
 }
 
 impl Registry {
 
-    pub fn item_from_name(&self, name:&str) -> Result<ItemId, RuntimeError> {
+    pub fn item_from_name(&self, name:&str) -> Result<ItemId, Error> {
         self.items.iter()
             .find(|(_,i)| i.name == name)
             .map(|(id,_)| *id)
-            .ok_or(RuntimeError::NameNotFound(name.into()))
+            .ok_or(Error::Registry(RegistryError::NoSuchItemName(name.into())))
     }
 
-    pub fn get_item(&self, item_id: &ItemId) -> Result<&Item, RuntimeError> {
-        self.items.get(item_id).ok_or(RuntimeError::Registry(RegistryError::NoSuchItem(*item_id)))
+    pub fn get_item(&self, item_id: &ItemId) -> Result<&Item, Error> {
+        self.items.get(item_id).ok_or(Error::Registry(RegistryError::NoSuchItemId(*item_id)))
     }
 
     pub fn register_item(&mut self, item: Item) -> ItemId {

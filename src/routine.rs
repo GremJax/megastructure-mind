@@ -791,27 +791,3 @@ impl GameState {
         Ok(res)
     }
 }
-
-#[derive(Debug, Default, Clone, Copy, Eq, PartialEq, Hash, Serialize, Deserialize)]
-pub enum SignalId {
-    Signal(u32),
-    Drone(DroneId),
-    #[default] Cancer, 
-    None,
-}
-impl Display for SignalId {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        use SignalId::*;
-        match self {
-            Signal(signal) => write!(f,"{}",signal),
-            Drone(id) => write!(f,"ID: {}", id),
-            Cancer => write!(f, "CANCER"),
-            None => write!(f, "No signal"),
-        }
-    }
-}
-impl From<u32> for SignalId {
-    fn from(value: u32) -> Self {
-        SignalId::Signal(value)
-    }
-}

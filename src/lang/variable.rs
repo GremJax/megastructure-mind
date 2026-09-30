@@ -1,6 +1,6 @@
 use serde::{Serialize, Deserialize};
 
-use crate::{lang::expression::Expr};
+use crate::{lang::expression::{Expr, EvalExpr}};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Variable {
@@ -11,18 +11,18 @@ pub enum Variable {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct VarStack {
     pub name: String,
-    pub stack: Vec<Expr>,
+    pub stack: Vec<EvalExpr>,
 }
 impl VarStack {
     pub fn len(&self) -> usize {
         self.stack.len()
     }
 
-    pub fn get(&self) -> Option<&Expr> {
+    pub fn get(&self) -> Option<&EvalExpr> {
         self.stack.last()
     }
 
-    pub fn push(&mut self, value: Expr) -> usize {
+    pub fn push(&mut self, value: EvalExpr) -> usize {
         self.stack.push(value);
         self.stack.len()
     }
@@ -32,7 +32,7 @@ impl VarStack {
         self.stack.len()
     }
 
-    pub fn set(&mut self, value: Expr) {
+    pub fn set(&mut self, value: EvalExpr) {
         if let Some(last) = self.stack.last_mut() {
             *last = value;
         } else {
@@ -41,7 +41,7 @@ impl VarStack {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct VarMemory {
     pub stacks: Vec<VarStack>,
 }
@@ -69,12 +69,12 @@ impl VarMemory {
         self.get_stack_mut(var).unwrap()
     }
 
-    pub fn push(&mut self, var: &String, value: Expr) {
+    pub fn push(&mut self, var: &String, value: EvalExpr) {
         let stack = self.get_stack_or_new(var);
         let _size = stack.push(value);
     }
 
-    pub fn set(&mut self, var: &String, value: Expr) {
+    pub fn set(&mut self, var: &String, value: EvalExpr) {
         let stack = self.get_stack_or_new(var);
         stack.set(value);
     }
@@ -92,7 +92,7 @@ impl VarMemory {
         }
     }
 
-    pub fn get(&self, var: &String) -> Option<&Expr> {
+    pub fn get(&self, var: &String) -> Option<&EvalExpr> {
         let stack = self.get_stack(var)?;
         stack.get()
     }

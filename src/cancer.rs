@@ -1,22 +1,21 @@
 use rand::{RngExt, rngs::SmallRng};
 
-use crate::{command::{DirectionProvider, ItemProvider, JumpDestProvider, PositionProvider, RuntimeError}, drone::{self, Drone, DroneAction, DroneId, DroneOrder, Rotation}, gamestate::GameState, pos, routine::{JumpDest, Order, Routine, RoutineId, SignalId}, world::Position};
+use crate::{drone::{self, Direction, Drone, DroneId, DroneOrder, Rotation, SignalId}, gamestate::GameState, lang::{expression::{DirectionExpr, Expr, PositionExpr}, instruction::Instruction, routine::{JumpDest, Routine, RoutineId}}, pos, world::Position};
 
 impl GameState {
     pub fn generate_cancer_routine(&mut self, rng: &mut SmallRng) -> RoutineId {
-        let mut orders = Vec::new();
+        let mut instructions = Vec::new();
         let order_count = rng.random_range(5..20);
         
         for _ in 0..order_count {
-            orders.push(random_cancer_order(rng));
+            instructions.push(random_cancer_order(rng));
         }
-        orders.push(Order::Jump(JumpDestProvider::Dest(JumpDest{routine:None, line:Some(0)})));
+        instructions.push(Instruction::Jump{dest: Expr::Line(Box::new(Expr::Number(0)))});
 
         let id = self.cancer_routines.len() as RoutineId;
         let routine = Routine {
             id,
-            name: "Cancer".into(),
-            orders,
+            instructions,
             labels: vec![]
         };
         
@@ -36,17 +35,27 @@ impl GameState {
     }
 }
 
-pub fn random_cancer_order(rng: &mut SmallRng) -> Order {
+pub fn random_cancer_order(rng: &mut SmallRng) -> Instruction {
     const NUM_ORDERS: i32 = 8;
     match rng.random_range(0..NUM_ORDERS) {
-        0 => Order::Move(PositionProvider::DirVec(pos!(0, 1))),
-        1 => Order::Move(PositionProvider::DirVec(pos!(0, -1))),
-        2 => Order::Turn(DirectionProvider::Rotation(Rotation::Clockwise)),
-        3 => Order::Turn(DirectionProvider::Rotation(Rotation::Widdershins)),
-        4 => Order::Act(DroneAction::PickUp(ItemProvider::All)),
-        5 => Order::Act(DroneAction::Drop(ItemProvider::All)),
-        6 => Order::Act(DroneAction::Use(ItemProvider::All)),
+        0 => Instruction::Move{
+            pos: Expr::Position(PositionExpr::Direction(
+                Box::new(Expr::Direction(DirectionExpr::Relative(Direction::North))), 
+                Box::new(Expr::Number(1))
+            ))
+        },
+        1 => Instruction::Move{
+            pos: Expr::Position(PositionExpr::Direction(
+                Box::new(Expr::Direction(DirectionExpr::Relative(Direction::South))), 
+                Box::new(Expr::Number(1))
+            ))
+        },
+        2 => Instruction::Turn{ dir: Expr::Rotation(Rotation::Clockwise) },
+        3 => Instruction::Turn{ dir: Expr::Rotation(Rotation::Widdershins) },
+        4 => Instruction::PickUp{ item: Expr::Any },
+        5 => Instruction::Drop{ item: Expr::Any },
+        6 => Instruction::Use{ item: Expr::Any },
         
-        _ => Order::NoOp
+        _ => Instruction::NoOp
     }
 }

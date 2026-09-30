@@ -346,12 +346,6 @@ impl fmt::Display for ItemProvider {
     }
 }
 
-#[derive(Debug, Clone, Eq, Hash, PartialEq, Serialize, Deserialize)]
-pub struct ResolvedItem {
-    pub id: Option<ItemId>,
-    pub count: Option<u32>,
-}
-
 #[derive(Debug, Clone, Eq, PartialEq, Serialize, Deserialize)]
 pub enum Condition {
     LT(NumberProvider, NumberProvider),
@@ -1951,75 +1945,5 @@ impl GameState {
         string.add_raw("ORD: Drone orders\nEXPR: Expression for args\nCMD: Terminal command\nRTN: Routine command");
 
         Ok(string)
-    }
-}
-
-pub type CommandId = u32;
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub enum CommandDefKind {
-    Command,
-    Order,
-    Expression,
-    Routine,
-}
-impl CommandDefKind {
-    pub fn msg(&self) -> String {
-        use CommandDefKind::*;
-        match self {
-            Command => "CMD",
-            Order => "ORD",
-            Expression => "EXPR",
-            Routine => "RTN",
-        }.into()
-    }
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct CommandDef {
-    pub name: String,
-    pub description: String,
-    pub kind: CommandDefKind,
-}
-
-impl Registry {
-    pub fn command_from_name(&self, name:&str) -> Result<CommandId, RuntimeError> {
-        self.commands.iter()
-            .find(|(_,i)| i.name == name)
-            .map(|(id,_)| *id)
-            .ok_or(RuntimeError::NameNotFound(name.into()))
-    }
-
-    pub fn get_command(&self, id: &CommandId) -> Result<&CommandDef, RuntimeError> {
-        self.commands.get(id).ok_or(RuntimeError::Registry(RegistryError::NoSuchCommand(*id)))
-    }
-
-    pub fn register_command(&mut self, command: CommandDef) -> CommandId {
-        let id = self.commands.len() as CommandId;
-        self.commands.insert(id, command);
-        id
-    }
-
-    pub fn deserialize_commands(&mut self) -> Result<(), SaveError> {
-        let saved: serialize::SaveVec<CommandDef> = serialize::deserialize(serialize::DATA_DIR, "command", SerializeKind::TOML)?;
-
-        for command in saved.data {
-            self.register_command(command);
-        }
-        Ok(())
-    }
-
-    pub fn init_commands(&mut self) -> Result<(), SaveError> {
-        self.deserialize_commands()?;
-        
-        //use CommandDefKind::*;
-
-        //let _help = self.register_command(CommandDef{
-        //    name: "help".into(),
-        //    description: "display this message".into(),
-        //    kind: Command,
-        //});
-
-        Ok(())
     }
 }

@@ -4,30 +4,30 @@ use std::{cmp::max, collections::{HashMap, HashSet}};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    command::{CommandDef, CommandId, EvaluateContext, Expression, PositionProvider, RuntimeError}, 
-    drone::{Drone, DroneAction, DroneGroup, DroneGroupId, DroneId, DroneOrder, FLAG_PAUSED}, 
-    event::{Event, EventKind}, 
-    item::{Inventory, Item, ItemId, ItemStack}, pos, 
-    recipe::{Recipe, RecipeId}, 
-    routine::{Order, OrderStatus, Routine, RoutineId, SignalId}, 
-    serialize::{map_as_values, map_as_vec}, 
-    terminal::{Camera, UiState}, 
-    world::{self, ChunkPos, Position, Tile, World},
+    drone::{Drone, DroneGroup, DroneGroupId, DroneId, DroneOrder, FLAG_PAUSED, SignalId}, error::{Error, LookupError}, event::{Event, EventKind}, item::{Inventory, Item, ItemId, ItemStack}, lang::{command::{CommandDef, CommandId}, expression::{Expr, EvalExpr, PositionExpr}, routine::{Routine, RoutineId}, variable::VarMemory}, pos, recipe::{Recipe, RecipeId}, serialize::{map_as_values, map_as_vec}, terminal::{Camera, UiState}, world::{self, ChunkPos, Position, Tile, World},
 };
 
 #[derive(Debug, Clone)]
 pub enum RegistryError {
-    NoSuchItem(ItemId),
-    NoSuchRecipe(RecipeId),
-    NoSuchCommand(CommandId),
+    NoSuchItemId(ItemId),
+    NoSuchItemName(String),
+
+    NoSuchRecipeId(RecipeId),
+    NoSuchRecipeName(String),
+
+    NoSuchCommandId(CommandId),
+    NoSuchCommandName(String),
 }
 impl fmt::Display for RegistryError {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         use RegistryError::*;
         match self {
-            NoSuchItem(id) => write!(f, "NO SUCH ITEM ID: {}", id),
-            NoSuchRecipe(id) => write!(f, "NO SUCH RECIPE ID: {}", id),
-            NoSuchCommand(id) => write!(f, "NO SUCH COMMAND ID: {}", id),
+            NoSuchItemId(n) => write!(f, "Item '{n}' does not exist"),
+            NoSuchItemName(n) => write!(f, "Item '{n}' does not exist"),
+            NoSuchRecipeId(n) => write!(f, "Recipe '{n}' does not exist"),
+            NoSuchRecipeName(n) => write!(f, "Recipe '{n}' does not exist"),
+            NoSuchCommandId(n) => write!(f, "Command '{n}' does not exist"),
+            NoSuchCommandName(n) => write!(f, "Command '{n}' does not exist"),
         }
     }
 }
@@ -43,7 +43,7 @@ pub struct Signal {
 #[derive(Debug)]
 pub struct ErrorAlert {
     pub id: DroneId,
-    pub error: RuntimeError,
+    pub error: Error,
 }
 
 #[derive(Debug)]
@@ -79,8 +79,8 @@ impl Default for Registry {
 pub struct GameState {
     pub world: World,
 
-    pub camera_target: PositionProvider,
-    pub cursor_target: PositionProvider,
+    pub camera_target: Expr,
+    pub cursor_target: Expr,
     
     #[serde(skip)]
     pub registry: Registry,
@@ -114,7 +114,7 @@ pub struct GameState {
     #[serde(skip)]
     pub editing_routine: Option<RoutineId>,
 
-    pub named_inputs: HashMap<String, Expression>,
+    pub globals: VarMemory,
     pub known_commands: Vec<CommandId>,
 
     #[serde(skip)]
@@ -127,7 +127,7 @@ pub type Routines = HashMap<RoutineId, Routine>;
 
 impl GameState {
 
-    pub fn init(&mut self) -> Result<(), RuntimeError> {
+    pub fn init(&mut self) -> Result<(), Error> {
         self.pos_to_drone.clear();
 
         let drones: Vec<(u32, Position)> = self.drones.values()
@@ -155,8 +155,8 @@ impl GameState {
 
         GameState{
             world, registry,
-            camera_target: PositionProvider::Cursor,
-            cursor_target: PositionProvider::Coord(pos!(0,0)),
+            camera_target: Expr::Position(PositionExpr::Cursor),
+            cursor_target: Expr::Position(PositionExpr::Coord(pos!(0,0))),
             ..Default::default()
         }
     }
@@ -191,7 +191,7 @@ impl GameState {
         for event in events {
             let res = event.execute(self, ui, camera);
             match res {
-                Ok(OrderStatus::Working) => {
+                Ok(crate::lang::instruction::ExecStatus::Working) => {
                     self.events.entry(self.tick + 1).or_insert_with(Vec::new).push(event);
                 }
                 _ => {}
@@ -307,14 +307,14 @@ impl GameState {
         result
     }
 
-    pub fn check_destination(&self, pos:&Position) -> Result<(), RuntimeError> {
+    pub fn check_destination(&self, pos:&Position) -> Result<(), Error> {
         match self.world.get_tile(pos) {
-            Tile::Wall => Err(RuntimeError::DestinationWall(pos.clone())),
+            Tile::Wall => Err(Error::DestinationWall(pos.clone())),
             _ => Ok(())
         }
     }
 
-    pub fn update_pos_to_drone(&mut self, id:DroneId, pos:&Position) -> Result<(), RuntimeError> {
+    pub fn update_pos_to_drone(&mut self, id:DroneId, pos:&Position) -> Result<(), Error> {
         let old_pos = self.get_drone(id)?.pos.clone();
         
         if let Some(set) = self.pos_to_drone.get_mut(&old_pos) {
@@ -328,7 +328,7 @@ impl GameState {
         Ok(())
     }
 
-    pub fn try_move(&mut self, id: DroneId, pos:Position) -> Result<(), RuntimeError> {
+    pub fn try_move(&mut self, id: DroneId, pos:Position) -> Result<(), Error> {
         self.check_destination(&pos)?;
 
         self.update_pos_to_drone(id, &pos)?;
@@ -352,17 +352,7 @@ impl GameState {
         Ok(())
     }
 
-    pub fn get_order(&self, routine_id: RoutineId, line:usize, cancer:bool) -> Result<Order, RuntimeError> {
-        let routine = if cancer {
-            self.cancer_routines.get(&routine_id).unwrap()
-        } else {
-            self.get_routine(routine_id)?
-        };
-        let line = routine.orders.get(line).ok_or(RuntimeError::OOB(routine_id, line))?.clone();
-        Ok(line)
-    }
-
-    pub fn tick_drone(&mut self, id: DroneId, camera:&mut Camera) -> Result<(), RuntimeError>{
+    pub fn tick_drone(&mut self, id: DroneId, camera:&mut Camera) -> Result<(), Error>{
         let drone = self.drones.get(&id).unwrap();
         if drone.check_flag(FLAG_PAUSED) { return Ok(()) }
 
@@ -372,60 +362,8 @@ impl GameState {
                 self.send_signal(signal, &pos, 5);
             }
         }
-        let drone = self.drones.get(&id).unwrap();
 
-        let order = match drone.order.clone() {
-            DroneOrder::None => return Ok(()),
-            DroneOrder::Routine{routine, line} => self.get_order(routine, line, drone.is_cancer())?,
-            DroneOrder::Order(order) => order
-        };
-
-        let context = EvaluateContext {
-            camera: Some(camera),
-            origin: Some(&drone.pos.clone()),
-            drone: Some(id),
-            variables: drone.variables.clone(),
-        };
-
-        let result = self.execute_order(&order, &context);
-        match result {
-            Ok(OrderStatus::Break) => {
-                let drone = self.get_drone_mut(id)?;
-                drone.order = DroneOrder::None
-            }, 
-            Ok(OrderStatus::Completed) => {
-                let drone = self.get_drone(id)?;
-                if let DroneOrder::Routine{routine, line} = &drone.order {
-
-                    let routine = if drone.is_cancer() {
-                        self.cancer_routines.get(routine).unwrap()
-                    } else {
-                        self.get_routine(*routine)?
-                    };
-
-
-                    if line + 1 >= routine.orders.len() {
-                        let drone = self.get_drone_mut(id)?;
-                        drone.order = DroneOrder::None
-
-                    } else {
-                        // Inc line
-                        let drone = self.get_drone_mut(id)?;
-                        match &mut drone.order {
-                            DroneOrder::Routine{line, ..} => *line += 1,
-                            _ => unreachable!()
-                        }
-                    }
-                } else {
-                    let drone = self.get_drone_mut(id)?;
-                    drone.order = DroneOrder::None
-                }
-            }
-            Err(err) => return Err(err),
-            _ => {}
-        }
-
-        Ok(())
+        self.execute_drone(id, camera)
     }
 
     pub fn does_drone_exist(&self, pos:&Position) -> bool {
@@ -455,29 +393,29 @@ impl GameState {
         id
     }
 
-    pub fn get_drone(&self, id:DroneId) -> Result<&Drone, RuntimeError> {
-        self.drones.get(&id).ok_or(RuntimeError::NoSuchDrone(id))
+    pub fn get_drone(&self, id:DroneId) -> Result<&Drone, LookupError> {
+        self.drones.get(&id).ok_or(LookupError::NoSuchDrone(id))
     }
-    pub fn get_drone_mut(&mut self, id:DroneId) -> Result<&mut Drone, RuntimeError> {
-        self.drones.get_mut(&id).ok_or(RuntimeError::NoSuchDrone(id))
-    }
-
-    pub fn get_routine(&self, id:RoutineId) -> Result<&Routine, RuntimeError> {
-        self.routines.get(&id).ok_or(RuntimeError::NoSuchRoutine(id))
-    }
-    pub fn get_routine_mut(&mut self, id:RoutineId) -> Result<&mut Routine, RuntimeError> {
-        self.routines.get_mut(&id).ok_or(RuntimeError::NoSuchRoutine(id))
+    pub fn get_drone_mut(&mut self, id:DroneId) -> Result<&mut Drone, LookupError> {
+        self.drones.get_mut(&id).ok_or(LookupError::NoSuchDrone(id))
     }
 
-    pub fn get_group(&self, id:DroneGroupId) -> Result<&DroneGroup, RuntimeError> {
-        self.drone_groups.get(&id).ok_or(RuntimeError::NoSuchGroup(id))
+    pub fn get_routine(&self, id:RoutineId) -> Result<&Routine, LookupError> {
+        self.routines.get(&id).ok_or(LookupError::NoSuchRoutine(id))
     }
-    pub fn get_group_mut(&mut self, id:DroneGroupId) -> Result<&mut DroneGroup, RuntimeError> {
-        self.drone_groups.get_mut(&id).ok_or(RuntimeError::NoSuchGroup(id))
+    pub fn get_routine_mut(&mut self, id:RoutineId) -> Result<&mut Routine, LookupError> {
+        self.routines.get_mut(&id).ok_or(LookupError::NoSuchRoutine(id))
     }
 
-    pub fn get_named_input(&self, name:&String) -> Result<&Expression, RuntimeError> {
-        self.named_inputs.get(name).ok_or(RuntimeError::NameNotFound(name.clone()))
+    pub fn get_group(&self, id:DroneGroupId) -> Result<&DroneGroup, LookupError> {
+        self.drone_groups.get(&id).ok_or(LookupError::NoSuchGroup(id))
+    }
+    pub fn get_group_mut(&mut self, id:DroneGroupId) -> Result<&mut DroneGroup, LookupError> {
+        self.drone_groups.get_mut(&id).ok_or(LookupError::NoSuchGroup(id))
+    }
+
+    pub fn get_global(&self, var:&String) -> Result<&EvalExpr, LookupError> {
+        self.globals.get(var).ok_or(LookupError::NoSuchGlobal(var.clone()))
     }
 
     pub fn create_routine(&mut self) -> RoutineId {
@@ -487,9 +425,9 @@ impl GameState {
         id
     }
 
-    pub fn delete_routine(&mut self, id:RoutineId) -> Result<(), RuntimeError> {
+    pub fn delete_routine(&mut self, id:RoutineId) -> Result<(), LookupError> {
         if !self.routines.contains_key(&id) {
-            return Err(RuntimeError::NoSuchRoutine(id));
+            return Err(LookupError::NoSuchRoutine(id));
         }
         self.routines.remove(&id);
         Ok(())

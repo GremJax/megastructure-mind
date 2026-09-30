@@ -1,5 +1,10 @@
 use crate::{drone::{Direction, Rotation}, lang::{
-    error::ParseError, expression::{DirectionExpr, Expr, ExprKind}, instruction::{Command, Instruction}, lexer::{self, Keyword, Token, TokenSpace, Tokens}, variable::Variable
+    error::ParseError, 
+    expression::{DirectionExpr, Expr, ExprKind}, 
+    command::Command, 
+    instruction::{Instruction}, 
+    lexer::{self, Keyword, Token, TokenSpace, Tokens}, 
+    variable::Variable
 }};
 
 fn next(tokens: &mut Tokens, expected: &'static str) -> Result<Token, ParseError> {
@@ -159,25 +164,25 @@ pub fn parse_full_instruction(mut tokens: Tokens) -> Result<Instruction, ParseEr
 }
 
 #[derive(Debug, Clone)]
-pub enum RoutineLine {
+pub enum ParsedRoutineLine {
     Inst(Instruction),
     Label(String),
     Empty
 }
 
-pub fn parse_routine_line(str: String) -> Result<RoutineLine, ParseError> {
+pub fn parse_routine_line(str: String) -> Result<ParsedRoutineLine, ParseError> {
     let tokens = lexer::tokenize(str, TokenSpace::Routine);
     let mut tokens = tokens.into_iter().peekable();
 
     match tokens.peek() {
         Some(Token::Keyword(Keyword::Label)) => {
             let label = parse_label(tokens)?;
-            Ok(RoutineLine::Label(label))
+            Ok(ParsedRoutineLine::Label(label))
         }
         Some(_) => {
-            let inst = parse_full_instruction(tokens)?;
-            Ok(RoutineLine::Inst(inst))
+            let inst: Instruction = parse_full_instruction(tokens)?;
+            Ok(ParsedRoutineLine::Inst(inst))
         }
-        None => Ok(RoutineLine::Empty)
+        None => Ok(ParsedRoutineLine::Empty)
     }
 }

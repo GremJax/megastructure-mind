@@ -29,6 +29,15 @@ impl Position {
         Position{x:self.x + amount, y:self.y}
     }
 
+    pub const fn direction(&self, direction: Direction, amount:i32) -> Position {
+        match direction {
+            Direction::North => self.up(amount),
+            Direction::South => self.down(amount),
+            Direction::East => self.right(amount),
+            Direction::West => self.left(amount),
+        }
+    }
+
     pub const fn forward(&self, direction: &Direction, distance: i32) -> Position {
         direction.forward(self, distance)
     }

@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::lang::expression::Expr;
+use crate::{drone::{Drone, DroneId, DroneOrder}, error::Error, gamestate::GameState, item::{ItemStack, ItemUseContext, ResolvedItem}, lang::{error::RuntimeError, expression::{EvalContext, Expect, Expr}, routine::{JumpDest, RoutineId, RoutineLine}}, pos, world::{Position, Tile}};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Instruction {
@@ -16,11 +16,405 @@ pub enum Instruction {
 
     Send{freq: Expr, value: Expr},
 
+    PickUp{item: Expr},
+    Drop{item: Expr},
+    Use{item: Expr},
+    Charge,
+
     Turn{dir: Expr},
     Move{pos: Expr},
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Command {
-    OrderDrone{drone: Expr, inst: Instruction},
+pub enum ExecStatus {
+    Done,
+    Working,
+}
+
+impl GameState {
+    pub fn get_inst(&self, rtn: RoutineId, line: RoutineLine) -> Result<&Instruction, Error> {
+        let routine = self.get_routine(rtn)?;
+        routine.inst(line)
+    }
+
+    pub fn execute_drone(&mut self, id: DroneId, camera: &mut crate::terminal::Camera) -> Result<(), Error> {
+        let drone = self.drones.get(&id).unwrap();
+
+        let inst = match &drone.order {
+            DroneOrder::None => return Ok(()),
+            DroneOrder::Routine{routine, line} => self.get_inst(*routine, *line)?,
+            DroneOrder::Order(inst) => inst
+        };
+
+        let context = EvalContext {
+            camera: Some(camera),
+            origin: Some(&drone.pos.clone()),
+            drone: Some(id),
+            variables: drone.variables.clone(),
+        };
+
+        let result = self.execute_inst(inst.clone(), &context);
+        match result {
+            Ok(ExecStatus::Done) => {
+                let drone = self.get_drone(id)?;
+                if let DroneOrder::Routine{routine, line} = &drone.order {
+
+                    let routine = if drone.is_cancer() {
+                        self.cancer_routines.get(routine).unwrap()
+                    } else {
+                        self.get_routine(*routine)?
+                    };
+
+                    if line + 1 >= routine.instructions.len() {
+                        let drone = self.get_drone_mut(id)?;
+                        drone.order = DroneOrder::None;
+
+                    } else {
+                        // Inc line
+                        let drone = self.get_drone_mut(id)?;
+                        match &mut drone.order {
+                            DroneOrder::Routine{line, ..} => *line += 1,
+                            _ => unreachable!()
+                        }
+                    }
+                } else {
+                    let drone = self.get_drone_mut(id)?;
+                    drone.order = DroneOrder::None
+                }
+            }
+            Err(err) => return Err(err),
+            _ => {}
+        }
+
+        Ok(())
+    }
+
+    pub fn jump_drone(&mut self, id: DroneId, dest: JumpDest) -> Result<(), Error> {
+        let drone = self.get_drone_mut(id)?;
+        match dest {
+            JumpDest::Line(line) => {
+                let routine = drone.routine()?;
+                drone.order = DroneOrder::Routine{ routine, line };
+            },
+            JumpDest::Label(label) => {
+                let routine = drone.routine()?;
+                let line = self.get_routine(routine)?.line_of(label)?;
+                let drone = self.get_drone_mut(id)?;
+                drone.order = DroneOrder::Routine{ routine, line };
+            },
+            JumpDest::Routine(routine, line) => {
+                let line = line.unwrap_or(0);
+                drone.order = DroneOrder::Routine{ routine, line };
+            },
+        }
+        Ok(())
+    }
+
+    pub fn execute_inst(&mut self, inst: Instruction, context: &EvalContext) -> Result<ExecStatus, Error> {
+        let id = context.drone()?;
+        let drone = self.get_drone(id)?.clone();
+        
+        use Instruction::*;
+        let res = match inst {
+            Halt => {
+                let drone = self.get_drone_mut(context.drone()?)?;
+                drone.order = DroneOrder::None;
+                ExecStatus::Done
+            }
+            NoOp => ExecStatus::Done,
+
+            Set{ var, value } => {
+                let var = self.eval_expr(var, context)?.expect()?;
+                let value = self.eval_expr_raw(value, context)?;
+                let drone = self.get_drone_mut(context.drone()?)?;
+                drone.variables.set(&var, value);
+                ExecStatus::Done
+            }
+            Push{ var, value } => {
+                let var = self.eval_expr(var, context)?.expect()?;
+                let value = self.eval_expr_raw(value, context)?;
+                let drone = self.get_drone_mut(context.drone()?)?;
+                drone.variables.push(&var, value);
+                ExecStatus::Done
+            }
+            Pop{ var } => {
+                let var = self.eval_expr(var, context)?.expect()?;
+                let drone = self.get_drone_mut(context.drone()?)?;
+                drone.variables.pop(&var);
+                ExecStatus::Done
+            }
+
+            Jump{ dest } => {
+                let dest: JumpDest = self.eval_expr(dest, context)?.expect()?;
+                self.jump_drone(context.drone()?, dest)?;
+                ExecStatus::Done
+            }
+            If{ cond, dest } => {
+                let cond = self.eval_expr(cond, context)?.expect()?;
+                if cond {
+                    let dest: JumpDest = self.eval_expr(dest, context)?.expect()?;
+                    self.jump_drone(context.drone()?, dest)?;
+                }
+                ExecStatus::Done
+            },
+            
+            // Send{ freq, value } => {
+            //     let freq = self.eval_expr(freq, context)?.expect()?;
+            //     let value = self.eval_expr(value, context)?.expect()?;
+            //     let origin = context.origin()?;
+
+            //     for tile in self.get_tiles_in_radius(&drone.pos, 3) {
+            //         self.send_signal(signal.clone(), &tile, 10);
+            //     }
+            //     ExecStatus::Done
+            // },
+            // Broadcast(signal) => {
+            //     let signal = self.evaluate_signal(signal, context)?;
+            //     let drone = self.get_drone_mut(context.drone()?)?;
+            //     drone.casting_signal = signal;
+            //     ExecStatus::Done
+            // },
+
+            Move{ pos } => {
+                let target: Position = self.eval_expr(pos, context)?.expect()?;
+
+                // Move x
+                let res_x = if target.x > drone.pos.x {
+                    Some(self.try_move(id, pos!(drone.pos.x + 1, drone.pos.y)))
+                } else if target.x < drone.pos.x {
+                    Some(self.try_move(id, pos!(drone.pos.x - 1, drone.pos.y)))
+                } else { None };
+
+                // Move y
+                let drone_pos = self.get_drone(id)?.pos.clone();
+                let res_y = if target.y > drone_pos.y {
+                    Some(self.try_move(id, pos!(drone_pos.x, drone_pos.y + 1)))
+                } else if target.y < drone.pos.y {
+                    Some(self.try_move(id, pos!(drone_pos.x, drone_pos.y - 1)))
+                } else { None };
+
+                // If both obstructed, cry out in pain
+                match (res_x, res_y) {
+                    (None, Some(Err(err))) | (Some(Err(err)), None) |
+                    (Some(Err(err)), Some(Err(_))) => {
+                        return Err(err)
+                    }
+                    _ => {}
+                }
+
+                let drone_pos = self.get_drone(id)?.pos.clone();
+                if target == drone_pos {
+                    let drone = self.get_drone_mut(id)?;
+                    drone.target_pos = None;
+
+                    ExecStatus::Done
+                } else {
+                    ExecStatus::Working
+                }
+            }
+            Turn{ dir } => {
+                let dir = self.eval_expr(dir, context)?.expect()?;
+                let drone = self.get_drone_mut(id)?;
+                drone.direction = dir;
+                ExecStatus::Done
+            }
+
+            // Wait(_, end) => {
+            //     if *end < self.tick {
+            //         ExecStatus::Done
+            //     } else {
+            //         ExecStatus::Working
+            //     }
+            // },
+
+            Charge => {
+                let adjacent = vec![
+                    drone.pos.clone(),
+                    drone.pos.up(1),
+                    drone.pos.down(1),
+                    drone.pos.left(1),
+                    drone.pos.right(1),
+                ];
+                let mut found = Vec::new();
+                let mut count = 1;
+
+                for pos in adjacent {
+                    match self.pos_to_drone.get(&pos) {
+                        None => continue,
+                        Some(set) => {
+                            for id in set {
+                                if *id == drone.id { continue }
+                                found.push(*id);
+                                count += 1;
+                            }
+                        }
+                    }
+                }
+
+                if count == 1 { 
+                    return Ok(ExecStatus::Done) 
+                }
+
+                let battery = drone.battery / count;
+                let remainder = drone.battery % count;
+
+                for id in found {
+                    let drone = self.get_drone_mut(id)?;
+                    drone.battery += battery
+                }
+
+                let self_drone = self.get_drone_mut(drone.id)?;
+                self_drone.battery = battery + remainder;
+
+                ExecStatus::Done
+            }
+            Drop{item} => {
+                let Some(held_item) = &drone.held_item else {
+                    return Ok(ExecStatus::Done)
+                };
+                
+                let item: ResolvedItem = self.eval_expr(item, context)?.expect()?;
+                
+                let to_drop = match (item.id, item.count) {
+                    (None, None) => held_item,
+                    (Some(id), None) => 
+                        if held_item.id == id {
+                            held_item
+                        } else { return Ok(ExecStatus::Done) }
+                    (None, Some(count)) => &ItemStack{id:held_item.id, count:held_item.count.max(count), ..Default::default()},
+                    (Some(id), Some(count)) => 
+                        if held_item.id == id {
+                            &ItemStack{id:held_item.id, count:held_item.count.max(count), ..Default::default()}
+                        } else { return Ok(ExecStatus::Done) }
+                };
+
+                // Add to world
+                let tile = self.world.get_tile(&drone.pos).clone();
+                match tile {
+                    Tile::Ground => {
+                        // Drop item on ground
+                        self.put_item_on_ground(&drone.pos, &to_drop);
+                    }
+                    _ => return Err(Error::DestinationFull(drone.pos))
+                }
+
+                // Add to item override
+                self.world.set_changed(&drone.pos);
+
+                // Remove from drone
+                let drone = self.get_drone_mut(id)?;
+                if to_drop.count >= held_item.count {
+                    drone.held_item = None
+                } else {
+                    drone.held_item.as_mut().unwrap().count -= to_drop.count
+                }
+
+                ExecStatus::Done
+            }
+            PickUp{item} => {
+                
+                let item: ResolvedItem = self.eval_expr(item, context)?.expect()?;
+
+                // Get world inventory
+                let tile = self.world.get_tile(&drone.pos).clone();
+                let inventory = match tile {
+                    Tile::Ground => {
+                        let Some(inv) = self.world.chunks.items.get_mut(&drone.pos) else {
+                            return Ok(ExecStatus::Done)
+                        };
+                        inv
+                    }
+                    _ => return Ok(ExecStatus::Done)
+                };
+                if inventory.items.is_empty() {
+                    return Ok(ExecStatus::Done)
+                }
+
+                let mut to_pickup = match (item.id, drone.held_item) {
+                    (None, None) => {
+                        inventory.items.first().unwrap().clone()
+                    }
+                    (Some(id), None) => {
+                        if let Some(item) = inventory.items.iter().find(|i|i.id == id) {
+                            item.clone()
+                        } else { return Ok(ExecStatus::Done) }
+                    }
+                    (None, Some(held)) => {
+                        if let Some(item) = inventory.items.iter().find(|i|i.id == held.id) {
+                            item.clone()
+                        } else { return Ok(ExecStatus::Done) }
+                    }
+                    (Some(id), Some(held)) => {
+                        if id != held.id {
+                            return Ok(ExecStatus::Done)
+                        }
+                        
+                        if let Some(item) = inventory.items.iter().find(|i|i.id == id) {
+                            item.clone()
+                        } else { return Ok(ExecStatus::Done) }
+                    }
+                };
+
+                // Limit count
+                if let Some(count) = item.count {
+                    to_pickup = ItemStack{count:to_pickup.count.max(count), ..to_pickup};
+                }
+
+                // Remove from inventory
+                inventory.remove(&to_pickup);
+
+                // Add to item override
+                self.world.set_changed(&drone.pos);
+
+                // Add to drone
+                let drone = self.get_drone_mut(id)?;
+                match &mut drone.held_item {
+                    None => drone.held_item = Some(to_pickup),
+                    Some(inv) => inv.count += to_pickup.count,
+                }
+
+                ExecStatus::Done
+            }
+            Use{item} => {
+                let ordered_item: ResolvedItem = self.eval_expr(item, context)?.expect()?;
+                let Some(held_item) = &drone.held_item else {
+                    return Ok(ExecStatus::Done)
+                };
+
+                let to_use = match (ordered_item.id, ordered_item.count) {
+                    (None, None) => held_item,
+                    (Some(id), None) => 
+                        if held_item.id == id {
+                            held_item
+                        } else { return Ok(ExecStatus::Done) }
+                    (None, Some(count)) => &ItemStack{id:held_item.id, count:held_item.count.max(count), ..Default::default()},
+                    (Some(id), Some(count)) => 
+                        if held_item.id == id {
+                            &ItemStack{id:held_item.id, count:held_item.count.max(count), ..Default::default()}
+                        } else { return Ok(ExecStatus::Done) }
+                };
+                
+                let item = self.registry.get_item(&to_use.id)?;
+
+                if let Some(event) = item.event_use {
+                    let context = ItemUseContext {
+                        item_stack: to_use.clone(),
+                        drone_id: drone.id,
+                        position: drone.pos,
+                    };
+
+                    event(self, &context)?;
+                }
+                
+                ExecStatus::Done
+            },
+
+            Throw{ err } => {
+                let error = self.eval_expr(err, context)?.expect()?;
+                return Err(Error::Runtime(RuntimeError::Throw(error)))
+            }
+            
+            _ => todo!(), 
+        };
+        Ok(res)
+    }
 }

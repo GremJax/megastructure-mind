@@ -1,7 +1,7 @@
 use ratatui::{style::{Color, Style}, text::{Line, Span}};
 use serde::{Deserialize, Serialize};
 
-use crate::{command::RuntimeError, gamestate::{GameState, Tick}, routine::OrderStatus, terminal::{Camera, Lines, UiState}, world::{self, ChunkPos}};
+use crate::{error::Error, gamestate::{GameState, Tick}, lang::instruction::ExecStatus, terminal::{Camera, Lines, UiState}, world::{self, ChunkPos}};
 
 #[derive(Debug, Clone, Default, Eq, PartialEq, Hash, Serialize, Deserialize)]
 pub struct MessageSpan {
@@ -84,13 +84,13 @@ pub struct Event {
 }
 
 impl Event {
-    pub fn execute(&self, game_state: &mut GameState, ui: &mut UiState, camera: &mut Camera) -> Result<OrderStatus, RuntimeError> {
+    pub fn execute(&self, game_state: &mut GameState, ui: &mut UiState, camera: &mut Camera) -> Result<ExecStatus, Error> {
         use EventKind::*;
         match &self.kind {
             ShowMessage(message) => {
                 ui.message_index = 0;
                 ui.message = message.clone();
-                Ok(OrderStatus::Completed)
+                Ok(ExecStatus::Done)
             },
             RevealMap(chunk_pos) => {
                 let chunk = game_state.world.chunks.loaded.get(&chunk_pos).unwrap();
@@ -98,14 +98,14 @@ impl Event {
                 
                 if idx >= chunk.tiles.len() { 
                     game_state.world.known_chunks.insert(chunk_pos.clone(), world::KnownChunk::Full);
-                    return Ok(OrderStatus::Completed) 
+                    return Ok(ExecStatus::Done) 
                 }
 
                 let relative = world::index_pos(idx);
                 let pos = world::relative_to_world(&relative, &chunk_pos);
                 game_state.world.know_tile(pos);
 
-                Ok(OrderStatus::Working)
+                Ok(ExecStatus::Working)
             }
         }
     }

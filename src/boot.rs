@@ -5,7 +5,7 @@ use rand::{SeedableRng, rngs::SmallRng};
 use ratatui::{Frame, layout::{Constraint, Direction, Layout, Rect}, style::{Color, Stylize}, widgets::{Block, Borders, Paragraph}};
 use serde::{Deserialize, Serialize};
 
-use crate::{command::{self, ParseError, RuntimeError, StringProvider}, event::{EventKind, MessageSpan}, gamestate::GameState, item::{Inventory, ItemAttribute, ItemStack}, pos, serialize::SaveError, terminal, world::{self, ChunkPos, Position}};
+use crate::{event::{EventKind, MessageSpan}, gamestate::GameState, item::{Inventory, ItemAttribute, ItemStack}, pos, serialize::SaveError, terminal, world::{self, ChunkPos, Position}};
 
 #[derive(Default)]
 pub struct BootConfig {

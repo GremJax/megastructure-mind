@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::{command::RuntimeError, gamestate::{Registry, RegistryError, Tick}, item::{ItemAttribute, ItemId, ItemStack}, serialize::{self, SaveError, SerializeKind}};
+use crate::{error::Error, gamestate::{Registry, RegistryError, Tick}, item::{ItemAttribute, ItemId, ItemStack}, lang::error::RuntimeError, serialize::{self, SaveError, SerializeKind}};
 
 pub type RecipeId = u32;
 
@@ -30,15 +30,15 @@ pub struct Recipe {
 
 impl Registry {
 
-    pub fn recipe_from_name(&self, name:&str) -> Result<RecipeId, RuntimeError> {
+    pub fn recipe_from_name(&self, name:&str) -> Result<RecipeId, Error> {
         self.recipes.iter()
             .find(|(_,i)| i.name == name)
             .map(|(id,_)| *id)
-            .ok_or(RuntimeError::NameNotFound(name.into()))
+            .ok_or(Error::Registry(RegistryError::NoSuchRecipeName(name.into())))
     }
     
-    pub fn get_recipe(&self, recipe_id: &RecipeId) -> Result<&Recipe, RuntimeError> {
-        self.recipes.get(recipe_id).ok_or(RuntimeError::Registry(RegistryError::NoSuchRecipe(*recipe_id)))
+    pub fn get_recipe(&self, recipe_id: &RecipeId) -> Result<&Recipe, Error> {
+        self.recipes.get(recipe_id).ok_or(Error::Registry(RegistryError::NoSuchRecipeId(*recipe_id)))
     }
 
     pub fn register_recipe(&mut self, recipe: Recipe) -> RecipeId {

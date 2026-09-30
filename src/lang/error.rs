@@ -1,6 +1,6 @@
 use std::fmt::Display;
 
-use crate::lang::{expression::{EvalExpr, Expr, ExprKind}, lexer::Token};
+use crate::{error::LookupError, lang::{expression::{EvalExpr, Expr, ExprKind}, lexer::Token}};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ParseError {
@@ -28,27 +28,37 @@ impl Display for ParseError {
 }
 impl std::error::Error for ParseError {}
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug)]
 pub enum RuntimeError {
     Context(ContextError),
+    Lookup(LookupError),
     InvalidType(EvalExpr, ExprKind),
-    VariableNotFound(String),
+    NoSuchVariable(String),
+    Throw(String),
 }
 impl Display for RuntimeError {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         use RuntimeError::*;
         match self {
             Context(e) => write!(f, "Context error: {e}"),
+            Lookup(e) => write!(f, "{e}"),
             InvalidType(got, expected) => write!(f, "Got '{got:?}' where type {expected} was expected"),
-            VariableNotFound(var) => write!(f, "Variable not found: {var}"),
+            NoSuchVariable(var) => write!(f, "Variable not found: {var}"),
+            Throw(e) => write!(f, "Threw: {e}"),
         }
     }
 }
 impl std::error::Error for RuntimeError {}
 
-impl From<RuntimeError> for crate::command::RuntimeError {
-    fn from(err: RuntimeError) -> Self {
-        crate::command::RuntimeError::Runtime(err)
+impl From<LookupError> for RuntimeError {
+    fn from(e: LookupError) -> Self {
+        Self::Lookup(e)
+    }
+}
+
+impl From<ContextError> for RuntimeError {
+    fn from(e: ContextError) -> Self {
+        Self::Context(e)
     }
 }
 
@@ -69,8 +79,3 @@ impl Display for ContextError {
     }
 }
 impl std::error::Error for ContextError {}
-impl From<ContextError> for RuntimeError {
-    fn from(err: ContextError) -> Self {
-        Self::Context(err)
-    }
-} 

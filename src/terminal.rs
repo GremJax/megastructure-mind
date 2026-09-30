@@ -4,7 +4,7 @@ use crossterm::{event::{self, Event, KeyCode, KeyEventKind, KeyModifiers}, execu
 use ratatui::{Frame, Terminal, layout::{Constraint, Direction, Layout, Rect}, prelude::CrosstermBackend, style::{Color, Style, Stylize}, text::{Line, Span, Text}, widgets::{Block, Borders, Paragraph, Wrap}
 };
 
-use crate::{audio, command::{self, EvaluateContext, PositionProvider, ViewCommand}, drone::{Drone, DroneOrder}, event::MessageLines, gamestate::{ErrorAlert, GameState}, item, pos, routine::{Routine, SignalId}, world::{self, Position, Tile, World}};
+use crate::{audio, drone::{Drone, DroneOrder}, event::MessageLines, gamestate::{ErrorAlert, GameState}, item, lang::expression::{EvalContext, Expect, Expr, PositionExpr}, pos, world::{self, Position, Tile, World}};
 
 pub struct Camera {
     pub position: Position,
@@ -248,19 +248,19 @@ fn left_side_keys(key: KeyCode, shift: bool, ctrl: bool, camera: &mut Camera, ui
 
         KeyCode::Left => {
             let new_pos = pos!(camera.cursor.x - speed, camera.cursor.y);
-            game_state.cursor_target = PositionProvider::Coord(new_pos);
+            game_state.cursor_target = Expr::Position(PositionExpr::Coord(new_pos));
         }
         KeyCode::Right => {
             let new_pos = pos!(camera.cursor.x + speed, camera.cursor.y);
-            game_state.cursor_target = PositionProvider::Coord(new_pos);
+            game_state.cursor_target = Expr::Position(PositionExpr::Coord(new_pos));
         }
         KeyCode::Up => {
             let new_pos = pos!(camera.cursor.x, camera.cursor.y - speed);
-            game_state.cursor_target = PositionProvider::Coord(new_pos);
+            game_state.cursor_target = Expr::Position(PositionExpr::Coord(new_pos));
         }
         KeyCode::Down => {
             let new_pos = pos!(camera.cursor.x, camera.cursor.y + speed);
-            game_state.cursor_target = PositionProvider::Coord(new_pos);
+            game_state.cursor_target = Expr::Position(PositionExpr::Coord(new_pos));
         }
 
         KeyCode::Backspace | KeyCode::Char('w') if ctrl => {
@@ -350,17 +350,17 @@ fn handle_input(camera: &mut Camera, ui: &mut UiState, game_state:&mut GameState
     }
 
     // Update cursor pos
-    let context = EvaluateContext{
+    let context = EvalContext{
         camera: Some(&camera), origin: Some(&camera.cursor), ..Default::default()
     };
-    let new_cursor = game_state.evaluate_pos(&game_state.cursor_target, &context).unwrap();
+    let new_cursor = game_state.eval_expr(game_state.cursor_target.clone(), &context).unwrap().expect().unwrap();
     camera.cursor = new_cursor;
     
     // Update camera pos
-    let context = EvaluateContext{
+    let context = EvalContext{
         camera: Some(&camera), origin: Some(&camera.position), ..Default::default()
     };
-    let new_camera = game_state.evaluate_pos(&game_state.camera_target, &context).unwrap();
+    let new_camera = game_state.eval_expr(game_state.camera_target.clone(), &context).unwrap().expect().unwrap();
     camera.position = new_camera;
 
     Ok(())

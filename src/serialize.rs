@@ -165,8 +165,8 @@ impl HasId for crate::drone::DroneGroup {
         self.id
     }
 }
-impl HasId for crate::routine::Routine {
-    type Id = crate::routine::RoutineId;
+impl HasId for crate::lang::routine::Routine {
+    type Id = crate::lang::routine::RoutineId;
     fn id(&self) -> Self::Id {
         self.id
     }
