@@ -1,3 +1,7 @@
+use ratatui::{style::Style, text::Span};
+
+use crate::{gamestate::GameState, terminal::Camera};
+
 fn char_to_byte_idx(s: &str, char_idx: usize) -> usize {
     s.char_indices()
         .nth(char_idx)
@@ -144,7 +148,14 @@ pub struct EditTextSingle {
     pub cursor: usize,
     pub content: EditText,
 }
-impl EditTextSingle {
+impl EditTextSingle { 
+    pub fn new(content: &String) -> Self {
+        Self {
+            cursor: 0,
+            content: EditText { content: content.clone() }
+        }
+    }
+
     pub fn char_at(&self, idx: usize) -> Option<char> {
         self.content.char_at(idx)
     }
@@ -297,5 +308,164 @@ impl EditTextLines {
         let mut cursor_x = self.cursor_x;
         self.line_mut().insert_str(str, &mut cursor_x);
         self.cursor_x = cursor_x;
+    }
+}
+
+pub type ScreenBuilder = dyn Fn(&SidebarState, &GameState, &Camera) -> Screen;
+
+pub struct SidebarState {
+    screen: Box<ScreenBuilder>,
+    pub cursor: usize,
+    pub editing_text: Option<EditTextSingle>
+}
+impl SidebarState {
+    pub fn set_screen_builder(&mut self, screen: impl Fn(&SidebarState, &GameState, &Camera) -> Screen + 'static) {
+        self.screen = Box::new(screen);
+        self.cursor = 0;
+    }
+
+    pub fn build_screen(&self, game_state: &GameState, camera: &Camera) -> Screen {
+        (self.screen)(self, game_state, camera)
+    }
+
+    pub fn select(&mut self, game_state: &mut GameState, screen: &Screen) {
+        let selectable = screen.selectable_at(self.cursor);
+        (selectable.select_fn)(&selectable.content, game_state, self)
+    }
+
+    pub fn move_cursor(&mut self, next: bool, screen: &Screen) {
+        if next && self.cursor < screen.num_selectable_components() {
+            self.cursor += 1
+        } else if !next && self.cursor > 0 {
+            self.cursor -= 1
+        }
+    }
+}
+
+pub type SelectFn = dyn Fn(&String, &mut GameState, &mut SidebarState);
+
+pub struct SelectableSpan {
+    pub content: String,
+    pub unselected_style: Style,
+    pub selected_style: Style,
+    pub select_fn: Box<SelectFn>,
+}
+impl SelectableSpan {
+    pub fn new(content: &str, unselected_style: Style, selected_style: Style, select: impl Fn(&String, &mut GameState, &mut SidebarState) + 'static) -> Self {
+        Self {
+            content: format!("{content}"),
+            unselected_style, selected_style,
+            select_fn: Box::new(select)
+        }
+    }
+}
+
+pub struct StaticSpan {
+    pub content: String,
+    pub style: Style
+}
+impl StaticSpan {
+    pub fn new(content: &str, style: Style) -> Self {
+        Self {
+            content: format!("{content}"),
+            style
+        }
+    }
+}
+
+pub enum ScreenComponent {
+    Static(StaticSpan),
+    Selectable(SelectableSpan),
+    Editable(SelectableSpan),
+}
+impl ScreenComponent {
+    pub fn to_span(&self, index: &mut usize, cursor: usize) -> Span<'_> {
+        match self {
+            Self::Static(span) => Span::styled(&span.content, span.style),
+            Self::Selectable(span) => {
+                let style = if *index == cursor {
+                    span.selected_style
+                } else {
+                    span.unselected_style
+                };
+                *index += 1;
+                Span::styled(&span.content, style)
+            }
+            _ => todo!()
+        }
+    }
+}
+
+pub struct Screen {
+    pub lines: Vec<Vec<ScreenComponent>>,
+}
+impl Screen {
+    pub fn num_selectable_components(&self) -> usize {
+        self.lines.iter()
+            .flat_map(|l| l.iter())
+            .filter(|c| !matches!(c, ScreenComponent::Static(_)))
+            .count()
+    }
+
+    pub fn selectable_at(&self, cursor: usize) -> &SelectableSpan {
+        self.lines.iter()
+            .flat_map(|l| l.iter())
+            .filter_map(|c| match c { 
+                ScreenComponent::Editable(comp) => Some(comp),
+                _ => None
+            })
+            .nth(cursor)
+            .expect("Cursor out of bounds")
+    }
+
+    pub fn to_spans(&self, cursor: usize) -> Vec<Vec<Span<'_>>> {
+        let mut i  = 0usize;
+        self.lines.iter()
+            .map(|l| {
+                l.iter()
+                    .map(|s| s.to_span(&mut i, cursor))
+                    .collect()
+            })
+            .collect()
+    }
+}
+
+macro_rules! span {
+    ($content:expr) => {
+        span!($content, Style::new())
+    };
+    ($content:expr, $style:expr) => {
+        ScreenComponent::Static(StaticSpan::new(&$content, $style))
+    };
+    (select $content:expr, $ustyle:expr, $sstyle:expr, $sfn:expr) => {
+        ScreenComponent::Selectable(SelectableSpan::new(&$content, $ustyle, $sstyle, $sfn))
+    }
+}
+
+fn globals_screen_builder() -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen {
+    |_,_,_| todo!()
+}
+
+fn data_screen_builder() -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen {
+    |sb, gs, cam| { 
+        let mut lines = Vec::new();
+
+        lines.push(vec![ span!(format!("Cursor: ({}, {})", cam.cursor.x, cam.cursor.y)) ]);
+        
+        let chunk_pos = crate::world::world_to_chunk(&cam.cursor);
+        lines.push(vec![ span!(format!("Chunk: ({}, {})", chunk_pos.x, chunk_pos.y)) ]);
+        
+        let tile = gs.get_tile_type(&cam.cursor);
+        lines.push(vec![ span!(format!("Tile: {tile}")) ]);
+
+        lines.push(vec![]);
+
+        lines.push(vec![ 
+            span!(select format!("Globals"), Style::new().yellow(), Style::new().white().on_yellow(), |_, _, sb| {
+                sb.set_screen_builder(globals_screen_builder())
+            })
+        ]);
+
+        Screen { lines }
     }
 }

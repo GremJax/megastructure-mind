@@ -4,7 +4,7 @@ use crossterm::{event::{self, Event, KeyCode, KeyEventKind, KeyModifiers}, execu
 use ratatui::{Frame, Terminal, layout::{Constraint, Direction, Layout, Rect}, prelude::CrosstermBackend, style::{Color, Style, Stylize}, text::{Line, Span, Text}, widgets::{Block, Borders, Paragraph, Wrap}
 };
 
-use crate::{audio, drone::{Drone, DroneOrder}, event::MessageLines, gamestate::{ErrorAlert, GameState}, item, lang::expression::{EvalContext, Expect, Expr, PositionExpr}, pos, world::{self, Position, Tile, World}};
+use crate::{audio, drone::{Drone, DroneOrder, SignalId}, event::MessageLines, gamestate::{ErrorAlert, GameState}, item, lang::{expression::{EvalContext, Expect, Expr, PositionExpr}, routine::Routine}, pos, world::{self, Position, Tile, World}};
 
 pub struct Camera {
     pub position: Position,
@@ -161,32 +161,32 @@ fn update_game(game_state:&mut GameState, ui_state:&mut UiState, camera:&mut Cam
     game_state.process_events(ui_state, camera);
 }
 
-fn try_autocomplete(ui: &mut UiState, game_state: &GameState) {
-    let command = &mut ui.command;
+// fn try_autocomplete(ui: &mut UiState, game_state: &GameState) {
+//     let command = &mut ui.command;
 
-    let Some(prefix) = command.split_whitespace().last() else {
-        *command = ui.last_command.clone();
-        return;
-    };
+//     let Some(prefix) = command.split_whitespace().last() else {
+//         *command = ui.last_command.clone();
+//         return;
+//     };
 
-    // Find matches
-    let mut matches= command::COMMAND_KEYWORDS
-        .iter().copied()
-        .chain(game_state.named_inputs.iter().map(|(s,_)| s.as_str()))
-        .filter(|s| s.starts_with(prefix));
+//     // Find matches
+//     let mut matches= command::COMMAND_KEYWORDS
+//         .iter().copied()
+//         .chain(game_state.named_inputs.iter().map(|(s,_)| s.as_str()))
+//         .filter(|s| s.starts_with(prefix));
 
-    let Some(first_match) = matches.next() else {
-        return;
-    };
+//     let Some(first_match) = matches.next() else {
+//         return;
+//     };
 
-    // Only autocomplete if there is exactly one match.
-    if matches.next().is_none() {
-        let start = command.len() - prefix.len();
-        command.truncate(start);
-        command.push_str(first_match);
-        command.push(' ');
-    }
-}
+//     // Only autocomplete if there is exactly one match.
+//     if matches.next().is_none() {
+//         let start = command.len() - prefix.len();
+//         command.truncate(start);
+//         command.push_str(first_match);
+//         command.push(' ');
+//     }
+// }
 
 fn char_to_byte_idx(s: &str, char_idx: usize) -> usize {
     s.char_indices()
@@ -627,10 +627,10 @@ fn get_stats<'a>(
     stats.add_styled("NAMES:", Style::default().white().on_yellow());
     stats.next_line();
 
-    for (name, expr) in &game_state.named_inputs {
-        stats.add_color(format!("{}: {}", name, expr), Color::Yellow);
-        stats.next_line();
-    }
+    // for (name, expr) in &game_state.named_inputs {
+    //     stats.add_color(format!("{}: {}", name, expr), Color::Yellow);
+    //     stats.next_line();
+    // }
 
     if let Some(drones) = game_state.pos_to_drone.get(&camera.cursor) {
         stats.next_line();
@@ -639,18 +639,18 @@ fn get_stats<'a>(
 
         for id in drones {
             let Ok(drone) = game_state.get_drone(*id) else { continue };
-            let order_message = match &drone.order {
-                DroneOrder::None => format!("No order"),
-                DroneOrder::Order(order) => {
-                    format!("Order: {}", order)
-                }
-                DroneOrder::Routine{routine, line} => {
-                    let order = game_state.get_order(*routine, *line, drone.is_cancer()).unwrap();
-                    format!("Order: {}", order)
-                }
-            };
-            stats.add_raw(format!("Drone {}: {}", id, order_message));
-            stats.next_line();  
+            // let order_message = match &drone.order {
+            //     DroneOrder::None => format!("No order"),
+            //     DroneOrder::Order(order) => {
+            //         format!("Order: {}", order)
+            //     }
+            //     DroneOrder::Routine{routine, line} => {
+            //         let order = game_state.get_order(*routine, *line, drone.is_cancer()).unwrap();
+            //         format!("Order: {}", order)
+            //     }
+            // };
+            // stats.add_raw(format!("Drone {}: {}", id, order_message));
+            // stats.next_line();  
 
             if let Some(item) = &drone.held_item {
                 let item_name = &game_state.registry.get_item(&item.id).unwrap().name;
@@ -695,16 +695,16 @@ fn get_routine_string(
 ) -> Lines<'_> {
     let mut string = Lines::new();
 
-    for (index, order) in routine.orders.iter().enumerate() {
-        if let Some(label) = routine.get_line_label(&index) {
-            string.add_color(format!("{}:", label), Color::Yellow);
-            string.next_line();
-        }
+    // for (index, order) in routine.orders.iter().enumerate() {
+    //     if let Some(label) = routine.get_line_label(&index) {
+    //         string.add_color(format!("{}:", label), Color::Yellow);
+    //         string.next_line();
+    //     }
 
-        string.add_raw(format!("{}: ", index));
-        string.add_all(order.get_span());
-        string.next_line();
-    }
+    //     string.add_raw(format!("{}: ", index));
+    //     string.add_all(order.get_span());
+    //     string.next_line();
+    // }
 
     string.add(Span::raw("\nCommands: Finish, Add [order], Replace [index] [order], Remove [index?], Insert [index?] [order]\n"));
 
@@ -727,75 +727,75 @@ fn get_drone_order_string<'a>(
         game_state.get_routine(routine).unwrap()
     };
 
-    for (index, order) in routine.orders.iter().enumerate() {
-        if let Some(label) = routine.get_line_label(&index) {
-            string.add_color(format!("{}:", label), Color::Yellow);
-            string.next_line();
-        }
+    // for (index, order) in routine.orders.iter().enumerate() {
+    //     if let Some(label) = routine.get_line_label(&index) {
+    //         string.add_color(format!("{}:", label), Color::Yellow);
+    //         string.next_line();
+    //     }
 
-        if index == line {
-            string.add(Span::raw(">"))
-        } else {
-            string.add(Span::raw(" "))
-        }
+    //     if index == line {
+    //         string.add(Span::raw(">"))
+    //     } else {
+    //         string.add(Span::raw(" "))
+    //     }
 
-        string.add_raw(format!("{}: ", index));
-        string.add_all(order.get_span());
-        string.next_line();
-    }
+    //     string.add_raw(format!("{}: ", index));
+    //     string.add_all(order.get_span());
+    //     string.next_line();
+    // }
 
     string
 }
 
-fn draw_sidebar(
-    frame: &mut Frame,
-    area: Rect,
-    game_state: &GameState,
-    camera: &Camera,
-    ui: &mut UiState,
-) {
-    let (title, string) = match ui.view_panel {
-        ViewCommand::Default => ("Data".into(), get_stats(game_state, camera)),
-        ViewCommand::Routine(id) => {
-            let routine = game_state.get_routine(id).ok().unwrap();
-            (format!("Routine {}", id), get_routine_string(routine))
-        }
-        ViewCommand::DroneOrder(id) => {
-            let drone = game_state.get_drone(id).ok().unwrap();
-            (format!("Drone {}", id), get_drone_order_string(game_state, drone))
-        }
-        ViewCommand::Help => ("Help".into(), game_state.get_help().unwrap()),
-    };
+// fn draw_sidebar(
+//     frame: &mut Frame,
+//     area: Rect,
+//     game_state: &GameState,
+//     camera: &Camera,
+//     ui: &mut UiState,
+// ) {
+//     // let (title, string) = match ui.view_panel {
+//     //     ViewCommand::Default => ("Data".into(), get_stats(game_state, camera)),
+//     //     ViewCommand::Routine(id) => {
+//     //         let routine = game_state.get_routine(id).ok().unwrap();
+//     //         (format!("Routine {}", id), get_routine_string(routine))
+//     //     }
+//     //     ViewCommand::DroneOrder(id) => {
+//     //         let drone = game_state.get_drone(id).ok().unwrap();
+//     //         (format!("Drone {}", id), get_drone_order_string(game_state, drone))
+//     //     }
+//     //     ViewCommand::Help => ("Help".into(), game_state.get_help().unwrap()),
+//     // };
 
-    //let width = area.width as usize;
-    //let height = area.height as i32;
+//     //let width = area.width as usize;
+//     //let height = area.height as i32;
 
-    //let lines: usize = string.split('\n').map(|s| s.chars().count() / width + 1).sum();
-    //let max_scroll = ((lines as i32) - height).max(0);
+//     //let lines: usize = string.split('\n').map(|s| s.chars().count() / width + 1).sum();
+//     //let max_scroll = ((lines as i32) - height).max(0);
 
-    //string += format!("scroll:{}", ui.sidebar_scroll).as_str();
-    // Max sidebar scroll with line count
-    //ui.sidebar_scroll = ui.sidebar_scroll.min(max_scroll as u16);
+//     //string += format!("scroll:{}", ui.sidebar_scroll).as_str();
+//     // Max sidebar scroll with line count
+//     //ui.sidebar_scroll = ui.sidebar_scroll.min(max_scroll as u16);
 
-    let color = if matches!(ui.side, SelectedSide::Right) {
-        Color::White
-    } else {
-        Color::Green
-    };
+//     let color = if matches!(ui.side, SelectedSide::Right) {
+//         Color::White
+//     } else {
+//         Color::Green
+//     };
 
-    frame.render_widget(
-        Paragraph::new(string.into_text())
-        .wrap(Wrap { trim: false })
-        .scroll((ui.sidebar_scroll, 0))
-        .block(
-            Block::default()
-                .title(title)
-                .fg(color)
-                .borders(Borders::ALL)
-        ),
-        area,
-    );
-}
+//     frame.render_widget(
+//         Paragraph::new(string.into_text())
+//         .wrap(Wrap { trim: false })
+//         .scroll((ui.sidebar_scroll, 0))
+//         .block(
+//             Block::default()
+//                 .title(title)
+//                 .fg(color)
+//                 .borders(Borders::ALL)
+//         ),
+//         area,
+//     );
+// }
 
 fn draw_message(
     frame: &mut Frame,
