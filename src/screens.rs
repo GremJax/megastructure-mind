@@ -1,6 +1,6 @@
 use ratatui::style::Style;
 
-use crate::{display::*, drone::DroneId, gamestate::GameState, lang::lexer::{STYLE_ITEM, STYLE_WORLD}, terminal::Camera, world::Tile};
+use crate::{display::*, drone::DroneId, gamestate::GameState, item::ItemId, lang::{expression::{Expr, PositionExpr}, lexer::{STYLE_ITEM, STYLE_WORLD}, routine::RoutineId}, terminal::Camera, world::Tile};
 
 macro_rules! span {
     ($content:expr) => {
@@ -10,7 +10,7 @@ macro_rules! span {
         ScreenComponent::Static(StaticSpan::new($content, $style))
     };
     (select $content:expr, $ustyle:expr, $sstyle:expr, $sfn:expr) => {
-        ScreenComponent::Selectable(SelectableSpan::new($content, $ustyle, $sstyle, $sfn))
+        ScreenComponent::Selectable(SelectableSpan::new($content, $ustyle, $sstyle, Box::new($sfn)))
     }
 }
 
@@ -18,8 +18,40 @@ pub fn data_back() -> ScreenComponent {
     span!(
         select format!("Back"), 
         Style::new(), Style::new().black().on_white(),
-        |_,_,sb| sb.set_screen_builder(data())
+        move |_,_,sb| sb.set_screen_builder(Box::new(data()))
     )
+}
+
+pub fn routine(id: RoutineId) -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen {
+    move |_,_,_| {
+        let mut lines = Vec::new();
+
+        lines.push(vec![data_back()]);
+
+        Screen { title: format!("Routine {id}"), lines }
+    }
+}
+
+pub fn drone(id: DroneId) -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen {
+    move |_,_,_| {
+        let mut lines = Vec::new();
+
+        lines.push(vec![data_back()]);
+
+        Screen { title: format!("Drone {id}"), lines }
+    }
+}
+
+pub fn item(id: ItemId) -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen {
+    move |_,gs,_| {
+        let mut lines = Vec::new();
+
+        lines.push(vec![data_back()]);
+
+        let item = gs.registry.get_item(&id).unwrap();
+
+        Screen { title: format!("Item '{}'", item.name), lines }
+    }
 }
 
 pub fn globals() -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen {
@@ -55,8 +87,14 @@ pub fn data() -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen {
                 for stack in &items.items {
                     let Ok(item) = gs.registry.get_item(&stack.id) else { continue };
 
-                    let entry = format!("- {}: {}", item.name, stack.count);
-                    lines.push(vec![ span!(entry, STYLE_ITEM) ]);
+                    let indent = format!("- ");
+                    let name = format!("{}", item.name);
+                    let entry = format!(": {}", stack.count);
+                    let item_id = stack.id;
+
+                    let selectable = span!(select name, STYLE_ITEM, STYLE_ITEM.reversed(), move |_,_,sb| sb.set_screen_builder(Box::new(self::item(item_id))));
+
+                    lines.push(vec![ span!(indent, STYLE_ITEM), selectable, span!(entry, STYLE_ITEM) ]);
                 }
 
                 lines.push(vec![]);
@@ -72,9 +110,18 @@ pub fn data() -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen {
 
             for id in drones {
                 let drone = gs.get_drone(*id).unwrap();
+                let drone_id = *id;
 
-                let entry = format!("- {}: {}", id, drone.id);
-                lines.push(vec![ span!(entry, STYLE_WORLD) ]);
+                let indent = format!("- ");
+                let name = format!("Drone {}", id);
+                let entry = format!(": {:?}", drone.order);
+
+                let selectable = span!(select name, STYLE_WORLD, STYLE_WORLD.reversed(), move |_,gs,sb| {
+                    gs.cursor_target = Expr::Position(PositionExpr::Target(Box::new(Expr::Drone(Box::new(Expr::Number(drone_id as i32))))));
+                    sb.set_screen_builder(Box::new(self::drone(drone_id)))
+                });
+
+                lines.push(vec![ span!(indent, STYLE_WORLD), selectable, span!(entry, STYLE_WORLD) ]);
             }
 
             lines.push(vec![]);
@@ -83,7 +130,7 @@ pub fn data() -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen {
         // Links
         lines.push(vec![ 
             span!(select format!("Globals"), Style::new().yellow(), Style::new().white().on_yellow(), |_, _, sb| {
-                sb.set_screen_builder(globals());
+                sb.set_screen_builder(Box::new(globals()));
             })
         ]);
 

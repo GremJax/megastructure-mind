@@ -1,5 +1,5 @@
 use crate::{boot::BootCommand, drone::{Direction, Rotation}, lang::{
-    command::Command, error::ParseError, expression::{DirectionExpr, Expect, Expr, ExprKind, eval_expr_prim}, instruction::Instruction, lexer::{self, Keyword, Token, TokenSpace, Tokens}, variable::Variable
+    command::Command, error::ParseError, expression::{DirectionExpr, Expect, Expr, ExprKind, PositionExpr, eval_expr_prim}, instruction::Instruction, lexer::{self, Keyword, Token, TokenSpace, Tokens}, variable::Variable
 }};
 
 fn next(tokens: &mut Tokens, expected: &'static str) -> Result<Token, ParseError> {
@@ -55,6 +55,22 @@ pub fn parse_expr(tokens: &mut Tokens, expected: &'static str) -> Result<Expr, P
             parse_expr(tokens, "drone id")?.expect_kind(ExprKind::Number)?
         )),
 
+        Token::Keyword(Keyword::Pos) => {
+            let x = parse_expr(tokens, "x coordinate")?.expect_kind(ExprKind::Number)?;
+            let y = parse_expr(tokens, "y coordinate")?.expect_kind(ExprKind::Number)?;
+            Expr::Position(PositionExpr::Position(Box::new(x), Box::new(y)))
+        },
+        Token::Keyword(Keyword::Toward) => {
+            let dir = parse_expr(tokens, "direction")?.expect_kind(ExprKind::Direction)?;
+            let distance = parse_expr(tokens, "distance")?.expect_kind(ExprKind::Number)?;
+            Expr::Position(PositionExpr::Direction(Box::new(dir), Box::new(distance)))
+        },
+        Token::Keyword(Keyword::Target) => {
+            let drone = parse_expr(tokens, "drone")?.expect_kind(ExprKind::Drone)?;
+            Expr::Position(PositionExpr::Target(Box::new(drone)))
+        },
+        Token::Keyword(Keyword::Cursor) => Expr::Position(PositionExpr::Cursor),
+
         Token::Keyword(Keyword::North)       => Expr::Direction(DirectionExpr::World(Direction::North)),
         Token::Keyword(Keyword::South)       => Expr::Direction(DirectionExpr::World(Direction::South)),
         Token::Keyword(Keyword::East)        => Expr::Direction(DirectionExpr::World(Direction::East)),
@@ -102,6 +118,13 @@ pub fn parse_instruction(tokens: &mut Tokens) -> Result<Instruction, ParseError>
             var: parse_expr(tokens, "var name")?.expect_kind(ExprKind::String)?
         },
 
+        Token::Keyword(Move) => Instruction::Move {
+            pos: parse_expr(tokens, "position")?.expect_kind(ExprKind::Position)?
+        },
+        Token::Keyword(Turn) => Instruction::Turn {
+            dir: parse_expr(tokens, "direction")?.expect_kind(ExprKind::Direction)?
+        },
+
         other => return Err(ParseError::UnexpectedInstruction(other)),
     };
     Ok(inst)
@@ -134,6 +157,14 @@ pub fn parse_boot_command(tokens: &mut Tokens) -> Result<BootCommand, ParseError
                 .expect()
                 .map_err(|_| ParseError::InvalidType(path, ExprKind::String))?;
             BootCommand::Load(path)
+        }
+        Token::Keyword(Config) => {
+            let config = parse_expr(tokens, "config")?;
+            let config = eval_expr_prim(config.clone())?
+                .expect()
+                .map_err(|_| ParseError::InvalidType(config, ExprKind::String))?;
+            let val = parse_expr(tokens, "value")?;
+            BootCommand::Config(config, val)
         }
         other => return Err(ParseError::UnexpectedCommand(other)),
     };

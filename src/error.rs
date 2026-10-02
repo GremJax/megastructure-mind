@@ -28,6 +28,7 @@ pub enum Error {
     MissingAttribute(ItemStack, String),
 
     FileNotFound(String),
+    UnexpectedConfig(String),
 }
 impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
@@ -59,6 +60,7 @@ impl std::fmt::Display for Error {
             MissingAttribute(stack, attr) => write!(f, "Stack '{stack:?}' missing attribute '{attr}'"),
 
             FileNotFound(path) => write!(f, "File '{path}' not found"),
+            UnexpectedConfig(str) => write!(f, "No config option for '{str}'"),
         }
     }
 }

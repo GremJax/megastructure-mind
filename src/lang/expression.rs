@@ -13,6 +13,7 @@ pub enum DirectionExpr {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum PositionExpr {
     Coord(Position),
+    Position(Box<Expr>, Box<Expr>),
     Cursor,
     Target(Box<Expr>),
     Direction(Box<Expr>, Box<Expr>)
@@ -102,6 +103,8 @@ impl Expr {
             (Expr::Recv(_), ExprKind::Number) => true,
             (Expr::Recv(_), ExprKind::Bool) => true,
             (Expr::Drone(_), ExprKind::Drone) => true,
+
+            (Expr::Position(_), ExprKind::Position) => true,
             
             (Expr::Direction(_), ExprKind::Direction) => true,
             (Expr::Rotation(_), ExprKind::Direction) => true,
@@ -228,6 +231,11 @@ impl GameState {
                         let id = self.eval_expr(*expr, context)?.expect()?;
                         let drone = self.get_drone(id)?;
                         EvalExpr::Position(drone.pos.clone())
+                    }
+                    PositionExpr::Position(x, y) => {
+                        let x = self.eval_expr(*x, context)?.expect()?;
+                        let y = self.eval_expr(*y, context)?.expect()?;
+                        EvalExpr::Position(crate::world::Position{x, y})
                     }
                     PositionExpr::Direction(dir, distance) => {
                         let dir = self.eval_expr(*dir, context)?.expect()?;
@@ -356,7 +364,7 @@ impl GameState {
             
             Recv(expr) => todo!(),
 
-            Drone(expr) => todo!(),
+            Drone(expr) => EvalExpr::Drone(Expect::<i32>::expect(self.eval_expr(*expr, context)?)? as DroneId),
 
             Expr(expr) => EvalExpr::Expr(*expr),
             Instruction(inst) => EvalExpr::Instruction(*inst),

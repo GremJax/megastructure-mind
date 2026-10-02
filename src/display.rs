@@ -442,8 +442,8 @@ impl Default for SidebarState {
     }
 }
 impl SidebarState {
-    pub fn set_screen_builder(&mut self, screen: impl Fn(&SidebarState, &GameState, &Camera) -> Screen + 'static) {
-        self.screen = Box::new(screen);
+    pub fn set_screen_builder(&mut self, screen: Box<ScreenBuilder>) {
+        self.screen = screen;
         self.cursor = 0;
     }
 
@@ -474,11 +474,9 @@ pub struct SelectableSpan {
     pub select_fn: Box<SelectFn>,
 }
 impl SelectableSpan {
-    pub fn new(content: String, unselected_style: Style, selected_style: Style, select: impl Fn(&String, &mut GameState, &mut SidebarState) + 'static) -> Self {
+    pub fn new(content: String, unselected_style: Style, selected_style: Style, select_fn: Box<SelectFn>) -> Self {
         Self {
-            content,
-            unselected_style, selected_style,
-            select_fn: Box::new(select)
+            content, unselected_style, selected_style, select_fn
         }
     }
 }

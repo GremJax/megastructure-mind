@@ -207,11 +207,14 @@ pub enum Keyword {
     // Drones
     Drone,
     Send, Recv,
+    Move, Turn,
+    Pos, Toward,
 
     // Positions & Directions
     North, South, East, West,
     Forward, Backward, Left, Right,
     Clockwise, Widdershins,
+    Cursor, CursorPos, Target,
     
     // Other
     Help,
@@ -253,6 +256,15 @@ impl Keyword {
             "drone" | "drn" => Drone,
             "send" => Send,
             "recv" | "receive" => Recv,
+
+            "move" => Move,
+            "turn" => Turn, 
+            "toward" | "twrd" => Toward,
+            "pos" | "position" => Pos,
+
+            "cursor" => Cursor,
+            "cursorpos" => CursorPos,
+            "target" | "tgt" => Target,
 
             "expr" | "expression" => Expr,
             "inst" | "instruction" => Inst,
@@ -308,7 +320,7 @@ impl Keyword {
             North | South | East | West | Forward | Backward | Left | Right | Clockwise | Widdershins
                 => STYLE_WORLD,
             OrderDrone | Eval => STYLE_COMMAND,
-            Start | Load => STYLE_COMMAND,
+            Start | Load | Config => STYLE_COMMAND,
             _ => Style::new()
         }
     }

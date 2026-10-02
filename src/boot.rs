@@ -5,7 +5,7 @@ use rand::{SeedableRng, rngs::SmallRng};
 use ratatui::{Frame, layout::{Constraint, Direction, Layout, Rect}, style::{Color, Stylize}, widgets::{Block, Borders, Paragraph}};
 use serde::{Deserialize, Serialize};
 
-use crate::{error::Error, event::{EventKind, MessageSpan}, gamestate::GameState, item::{Inventory, ItemAttribute, ItemStack}, lang::{expression::Expr, lexer, parser}, pos, serialize::SaveError, display::{self, EditTextSingle, Lines}, terminal, world::{self, ChunkPos, Position}};
+use crate::{display::{self, EditTextSingle, Lines}, error::Error, event::{EventKind, MessageSpan}, gamestate::GameState, item::{Inventory, ItemAttribute, ItemStack}, lang::{expression::{self, Expect, Expr}, lexer, parser}, pos, serialize::SaveError, terminal, world::{self, ChunkPos, Position}};
 
 #[derive(Default)]
 pub enum GameStart {
@@ -152,7 +152,16 @@ fn execute(command: BootCommand, config: &mut BootConfig) -> Result<String, Erro
             config.game_start = GameStart::Load(path);
             format!("")
         }
-        _ => todo!()
+        BootCommand::Config(item, expr) => {
+            match item.as_str() {
+                "skipintro" => {
+                    let val = expression::eval_expr_prim(expr)?.expect()?;
+                    config.new_game_config.skip_intro = val;
+                    format!("Set 'skipintro' to {val}")
+                }
+                _ => return Err(Error::UnexpectedConfig(item)),
+            }
+        }
     };
     Ok(res)
 }
