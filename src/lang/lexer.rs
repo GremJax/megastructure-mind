@@ -26,26 +26,32 @@ fn token_str(chars: &mut Chars, space: TokenSpace) -> (Token, String) {
 
     // String literal
     if *c == '\"' {
+        let mut span_str = String::new();
+        span_str.push(*c);
         chars.next();
+
         loop {
             let Some(c) = chars.next() else {
-                return (Token::String(str.clone()), str);
+                return (Token::String(str.clone()), span_str);
             };
             if c == '\"' {
-                return (Token::String(str.clone()), str);
+                span_str.push(c);
+                return (Token::String(str.clone()), span_str);
             }
+            span_str.push(c);
             str.push(c);
         }
     }
 
     // Token
     loop {
-        let Some(c) = chars.next() else {
+        let Some(c) = chars.peek() else {
             break
         };
         if WHITESPACE.contains(&c) {
             break
         }
+        let c = chars.next().unwrap();
         str.push(c);
     }
 
@@ -65,6 +71,7 @@ pub fn tokenize(str: String, space: TokenSpace) -> Vec<Token> {
         }
 
         if WHITESPACE.contains(c) {
+            chars.next();
             continue
         }
 
@@ -94,6 +101,7 @@ pub fn line<'a>(str: String, space: TokenSpace) -> Vec<Span<'a>> {
         if WHITESPACE.contains(c) {
             whitespace.push(*c);
             chars.next();
+            continue
         } else if !whitespace.is_empty() {
             spans.push(Span::styled(whitespace.clone(), STYLE_WHITESPACE));
             whitespace.clear();
@@ -103,18 +111,23 @@ pub fn line<'a>(str: String, space: TokenSpace) -> Vec<Span<'a>> {
         spans.push(Span::styled(str, token.color()))
     }
 
+    if !whitespace.is_empty() {
+        spans.push(Span::styled(whitespace.clone(), STYLE_WHITESPACE));
+    }
+
     spans
 }
 
 pub const STYLE_JUMP: Style = Style::new().magenta();
 pub const STYLE_STRING: Style = Style::new().yellow();
-pub const STYLE_VAR: Style = Style::new().yellow();
+pub const STYLE_VAR: Style = Style::new().light_yellow();
 pub const STYLE_PRIMITIVE: Style = Style::new().blue();
 pub const STYLE_OPERATOR: Style = Style::new().light_red();
 pub const STYLE_SIGNAL: Style = Style::new().light_cyan();
 pub const STYLE_ITEM: Style = Style::new().light_magenta();
 pub const STYLE_WORLD: Style = Style::new().light_blue();
 pub const STYLE_ERROR: Style = Style::new().red();
+pub const STYLE_COMMAND: Style = Style::new().light_green();
 pub const STYLE_WHITESPACE: Style = Style::new().gray();
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -123,8 +136,6 @@ pub enum Token {
     Keyword(Keyword),
     Operator(Operator),
     String(String),
-    CommandKw(Keyword),
-    MenuKw(Keyword),
 }
 impl Token {
     pub fn from_str(str: &str, space: TokenSpace) -> Self {
@@ -133,11 +144,11 @@ impl Token {
         }
 
         if space == TokenSpace::Command && let Some(keyword) = Keyword::from_str_command(str) {
-            return Token::CommandKw(keyword)
+            return Token::Keyword(keyword)
         }
 
         if space == TokenSpace::Menu && let Some(keyword) = Keyword::from_str_menu(str) {
-            return Token::MenuKw(keyword)
+            return Token::Keyword(keyword)
         }
 
         if let Some(keyword) = Keyword::from_str(str) {
@@ -170,8 +181,6 @@ impl std::fmt::Display for Token {
             String(t) => write!(f, "{t}"),
             Keyword(t) => write!(f, "{t:?}"),
             Operator(t) => write!(f, "{t:?}"),
-            CommandKw(t) => write!(f, "{t:?}"),
-            MenuKw(t) => write!(f, "{t:?}"),
         }
     }
 }
@@ -203,17 +212,21 @@ pub enum Keyword {
     North, South, East, West,
     Forward, Backward, Left, Right,
     Clockwise, Widdershins,
+    
+    // Other
+    Help,
 
     // Command
-    OrderDrone,
+    OrderDrone, Eval,
 
     // Menu
-    Start
+    Start, Load, Config
 }
 impl Keyword {
     pub fn from_str(str: &str) -> Option<Self> {
         use Keyword::*;
         let kw = match str {
+            "help" => Help,
 
             "true" => True,
             "false" => False,
@@ -266,6 +279,7 @@ impl Keyword {
         use Keyword::*;
         let kw = match str {
             "order" => OrderDrone,
+            "eval" | "evaluate" => Eval,
             _ => return Option::None,
         };
         Some(kw)
@@ -275,6 +289,8 @@ impl Keyword {
         use Keyword::*;
         let kw = match str {
             "start" => Start,
+            "load" => Load,
+            "config" => Config,
             _ => return Option::None,
         };
         Some(kw)
@@ -291,6 +307,8 @@ impl Keyword {
             Send | Recv => STYLE_SIGNAL,
             North | South | East | West | Forward | Backward | Left | Right | Clockwise | Widdershins
                 => STYLE_WORLD,
+            OrderDrone | Eval => STYLE_COMMAND,
+            Start | Load => STYLE_COMMAND,
             _ => Style::new()
         }
     }

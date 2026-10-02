@@ -61,7 +61,7 @@ kind = "Expression"
 [[data]]
 name = "jump <line>"
 description = "jump to order at line"
-kind = "Order"
+kind = "Instruction"
 
 [[data]]
 name = "cursor"
@@ -81,7 +81,7 @@ kind = "Command"
 [[data]]
 name = "move <loc>"
 description = "move to location"
-kind = "Order"
+kind = "Instruction"
 
 [[data]]
 name = "help"
@@ -116,12 +116,12 @@ kind = "Expression"
 [[data]]
 name = "send <signal>"
 description = "send signal in radius"
-kind = "Order"
+kind = "Instruction"
 
 [[data]]
 name = "broadcast <signal>"
 description = "enable continuous signal in radius"
-kind = "Order"
+kind = "Instruction"
 
 [[data]]
 name = "any"
@@ -136,17 +136,17 @@ kind = "Expression"
 [[data]]
 name = "pickup <item>"
 description = "pick up item if found"
-kind = "Order"
+kind = "Instruction"
 
 [[data]]
 name = "drop <item>"
 description = "drop item if found"
-kind = "Order"
+kind = "Instruction"
 
 [[data]]
 name = "use <item>"
 description = "use item if found"
-kind = "Order"
+kind = "Instruction"
 
 [[data]]
 name = "var <name>"
@@ -161,27 +161,27 @@ kind = "Expression"
 [[data]]
 name = "set <varname> <expr>"
 description = "set variable to value"
-kind = "Order"
+kind = "Instruction"
 
 [[data]]
 name = "define <varname> <expr>"
 description = "set variable to lazy expression"
-kind = "Order"
+kind = "Instruction"
 
 [[data]]
 name = "push <varname> <expr>"
 description = "push a value to a variable"
-kind = "Order"
+kind = "Instruction"
 
 [[data]]
 name = "pushdef <varname> <expr>"
 description = "push a lazy expression to a variable"
-kind = "Order"
+kind = "Instruction"
 
 [[data]]
 name = "pop <varname>"
 description = "pop value from variable"
-kind = "Order"
+kind = "Instruction"
 
 [[data]]
 name = "define <drone> <varname> <expr>"
@@ -201,7 +201,7 @@ kind = "Expression"
 [[data]]
 name = "turn <direction>"
 description = "turn a direction/rotation"
-kind = "Order"
+kind = "Instruction"
 
 [[data]]
 name = "clockwise"

@@ -4,6 +4,7 @@ use crate::{error::LookupError, lang::{expression::{EvalExpr, Expr, ExprKind}, l
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ParseError {
+    Empty,
     InvalidType(Expr, ExprKind),
     UnexpectedInstruction(Token),
     UnexpectedExpression(Token),
@@ -11,11 +12,13 @@ pub enum ParseError {
     UnexpectedLabel(Token),
     Eof(&'static str),
     ExtraTokens(Vec<Token>),
+    Menu,
 }
 impl Display for ParseError {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         use ParseError::*;
         match self {
+            Empty => write!(f, "Awaiting input..."),
             InvalidType(got, expected) => write!(f, "'{got}' can never be type: {expected}"),
             UnexpectedInstruction(got) => write!(f, "Unexpected instruction: {got}"),
             UnexpectedExpression(got) => write!(f, "Unexpected expression: {got}"),
@@ -23,6 +26,7 @@ impl Display for ParseError {
             UnexpectedLabel(got) => write!(f, "Unexpected label: {got}"),
             Eof(expected) => write!(f, "No more tokens while parsing {expected}"),
             ExtraTokens(got) => write!(f, "Unexpected extra tokens: {got:?}"),
+            Menu => write!(f, "Can not evaluate in boot menu")
         }
     }
 }

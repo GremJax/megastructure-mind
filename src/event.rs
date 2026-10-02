@@ -1,7 +1,7 @@
 use ratatui::{style::{Color, Style}, text::{Line, Span}};
 use serde::{Deserialize, Serialize};
 
-use crate::{error::Error, gamestate::{GameState, Tick}, lang::instruction::ExecStatus, terminal::{Camera, Lines, UiState}, world::{self, ChunkPos}};
+use crate::{error::Error, gamestate::{GameState, Tick}, lang::instruction::ExecStatus, terminal::{Camera, UiState}, world::{self, ChunkPos}};
 
 #[derive(Debug, Clone, Default, Eq, PartialEq, Hash, Serialize, Deserialize)]
 pub struct MessageSpan {

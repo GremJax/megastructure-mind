@@ -1,10 +1,5 @@
-use crate::{drone::{Direction, Rotation}, lang::{
-    error::ParseError, 
-    expression::{DirectionExpr, Expr, ExprKind}, 
-    command::Command, 
-    instruction::{Instruction}, 
-    lexer::{self, Keyword, Token, TokenSpace, Tokens}, 
-    variable::Variable
+use crate::{boot::BootCommand, drone::{Direction, Rotation}, lang::{
+    command::Command, error::ParseError, expression::{DirectionExpr, Expect, Expr, ExprKind, eval_expr_prim}, instruction::Instruction, lexer::{self, Keyword, Token, TokenSpace, Tokens}, variable::Variable
 }};
 
 fn next(tokens: &mut Tokens, expected: &'static str) -> Result<Token, ParseError> {
@@ -120,6 +115,26 @@ pub fn parse_command(tokens: &mut Tokens) -> Result<Command, ParseError> {
             drone: parse_expr(tokens, "drone id")?.expect_kind(ExprKind::Drone)?, 
             inst: parse_instruction(tokens)?
         },
+        Token::Keyword(Eval) => Command::Eval {
+            expr: parse_expr(tokens, "expression")?
+        },
+        other => return Err(ParseError::UnexpectedCommand(other)),
+    };
+    Ok(cmd)
+}
+
+pub fn parse_boot_command(tokens: &mut Tokens) -> Result<BootCommand, ParseError> {
+    use Keyword::*;
+
+    let cmd = match next(tokens, "command")? {
+        Token::Keyword(Start) => BootCommand::StartNew,
+        Token::Keyword(Load) => {
+            let path = parse_expr(tokens, "path")?;
+            let path = eval_expr_prim(path.clone())?
+                .expect()
+                .map_err(|_| ParseError::InvalidType(path, ExprKind::String))?;
+            BootCommand::Load(path)
+        }
         other => return Err(ParseError::UnexpectedCommand(other)),
     };
     Ok(cmd)
@@ -142,6 +157,11 @@ pub fn parse_label(mut tokens: Tokens) -> Result<String, ParseError> {
 }
 
 pub fn parse_full_command(mut tokens: Tokens) -> Result<Command, ParseError> {
+    // Empty
+    if tokens.peek().is_none() {
+        return Err(ParseError::Empty)
+    }
+
     let cmd = parse_command(&mut tokens)?;
 
     // Extra tokens
@@ -153,6 +173,11 @@ pub fn parse_full_command(mut tokens: Tokens) -> Result<Command, ParseError> {
 }
 
 pub fn parse_full_instruction(mut tokens: Tokens) -> Result<Instruction, ParseError> {
+    // Empty
+    if tokens.peek().is_none() {
+        return Err(ParseError::Empty)
+    }
+
     let inst = parse_instruction(&mut tokens)?;
 
     // Extra tokens
@@ -161,6 +186,22 @@ pub fn parse_full_instruction(mut tokens: Tokens) -> Result<Instruction, ParseEr
     }
 
     Ok(inst)
+}
+
+pub fn parse_full_boot_command(mut tokens: Tokens) -> Result<BootCommand, ParseError> {
+    // Empty
+    if tokens.peek().is_none() {
+        return Err(ParseError::Empty)
+    }
+
+    let cmd = parse_boot_command(&mut tokens)?;
+
+    // Extra tokens
+    if tokens.peek().is_some() {
+        return Err(ParseError::ExtraTokens(tokens.collect()))
+    }
+
+    Ok(cmd)
 }
 
 #[derive(Debug, Clone)]

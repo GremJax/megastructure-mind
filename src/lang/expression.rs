@@ -175,6 +175,19 @@ impl<'a> EvalContext<'a> {
     }
 }
 
+pub fn eval_expr_prim(expr: Expr) -> Result<EvalExpr, ParseError> {
+    use self::Expr::*;
+    let eval = match expr {
+        Bool(val) => EvalExpr::Bool(val),
+        Number(val) => EvalExpr::Number(val),
+        String(val) => EvalExpr::String(val),
+        Direction(DirectionExpr::World(dir)) => EvalExpr::Direction(dir),
+        Position(PositionExpr::Coord(pos)) => EvalExpr::Position(pos),
+        _ => return Err(ParseError::Menu),
+    };
+    Ok(eval)
+}
+
 impl GameState {
     pub fn eval_expr(&self, expr: Expr, context: &EvalContext) -> Result<EvalExpr, RuntimeError> {
         let raw = self.eval_expr_raw(expr, context)?;

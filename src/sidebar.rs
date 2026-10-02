@@ -1,6 +1,108 @@
-use ratatui::{style::Style, text::Span};
+use std::borrow::Cow;
+
+use ratatui::{style::{Color, Style}, text::{Line, Span, Text}};
 
 use crate::{gamestate::GameState, terminal::Camera};
+
+pub fn insert_cursor<'a>(line: &mut Vec<Span<'a>>, cursor: usize) {
+    let mut remaining = cursor;
+
+    for i in 0..line.len() {
+        let n = line[i].content.chars().count();
+
+        if remaining < n {
+            // Cursor lands on a span boundary: just insert before this span.
+            if remaining == 0 {
+                line.insert(i, Span::raw("|"));
+                return;
+            }
+
+            // Cursor is inside this span: split it in two.
+            let span = line.remove(i);
+            let style = span.style;
+            let byte = span
+                .content
+                .char_indices()
+                .nth(remaining)
+                .map(|(b, _)| b)
+                .unwrap(); // safe: remaining < n
+
+            let (left, right): (Cow<'a, str>, Cow<'a, str>) = match span.content {
+                Cow::Borrowed(s) => {
+                    let (l, r) = s.split_at(byte);
+                    (Cow::Borrowed(l), Cow::Borrowed(r))
+                }
+                Cow::Owned(s) => (
+                    Cow::Owned(s[..byte].to_string()),
+                    Cow::Owned(s[byte..].to_string()),
+                ),
+            };
+
+            line.splice(
+                i..i,
+                [
+                    Span::styled(left, style),
+                    Span::raw("|"),
+                    Span::styled(right, style),
+                ],
+            );
+            return;
+        }
+
+        remaining -= n;
+    }
+
+    // Cursor is at (or past) the end of the line.
+    line.push(Span::raw("|"));
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Lines<'a> {
+    pub lines: Vec<Line<'a>>,
+    pub current_line: Vec<Span<'a>>
+}
+impl<'a> Lines<'a> {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn add_line(&mut self, line: Vec<Span<'a>>) {
+        self.lines.push(line.into())
+    }
+
+    pub fn add(&mut self, span: Span<'a>) {
+        self.current_line.push(span)
+    }
+    
+    pub fn add_raw<T: Into<std::borrow::Cow<'a, str>>>(&mut self, content: T) {
+        self.add(Span::raw(content))
+    }
+    
+    pub fn add_styled<T: Into<std::borrow::Cow<'a, str>>>(&mut self, content: T, style: Style) {
+        self.add(Span::styled(content, style))
+    }
+    
+    pub fn add_color<T: Into<std::borrow::Cow<'a, str>>>(&mut self, content: T, color: Color) {
+        self.add_styled(content, Style::default().fg(color))
+    }
+    
+    pub fn add_all(&mut self, spans: Vec<Span<'a>>) {
+        for span in spans {
+            self.add(span)
+        }
+    }
+
+    pub fn next_line(&mut self) {
+        let line = Line::from(self.current_line.clone());
+        self.lines.push(line);
+        self.current_line.clear();
+    }
+
+    pub fn into_text(mut self) -> Text<'a> {
+        self.next_line();
+        self.lines.into()
+    }
+}
 
 fn char_to_byte_idx(s: &str, char_idx: usize) -> usize {
     s.char_indices()
@@ -9,6 +111,7 @@ fn char_to_byte_idx(s: &str, char_idx: usize) -> usize {
         .unwrap_or(s.len())
 }
 
+#[derive(Default)]
 pub struct EditText {
     pub content: String,
 }
@@ -35,6 +138,10 @@ impl EditText {
 
     pub fn len(&self) -> usize {
         self.content.chars().count()
+    }
+
+    pub fn clear(&mut self) {
+        self.content.clear();
     }
 
     pub fn move_cursor(&self, left: bool, cursor: &mut usize) {
@@ -144,6 +251,7 @@ impl EditText {
     }
 }
 
+#[derive(Default)]
 pub struct EditTextSingle {
     pub cursor: usize,
     pub content: EditText,
@@ -154,6 +262,11 @@ impl EditTextSingle {
             cursor: 0,
             content: EditText { content: content.clone() }
         }
+    }
+
+    pub fn clear(&mut self) {
+        self.content.clear();
+        self.cursor = 0;
     }
 
     pub fn char_at(&self, idx: usize) -> Option<char> {
@@ -203,6 +316,7 @@ impl EditTextSingle {
     }
 }
 
+#[derive(Default)]
 pub struct EditTextLines {
     pub cursor_y: usize,
     pub cursor_x: usize,
@@ -313,10 +427,19 @@ impl EditTextLines {
 
 pub type ScreenBuilder = dyn Fn(&SidebarState, &GameState, &Camera) -> Screen;
 
+pub fn default_screen_builder() -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen {
+    |_,_,_| Screen::default()
+}
+
 pub struct SidebarState {
     screen: Box<ScreenBuilder>,
     pub cursor: usize,
     pub editing_text: Option<EditTextSingle>
+}
+impl Default for SidebarState {
+    fn default() -> Self {
+        Self { screen: Box::new(default_screen_builder()), cursor: Default::default(), editing_text: Default::default() }
+    }
 }
 impl SidebarState {
     pub fn set_screen_builder(&mut self, screen: impl Fn(&SidebarState, &GameState, &Camera) -> Screen + 'static) {
@@ -396,6 +519,7 @@ impl ScreenComponent {
     }
 }
 
+#[derive(Default)]
 pub struct Screen {
     pub lines: Vec<Vec<ScreenComponent>>,
 }

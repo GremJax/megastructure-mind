@@ -46,32 +46,18 @@ pub struct ErrorAlert {
     pub error: Error,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub struct Registry {
     pub items: HashMap<ItemId, Item>,
     pub recipes: HashMap<RecipeId, Recipe>,
     pub commands: HashMap<CommandId, CommandDef>,
 }
 impl Registry {
-    pub fn new() -> Self {
-        Registry {
-            items: HashMap::default(),
-            recipes: HashMap::default(),
-            commands: HashMap::default(),
-        }
-    }
-
-    pub fn init(&mut self) {
-        self.init_items();
-        self.init_recipes();
-        self.init_commands();
-    }
-}
-impl Default for Registry {
-    fn default() -> Self {
-        let mut registry = Registry::new();
-        registry.init();
-        registry
+    pub fn init(&mut self) -> Result<(), Error> {
+        self.init_items()?;
+        self.init_recipes()?;
+        self.init_commands()?;
+        Ok(())
     }
 }
 
@@ -146,19 +132,20 @@ impl GameState {
         Ok(())
     }
 
-    pub fn new(seed: u64) -> Self {
-        let mut registry = Registry::new();
-        registry.init();
+    pub fn new(seed: u64) -> Result<Self, Error> {
+        let mut registry = Registry::default();
+        registry.init()?;
 
         let mut world = World::new(seed);
         world.try_generate(ChunkPos{x:0,y:0}, &registry);
 
-        GameState{
+        let gs = GameState{
             world, registry,
             camera_target: Expr::Position(PositionExpr::Cursor),
             cursor_target: Expr::Position(PositionExpr::Coord(pos!(0,0))),
             ..Default::default()
-        }
+        };
+        Ok(gs)
     }
 
     pub fn tick_tile(&mut self, pos: Position) {

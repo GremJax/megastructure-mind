@@ -1,11 +1,54 @@
 use serde::{Serialize, Deserialize};
 
-use crate::{error::Error, gamestate::{Registry, RegistryError}, lang::{expression::Expr, instruction::Instruction}, serialize::{self, SaveError, SerializeKind}};
+use crate::{drone::DroneOrder, error::Error, gamestate::{GameState, Registry, RegistryError}, lang::{expression::{EvalContext, Expect, Expr}, instruction::Instruction, lexer, parser}, serialize::{self, SaveError, SerializeKind}, terminal::{Camera, UiState}};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Command {
     OrderDrone{drone: Expr, inst: Instruction},
     Eval{expr: Expr},
+}
+
+pub fn execute_command(command: String, game_state:&mut GameState, ui_state:&mut UiState, camera:&mut Camera) -> String {
+    let tokens = lexer::tokenize(command, lexer::TokenSpace::Command);
+    let tokens = tokens.into_iter().peekable();
+
+    let parsed = match parser::parse_full_command(tokens) {
+        Ok(parsed) => parsed,
+        Err(e) => return format!("Parse error: {e}")
+    };
+
+    match execute(parsed, game_state, ui_state, camera) {
+        Ok(res) => res,
+        Err(e) => format!("Command error: {e}")
+    }
+}
+
+pub fn execute(command: Command, game_state:&mut GameState, ui_state:&mut UiState, camera:&mut Camera) -> Result<String, Error> {
+    let origin = camera.cursor.clone();
+    let variables = game_state.globals.clone();
+
+    let context = EvalContext {
+        camera: Some(camera),
+        origin: Some(&origin),
+        drone: None,
+        variables,
+    };
+    
+    let res = match command {
+        Command::OrderDrone { drone, inst } => {
+            let res = format!("Ordered drone '{drone:?}' to '{inst:?}'");
+
+            let id = game_state.eval_expr(drone, &context)?.expect()?;
+            let drone = game_state.get_drone_mut(id)?;
+            drone.order = DroneOrder::Order(inst);
+            res
+        },
+        Command::Eval { expr } => {
+            let eval = game_state.eval_expr(expr, &context)?;
+            format!("Evaluated to: {eval:?}")
+        },
+    };
+    Ok(res)
 }
 
 pub type CommandId = u32;

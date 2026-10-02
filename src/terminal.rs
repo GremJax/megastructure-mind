@@ -4,7 +4,7 @@ use crossterm::{event::{self, Event, KeyCode, KeyEventKind, KeyModifiers}, execu
 use ratatui::{Frame, Terminal, layout::{Constraint, Direction, Layout, Rect}, prelude::CrosstermBackend, style::{Color, Style, Stylize}, text::{Line, Span, Text}, widgets::{Block, Borders, Paragraph, Wrap}
 };
 
-use crate::{audio, drone::{Drone, DroneOrder, SignalId}, event::MessageLines, gamestate::{ErrorAlert, GameState}, item, lang::{expression::{EvalContext, Expect, Expr, PositionExpr}, routine::Routine}, pos, world::{self, Position, Tile, World}};
+use crate::{audio, drone::{Drone, DroneOrder, SignalId}, event::MessageLines, gamestate::{ErrorAlert, GameState}, item, lang::{command, expression::{EvalContext, Expect, Expr, PositionExpr}, lexer, parser, routine::{self, Routine}}, pos, sidebar::{self, EditTextSingle, Lines, Screen, SidebarState}, world::{self, Position, Tile, World}};
 
 pub struct Camera {
     pub position: Position,
@@ -21,64 +21,16 @@ pub enum SelectedSide {
 pub struct UiState {
     pub side: SelectedSide,
 
-    pub command: String,
     pub last_command: String,
     pub command_output: String,
-    pub command_cursor: usize,
+    pub command: EditTextSingle,
     
-    pub side_cursor: (usize, usize),
-    pub sidebar_scroll: u16,
-    pub view_panel: ViewCommand,
+    pub sidebar: SidebarState,
 
     pub world_area: Rect, 
 
     pub message: MessageLines,
     pub message_index: usize,
-}
-
-
-#[derive(Clone, Debug, Default)]
-pub struct Lines<'a> {
-    pub lines: Vec<Line<'a>>,
-    pub current_line: Vec<Span<'a>>
-}
-impl<'a> Lines<'a> {
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    pub fn add(&mut self, span: Span<'a>) {
-        self.current_line.push(span)
-    }
-    
-    pub fn add_raw<T: Into<std::borrow::Cow<'a, str>>>(&mut self, content: T) {
-        self.add(Span::raw(content))
-    }
-    
-    pub fn add_styled<T: Into<std::borrow::Cow<'a, str>>>(&mut self, content: T, style: Style) {
-        self.add(Span::styled(content, style))
-    }
-    
-    pub fn add_color<T: Into<std::borrow::Cow<'a, str>>>(&mut self, content: T, color: Color) {
-        self.add_styled(content, Style::default().fg(color))
-    }
-    
-    pub fn add_all(&mut self, spans: Vec<Span<'a>>) {
-        for span in spans {
-            self.add(span)
-        }
-    }
-
-    pub fn next_line(&mut self) {
-        let line = Line::from(self.current_line.clone());
-        self.lines.push(line);
-        self.current_line.clear();
-    }
-
-    pub fn into_text(mut self) -> Text<'a> {
-        self.next_line();
-        self.lines.into()
-    }
 }
 
 pub const TICK_RATE: Duration = Duration::from_millis(60);
@@ -188,35 +140,6 @@ fn update_game(game_state:&mut GameState, ui_state:&mut UiState, camera:&mut Cam
 //     }
 // }
 
-fn char_to_byte_idx(s: &str, char_idx: usize) -> usize {
-    s.char_indices()
-        .nth(char_idx)
-        .map(|(b, _)| b)
-        .unwrap_or(s.len())
-}
-
-fn delete_word_back(ui: &mut UiState) {
-    // Skip any trailing spaces first
-    while ui.command_cursor > 0 {
-        let byte_idx = char_to_byte_idx(&ui.command, ui.command_cursor - 1);
-        if ui.command[byte_idx..].starts_with(' ') {
-            ui.command.remove(byte_idx);
-            ui.command_cursor -= 1;
-        } else {
-            break;
-        }
-    }
-    // Then delete the word
-    while ui.command_cursor > 0 {
-        let byte_idx = char_to_byte_idx(&ui.command, ui.command_cursor - 1);
-        if ui.command[byte_idx..].starts_with(' ') {
-            break;
-        }
-        ui.command.remove(byte_idx);
-        ui.command_cursor -= 1;
-    }
-}
-
 fn right_side_keys(key: KeyCode, shift: bool, ctrl: bool, camera: &mut Camera, ui: &mut UiState, game_state:&mut GameState) {
     
 }
@@ -224,26 +147,17 @@ fn right_side_keys(key: KeyCode, shift: bool, ctrl: bool, camera: &mut Camera, u
 fn left_side_keys(key: KeyCode, shift: bool, ctrl: bool, camera: &mut Camera, ui: &mut UiState, game_state:&mut GameState) {
     let speed = 1;
     match key {
-        KeyCode::PageDown => {
-            try_autocomplete(ui, game_state);
-            ui.command_cursor = ui.command.chars().count();
-        }
-
         KeyCode::Left if ctrl => {
-            if ui.command_cursor > 0 {
-                ui.command_cursor -= 1;
-            }
+            ui.command.move_cursor(true)
         }
         KeyCode::Right if ctrl => {
-            if ui.command_cursor < ui.command.chars().count() {
-                ui.command_cursor += 1;
-            }
+            ui.command.move_cursor(false)
         }
         KeyCode::Up if ctrl => {
-            ui.command_cursor = 0;
+            ui.command.snap_cursor(true)
         }
         KeyCode::Down if ctrl => {
-            ui.command_cursor = ui.command.chars().count() - 1;
+            ui.command.snap_cursor(false)
         }
 
         KeyCode::Left => {
@@ -264,41 +178,32 @@ fn left_side_keys(key: KeyCode, shift: bool, ctrl: bool, camera: &mut Camera, ui
         }
 
         KeyCode::Backspace | KeyCode::Char('w') if ctrl => {
-            delete_word_back(ui);
+            ui.command.delete_word(true)
         }
         KeyCode::Backspace => {
-            if ui.command_cursor > 0 {
-                let byte_idx = char_to_byte_idx(&ui.command, ui.command_cursor - 1);
-                ui.command.remove(byte_idx);
-                ui.command_cursor -= 1;
-            }
+            ui.command.delete(true)
         }
 
         KeyCode::Delete => {
-            if ui.command_cursor < ui.command.chars().count() {
-                let byte_idx = char_to_byte_idx(&ui.command, ui.command_cursor);
-                ui.command.remove(byte_idx);
-                // command_cursor stays the same
-            }
+            ui.command.delete(false)
         }
 
         KeyCode::Enter => {
+            let command = ui.command.content.content.clone();
+
             process_command(
-                ui.command.clone(),
+                command.clone(),
                 game_state,
                 ui,
                 camera
             );
 
-            ui.last_command = ui.command.clone();
+            ui.last_command = command;
             ui.command.clear();
-            ui.command_cursor = 0;
         }
 
         KeyCode::Char(c) => {
-            let byte_idx = char_to_byte_idx(&ui.command, ui.command_cursor);
-            ui.command.insert(byte_idx, c);
-            ui.command_cursor += 1;
+            ui.command.insert_char(c);
         }
 
         _ => {}
@@ -367,11 +272,7 @@ fn handle_input(camera: &mut Camera, ui: &mut UiState, game_state:&mut GameState
 }
 
 fn process_command(command: String, game_state:&mut GameState, ui_state:&mut UiState, camera:&mut Camera) {
-    
-    let result = match command::handle_command(command, game_state, camera, ui_state) {
-        Err(err) => format!("{}",err),
-        Ok(res) => res,
-    };
+    let result = command::execute_command(command, game_state, ui_state, camera);
     ui_state.command_output = result;
 }
 
@@ -421,13 +322,13 @@ fn render(
         camera
     );
 
-    draw_sidebar(
-        frame,
-        sidebar_area,
-        game_state,
-        camera,
-        ui_state,
-    );
+    // draw_sidebar(
+    //     frame,
+    //     sidebar_area,
+    //     game_state,
+    //     camera,
+    //     ui_state,
+    // );
 
     draw_message(
         frame,
@@ -833,19 +734,16 @@ fn draw_command(
     area: Rect,
     ui_state: &UiState,
 ) {
-    //let millis = millis();
-    //let blink = (millis / 500) % 2 == 0; 
+    let mut lines = Lines::new();
 
-    let mut command = ui_state.command.clone();
-    //if blink {
-        command.insert(char_to_byte_idx(command.as_str(), ui_state.command_cursor), '|');
-    //}
+    lines.add_raw(&ui_state.command_output);
+    lines.next_line();
+    
+    let command = ui_state.command.content.content.clone();
+    let mut command = lexer::line(command, lexer::TokenSpace::Command);
+    sidebar::insert_cursor(&mut command, ui_state.command.cursor);
 
-    let text=format!(
-        "{}\n> {}",
-        ui_state.command_output,
-        command
-    );
+    lines.add_line(command);
     
     let color = if matches!(ui_state.side, SelectedSide::Left) {
         Color::White
@@ -855,7 +753,7 @@ fn draw_command(
 
     frame.render_widget(
 
-        Paragraph::new(text)
+        Paragraph::new(lines.into_text())
             .block(
                 Block::default()
                     .fg(color)

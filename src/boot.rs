@@ -1,63 +1,80 @@
 use std::{thread, time::Duration};
 
-use crossterm::event::{self, Event, KeyCode, KeyEventKind};
+use crossterm::event::{self, Event, KeyCode, KeyEventKind, KeyModifiers};
 use rand::{SeedableRng, rngs::SmallRng};
 use ratatui::{Frame, layout::{Constraint, Direction, Layout, Rect}, style::{Color, Stylize}, widgets::{Block, Borders, Paragraph}};
 use serde::{Deserialize, Serialize};
 
-use crate::{event::{EventKind, MessageSpan}, gamestate::GameState, item::{Inventory, ItemAttribute, ItemStack}, pos, serialize::SaveError, terminal, world::{self, ChunkPos, Position}};
+use crate::{error::Error, event::{EventKind, MessageSpan}, gamestate::GameState, item::{Inventory, ItemAttribute, ItemStack}, lang::{expression::Expr, lexer, parser}, pos, serialize::SaveError, sidebar::{self, EditTextSingle, Lines}, terminal, world::{self, ChunkPos, Position}};
+
+#[derive(Default)]
+pub enum GameStart {
+    #[default] New,
+    Load(String)
+}
 
 #[derive(Default)]
 pub struct BootConfig {
-    pub command: String,
+    pub command: EditTextSingle,
     pub command_output: String,
 
     pub display: String,
 
     pub should_start: bool,
+    pub should_quit: bool,
+
+    pub game_start: GameStart,
+
     pub new_game_config: NewGameConfig,
+}
+impl BootConfig {
+    pub fn build_state(&self) -> Result<GameState, Error> {
+        let state = match &self.game_start {
+            GameStart::New => new_state(&self.new_game_config)?,
+            GameStart::Load(file) => load_state(file)?,
+        };
+        Ok(state)
+    }
 }
 
 pub fn boot() -> std::io::Result<()> {
     let mut terminal = terminal::init()?;
 
-    let mut game_state = boot_loop(&mut terminal)?;
+    let mut config = BootConfig::default();
+    boot_loop(&mut config, &mut terminal)?;
 
-    if let Some(state) = &mut game_state {
-        terminal::game_loop(state, &mut terminal)?;
+    if config.should_quit {
+        terminal::dtor(&mut terminal)?;
+        return Ok(())
     }
+    
+    let mut state = config.build_state().unwrap();
+    terminal::game_loop(&mut state, &mut terminal)?;
 
     terminal::dtor(&mut terminal)?;
     Ok(())
 }
 
-fn boot_loop(terminal: &mut terminal::TerminalInst) -> std::io::Result<Option<GameState>> {
-    let mut config = BootConfig::default();
-    let mut game_state = None;
+fn boot_loop(config: &mut BootConfig, terminal: &mut terminal::TerminalInst) -> std::io::Result<()> {
 
-    while !config.should_start{
+    while !config.should_start && !config.should_quit {
         // input handling
-        if let Some(state) = handle_input(&mut config)? {
-            game_state = Some(state);
-            break
-        };
+        handle_input(config)?;
 
         // draw menu
         terminal.draw(|frame| {
-            render(frame, &config);
+            render(frame, config);
         })?;
 
         thread::sleep(terminal::FRAME_RATE);
     }
 
-    Ok(game_state)
+    Ok(())
 }
 
-fn handle_input(config: &mut BootConfig) -> std::io::Result<Option<GameState>> {
+fn handle_input(config: &mut BootConfig) -> std::io::Result<()> {
     while event::poll(Duration::ZERO)? {
-
         match event::read()? {
-
             Event::Key(key) => {
                 //eprintln!("{:?}", key);
 
@@ -66,104 +83,99 @@ fn handle_input(config: &mut BootConfig) -> std::io::Result<Option<GameState>> {
                     continue;
                 }
 
+                let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
+
                 //audio::play_sfx("click.wav");
 
                 match key.code {
-
                     KeyCode::Esc => {
-                        config.should_start=true;
-                        return Ok(None);
+                        config.should_quit=true;
                     }
 
+                    KeyCode::Left => {
+                        config.command.move_cursor(true)
+                    }
+                    KeyCode::Right => {
+                        config.command.move_cursor(false)
+                    }
+                    KeyCode::Up => {
+                        config.command.snap_cursor(true)
+                    }
+                    KeyCode::Down => {
+                        config.command.snap_cursor(false)
+                    }
+
+                    KeyCode::Backspace | KeyCode::Char('w') if ctrl => {
+                        config.command.delete_word(true)
+                    }
                     KeyCode::Backspace => {
-                        config.command.pop();
+                        config.command.delete(true)
+                    }
+
+                    KeyCode::Delete => {
+                        config.command.delete(false)
                     }
 
                     KeyCode::Enter => {
-
-                        if let Some(state) = process_command(config) {
-                            config.should_start = true;
-                            return Ok(Some(state));
-                        };
-
+                        process_command(config);
                         config.command.clear();
-
                     }
 
                     KeyCode::Char(c) => {
-                        config.command.push(c);
+                        config.command.insert_char(c);
                     }
 
                     _ => {}
                 }
             }
-
             _ => {}
         }
     }
-    Ok(None)
+    Ok(())
 }
 
-fn process_command(config: &mut BootConfig) -> Option<GameState> {
-    let command = config.command.clone();
-    let mut tokens = command::tokenize(command);
-
-    let Some(next) = tokens.next() else {
-        config.command_output = "PLEASE INPUT VALID COMMAND".into();
-        return None;
-    };
-
-    let result = match next.as_str() {
-        "startnew" => {
-            let new_config = config.new_game_config.clone();
-            return Some(new_state(&new_config).unwrap())
-        }
-        "config" => {
-            let Ok(name) = command::expect_next(&mut tokens, "Config name") else {
-                config.command_output = "MISSING CONFIG NAME".into();
-                return None;
-            };
-
-            match name.as_str() {
-                "skipintro" => {
-                    let value = match get_bool_value(&mut tokens) {
-                        Ok(val) => val,
-                        Err(e) => { 
-                            config.command_output = format!("{}", e);
-                            return None;
-                        }
-                    };
-                    config.new_game_config.skip_intro = value;
-                    format!("Set skipintro to {}", value)
-                }
-                other => format!("INVALID CONFIG NAME: {}", other)
-            }
-        }
-        "help" => "load, startnew, config <name> <value>".into(),
-        "load" => {
-            let Ok(filename) = command::expect_next(&mut tokens, "Filename") else {
-                config.command_output = "MISSING FILENAME".into();
-                return None;
-            };
-
-            match load_state(&filename) {
-                Ok(state) => return Some(state),
-                Err(err) => format!("{}", err)
-            }
-        }
-        other => format!("INVALID COMMAND: {}", other),
-    };
-
-    config.command_output = result;
-    None
+pub enum BootCommand {
+    StartNew,
+    Load(String),
+    Config(String, Expr),
 }
 
-fn get_bool_value(tokens: &mut command::Tokens) -> Result<bool, ParseError> {
-    match command::expect_next(tokens, "Value")?.as_str() {
-        "true" | "t" | "1" => Ok(true),
-        "false" | "f" | "0" => Ok(false),
-        other => Err(ParseError::Unexpected(command::Expression::String(StringProvider::String(other.into())), "bool".into()))
-    }
+fn execute(command: BootCommand, config: &mut BootConfig) -> Result<String, Error> {
+    let res = match command {
+        BootCommand::StartNew => {
+            config.should_start = true;
+            config.game_start = GameStart::New;
+            format!("")
+        }
+        BootCommand::Load(path) => {
+            config.should_start = true;
+            config.game_start = GameStart::Load(path);
+            format!("")
+        }
+        _ => todo!()
+    };
+    Ok(res)
+}
+
+fn process_command(config: &mut BootConfig) {
+    let command = config.command.content.content.clone();
+    let tokens = lexer::tokenize(command, lexer::TokenSpace::Menu);
+    let tokens = tokens.into_iter().peekable();
+
+    let parsed = match parser::parse_full_boot_command(tokens) {
+        Ok(parsed) => parsed,
+        Err(e) => {
+            config.command_output = format!("Parse error: {e}");
+            return
+        }
+    };
+
+    let res = match execute(parsed, config) {
+        Ok(res) => res,
+        Err(e) => format!("Command error: {e}")
+    };
+    
+    config.command_output = res;
 }
 
 fn render(frame: &mut Frame, config: &BootConfig) -> std::io::Result<()> {
@@ -198,14 +210,18 @@ fn draw_command(
     area: Rect,
     config: &BootConfig,
 ) {
-    let text=format!(
-        "{}\n> {}",
-        config.command_output,
-        config.command
-    );
+    let mut lines = Lines::new();
+    lines.add_raw(&config.command_output);
+    lines.next_line();
+
+    let command = config.command.content.content.clone();
+    let mut command = lexer::line(command, lexer::TokenSpace::Menu);
+    sidebar::insert_cursor(&mut command, config.command.cursor);
+
+    lines.add_line(command);
 
     frame.render_widget(
-        Paragraph::new(text)
+        Paragraph::new(lines.into_text())
             .block(
                 Block::default()
                     .title("Command")
@@ -245,7 +261,7 @@ fn draw_world(
     );
 }
 
-fn load_state(file: &String) -> Result<GameState, RuntimeError> {
+fn load_state(file: &String) -> Result<GameState, Error> {
     let mut state = GameState::load(file)?;
     state.init()?;
     Ok(state)
@@ -258,10 +274,10 @@ pub struct NewGameConfig {
     pub skip_intro: bool,
 }
 
-fn new_state(config: &NewGameConfig) -> Result<GameState, RuntimeError> {
+fn new_state(config: &NewGameConfig) -> Result<GameState, Error> {
     let seed = config.seed.unwrap_or(terminal::millis() as u64);
 
-    let mut game_state = GameState::new(seed);
+    let mut game_state = GameState::new(seed)?;
     game_state.try_generate(ChunkPos{x:0,y:0});
 
     game_state.spawn_drone(pos!(2,2));
