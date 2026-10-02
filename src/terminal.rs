@@ -45,6 +45,7 @@ pub fn game_loop(game_state:&mut GameState, terminal: &mut TerminalInst) -> std:
     };
 
     let mut ui_state = UiState::default();
+    ui_state.sidebar.set_screen_builder(sidebar::data_screen_builder());
 
     let mut should_quit = false;
     let mut last_tick = Instant::now();
@@ -56,17 +57,21 @@ pub fn game_loop(game_state:&mut GameState, terminal: &mut TerminalInst) -> std:
             last_tick = Instant::now();
         }
 
+        // Build screen
+        let screen = ui_state.sidebar.build_screen(game_state, &camera);
+
         // input handling
         handle_input(
             &mut camera,
             &mut ui_state,
             game_state,
-            &mut should_quit
+            &mut should_quit,
+            &screen,
         )?;
 
         // draw world
         terminal.draw(|frame| {
-            render(frame, &game_state, &camera, &mut ui_state);
+            render(frame, &game_state, &camera, &mut ui_state, &screen);
         })?;
 
         thread::sleep(FRAME_RATE);
@@ -140,8 +145,27 @@ fn update_game(game_state:&mut GameState, ui_state:&mut UiState, camera:&mut Cam
 //     }
 // }
 
-fn right_side_keys(key: KeyCode, shift: bool, ctrl: bool, camera: &mut Camera, ui: &mut UiState, game_state:&mut GameState) {
-    
+fn right_side_keys(key: KeyCode, shift: bool, ctrl: bool, camera: &mut Camera, ui: &mut UiState, game_state:&mut GameState, screen: &Screen) {
+    match key {
+        KeyCode::Left => {
+            ui.sidebar.move_cursor(false, screen)
+        }
+        KeyCode::Right => {
+            ui.sidebar.move_cursor(true, screen)
+        }
+        KeyCode::Up => {
+            ui.sidebar.move_cursor(false, screen)
+        }
+        KeyCode::Down => {
+            ui.sidebar.move_cursor(true, screen)
+        }
+
+        KeyCode::Enter => {
+            ui.sidebar.select(game_state, screen)
+        }
+
+        _ => {}
+    }
 }
 
 fn left_side_keys(key: KeyCode, shift: bool, ctrl: bool, camera: &mut Camera, ui: &mut UiState, game_state:&mut GameState) {
@@ -210,7 +234,7 @@ fn left_side_keys(key: KeyCode, shift: bool, ctrl: bool, camera: &mut Camera, ui
     }
 }
 
-fn handle_input(camera: &mut Camera, ui: &mut UiState, game_state:&mut GameState, should_quit:&mut bool) -> std::io::Result<()> {
+fn handle_input(camera: &mut Camera, ui: &mut UiState, game_state:&mut GameState, should_quit:&mut bool, screen: &Screen) -> std::io::Result<()> {
     while event::poll(Duration::ZERO)? {
 
         match event::read()? {
@@ -244,7 +268,7 @@ fn handle_input(camera: &mut Camera, ui: &mut UiState, game_state:&mut GameState
                     other => {
                         match ui.side {
                             SelectedSide::Left => left_side_keys(other, shift, ctrl, camera, ui, game_state),
-                            SelectedSide::Right => right_side_keys(other, shift, ctrl, camera, ui, game_state)
+                            SelectedSide::Right => right_side_keys(other, shift, ctrl, camera, ui, game_state, screen)
                         }
                     }
                 }
@@ -281,6 +305,7 @@ fn render(
     game_state: &GameState,
     camera: &Camera,
     ui_state: &mut UiState,
+    screen: &Screen,
 ) {
 
     let main_chunks = Layout::default()
@@ -322,13 +347,14 @@ fn render(
         camera
     );
 
-    // draw_sidebar(
-    //     frame,
-    //     sidebar_area,
-    //     game_state,
-    //     camera,
-    //     ui_state,
-    // );
+    draw_sidebar(
+        frame,
+        sidebar_area,
+        game_state,
+        ui_state,
+        camera,
+        screen,
+    );
 
     draw_message(
         frame,
@@ -758,11 +784,40 @@ fn draw_command(
                 Block::default()
                     .fg(color)
                     .title("Command")
-                    .borders(
-                        Borders::ALL
-                    )
+                    .borders(Borders::ALL)
             ),
 
+        area,
+    );
+}
+
+fn draw_sidebar(
+    frame: &mut Frame,
+    area: Rect,
+    game_state: &GameState,
+    ui: &UiState,
+    camera: &Camera,
+    screen: &Screen,
+) {
+    let title = screen.title.clone();
+
+    let color = if matches!(ui.side, SelectedSide::Right) {
+        Color::White
+    } else {
+        Color::Green
+    };
+
+    let lines = screen.to_lines(ui.sidebar.cursor);
+
+    frame.render_widget(
+        Paragraph::new(lines.into_text())
+        .wrap(Wrap { trim: true })
+        .block(
+            Block::default()
+                .title(title)
+                .fg(color)
+                .borders(Borders::ALL)
+        ),
         area,
     );
 }

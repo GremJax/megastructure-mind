@@ -438,7 +438,11 @@ pub struct SidebarState {
 }
 impl Default for SidebarState {
     fn default() -> Self {
-        Self { screen: Box::new(default_screen_builder()), cursor: Default::default(), editing_text: Default::default() }
+        Self { 
+            screen: Box::new(default_screen_builder()), 
+            cursor: 0, 
+            editing_text: None 
+        }
     }
 }
 impl SidebarState {
@@ -457,7 +461,7 @@ impl SidebarState {
     }
 
     pub fn move_cursor(&mut self, next: bool, screen: &Screen) {
-        if next && self.cursor < screen.num_selectable_components() {
+        if next && self.cursor < screen.num_selectable_components() - 1 {
             self.cursor += 1
         } else if !next && self.cursor > 0 {
             self.cursor -= 1
@@ -474,9 +478,9 @@ pub struct SelectableSpan {
     pub select_fn: Box<SelectFn>,
 }
 impl SelectableSpan {
-    pub fn new(content: &str, unselected_style: Style, selected_style: Style, select: impl Fn(&String, &mut GameState, &mut SidebarState) + 'static) -> Self {
+    pub fn new(content: String, unselected_style: Style, selected_style: Style, select: impl Fn(&String, &mut GameState, &mut SidebarState) + 'static) -> Self {
         Self {
-            content: format!("{content}"),
+            content,
             unselected_style, selected_style,
             select_fn: Box::new(select)
         }
@@ -488,9 +492,9 @@ pub struct StaticSpan {
     pub style: Style
 }
 impl StaticSpan {
-    pub fn new(content: &str, style: Style) -> Self {
+    pub fn new(content: String, style: Style) -> Self {
         Self {
-            content: format!("{content}"),
+            content,
             style
         }
     }
@@ -521,6 +525,7 @@ impl ScreenComponent {
 
 #[derive(Default)]
 pub struct Screen {
+    pub title: String,
     pub lines: Vec<Vec<ScreenComponent>>,
 }
 impl Screen {
@@ -535,6 +540,7 @@ impl Screen {
         self.lines.iter()
             .flat_map(|l| l.iter())
             .filter_map(|c| match c { 
+                ScreenComponent::Selectable(comp) => Some(comp),
                 ScreenComponent::Editable(comp) => Some(comp),
                 _ => None
             })
@@ -542,15 +548,18 @@ impl Screen {
             .expect("Cursor out of bounds")
     }
 
-    pub fn to_spans(&self, cursor: usize) -> Vec<Vec<Span<'_>>> {
+    pub fn to_lines(&self, cursor: usize) -> Lines<'_> {
         let mut i  = 0usize;
-        self.lines.iter()
-            .map(|l| {
-                l.iter()
-                    .map(|s| s.to_span(&mut i, cursor))
-                    .collect()
-            })
-            .collect()
+        let mut lines = Lines::new();
+
+        for line in &self.lines {
+            for comp in line {
+                lines.add(comp.to_span(&mut i, cursor))
+            }
+            lines.next_line();
+        }
+
+        lines
     }
 }
 
@@ -559,18 +568,32 @@ macro_rules! span {
         span!($content, Style::new())
     };
     ($content:expr, $style:expr) => {
-        ScreenComponent::Static(StaticSpan::new(&$content, $style))
+        ScreenComponent::Static(StaticSpan::new($content, $style))
     };
     (select $content:expr, $ustyle:expr, $sstyle:expr, $sfn:expr) => {
-        ScreenComponent::Selectable(SelectableSpan::new(&$content, $ustyle, $sstyle, $sfn))
+        ScreenComponent::Selectable(SelectableSpan::new($content, $ustyle, $sstyle, $sfn))
     }
 }
 
-fn globals_screen_builder() -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen {
-    |_,_,_| todo!()
+pub fn data_back() -> ScreenComponent {
+    span!(
+        select format!("Back"), 
+        Style::new(), Style::new().black().on_white(),
+        |_,_,sb| sb.set_screen_builder(data_screen_builder())
+    )
 }
 
-fn data_screen_builder() -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen {
+pub fn globals_screen_builder() -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen {
+    |_,_,_| {
+        let mut lines = Vec::new();
+
+        lines.push(vec![data_back()]);
+
+        Screen { title: format!("Globals"), lines }
+    }
+}
+
+pub fn data_screen_builder() -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen {
     |sb, gs, cam| { 
         let mut lines = Vec::new();
 
@@ -586,10 +609,16 @@ fn data_screen_builder() -> impl Fn(&SidebarState, &GameState, &Camera) -> Scree
 
         lines.push(vec![ 
             span!(select format!("Globals"), Style::new().yellow(), Style::new().white().on_yellow(), |_, _, sb| {
-                sb.set_screen_builder(globals_screen_builder())
+                sb.set_screen_builder(globals_screen_builder());
             })
         ]);
 
-        Screen { lines }
+        lines.push(vec![ 
+            span!(select format!("DoNothing"), Style::new().red(), Style::new().white().on_red(), |_, _, _| {
+                
+            })
+        ]);
+
+        Screen { title: format!("Data"), lines }
     }
 }

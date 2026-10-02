@@ -243,6 +243,7 @@ impl GameState {
 
                 match (operand, op) {
                     (EvalExpr::Bool(val), Operator::Not) => EvalExpr::Bool(!val),
+                    (EvalExpr::Number(val), Operator::Sub) => EvalExpr::Number(-val),
 
                     (operand, op) => return Err(RuntimeError::InvalidUnOp(operand, op))
                 }
