@@ -13,7 +13,8 @@ pub mod serialize;
 pub mod boot;
 pub mod cancer;
 pub mod lang;
-pub mod sidebar;
+pub mod display;
+pub mod screens;
 pub mod error;
 
 fn main() -> std::io::Result<()> {

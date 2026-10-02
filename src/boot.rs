@@ -5,7 +5,7 @@ use rand::{SeedableRng, rngs::SmallRng};
 use ratatui::{Frame, layout::{Constraint, Direction, Layout, Rect}, style::{Color, Stylize}, widgets::{Block, Borders, Paragraph}};
 use serde::{Deserialize, Serialize};
 
-use crate::{error::Error, event::{EventKind, MessageSpan}, gamestate::GameState, item::{Inventory, ItemAttribute, ItemStack}, lang::{expression::Expr, lexer, parser}, pos, serialize::SaveError, sidebar::{self, EditTextSingle, Lines}, terminal, world::{self, ChunkPos, Position}};
+use crate::{error::Error, event::{EventKind, MessageSpan}, gamestate::GameState, item::{Inventory, ItemAttribute, ItemStack}, lang::{expression::Expr, lexer, parser}, pos, serialize::SaveError, display::{self, EditTextSingle, Lines}, terminal, world::{self, ChunkPos, Position}};
 
 #[derive(Default)]
 pub enum GameStart {
@@ -216,7 +216,7 @@ fn draw_command(
 
     let command = config.command.content.content.clone();
     let mut command = lexer::line(command, lexer::TokenSpace::Menu);
-    sidebar::insert_cursor(&mut command, config.command.cursor);
+    display::insert_cursor(&mut command, config.command.cursor);
 
     lines.add_line(command);
 

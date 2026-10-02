@@ -4,7 +4,7 @@ use crossterm::{event::{self, Event, KeyCode, KeyEventKind, KeyModifiers}, execu
 use ratatui::{Frame, Terminal, layout::{Constraint, Direction, Layout, Rect}, prelude::CrosstermBackend, style::{Color, Style, Stylize}, text::{Line, Span, Text}, widgets::{Block, Borders, Paragraph, Wrap}
 };
 
-use crate::{audio, drone::{Drone, DroneOrder, SignalId}, event::MessageLines, gamestate::{ErrorAlert, GameState}, item, lang::{command, expression::{EvalContext, Expect, Expr, PositionExpr}, lexer, parser, routine::{self, Routine}}, pos, sidebar::{self, EditTextSingle, Lines, Screen, SidebarState}, world::{self, Position, Tile, World}};
+use crate::{audio, drone::{Drone, DroneOrder, SignalId}, event::MessageLines, gamestate::{ErrorAlert, GameState}, item, lang::{command, expression::{EvalContext, Expect, Expr, PositionExpr}, lexer, parser, routine::{self, Routine}}, pos, display::{self, EditTextSingle, Lines, Screen, SidebarState}, world::{self, Position, Tile, World}};
 
 pub struct Camera {
     pub position: Position,
@@ -45,7 +45,6 @@ pub fn game_loop(game_state:&mut GameState, terminal: &mut TerminalInst) -> std:
     };
 
     let mut ui_state = UiState::default();
-    ui_state.sidebar.set_screen_builder(sidebar::data_screen_builder());
 
     let mut should_quit = false;
     let mut last_tick = Instant::now();
@@ -767,7 +766,7 @@ fn draw_command(
     
     let command = ui_state.command.content.content.clone();
     let mut command = lexer::line(command, lexer::TokenSpace::Command);
-    sidebar::insert_cursor(&mut command, ui_state.command.cursor);
+    display::insert_cursor(&mut command, ui_state.command.cursor);
 
     lines.add_line(command);
     

@@ -2,7 +2,7 @@ use std::borrow::Cow;
 
 use ratatui::{style::{Color, Style}, text::{Line, Span, Text}};
 
-use crate::{gamestate::GameState, terminal::Camera};
+use crate::{gamestate::GameState, screens, terminal::Camera};
 
 pub fn insert_cursor<'a>(line: &mut Vec<Span<'a>>, cursor: usize) {
     let mut remaining = cursor;
@@ -427,10 +427,6 @@ impl EditTextLines {
 
 pub type ScreenBuilder = dyn Fn(&SidebarState, &GameState, &Camera) -> Screen;
 
-pub fn default_screen_builder() -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen {
-    |_,_,_| Screen::default()
-}
-
 pub struct SidebarState {
     screen: Box<ScreenBuilder>,
     pub cursor: usize,
@@ -439,7 +435,7 @@ pub struct SidebarState {
 impl Default for SidebarState {
     fn default() -> Self {
         Self { 
-            screen: Box::new(default_screen_builder()), 
+            screen: Box::new(screens::data()), 
             cursor: 0, 
             editing_text: None 
         }
@@ -560,65 +556,5 @@ impl Screen {
         }
 
         lines
-    }
-}
-
-macro_rules! span {
-    ($content:expr) => {
-        span!($content, Style::new())
-    };
-    ($content:expr, $style:expr) => {
-        ScreenComponent::Static(StaticSpan::new($content, $style))
-    };
-    (select $content:expr, $ustyle:expr, $sstyle:expr, $sfn:expr) => {
-        ScreenComponent::Selectable(SelectableSpan::new($content, $ustyle, $sstyle, $sfn))
-    }
-}
-
-pub fn data_back() -> ScreenComponent {
-    span!(
-        select format!("Back"), 
-        Style::new(), Style::new().black().on_white(),
-        |_,_,sb| sb.set_screen_builder(data_screen_builder())
-    )
-}
-
-pub fn globals_screen_builder() -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen {
-    |_,_,_| {
-        let mut lines = Vec::new();
-
-        lines.push(vec![data_back()]);
-
-        Screen { title: format!("Globals"), lines }
-    }
-}
-
-pub fn data_screen_builder() -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen {
-    |sb, gs, cam| { 
-        let mut lines = Vec::new();
-
-        lines.push(vec![ span!(format!("Cursor: ({}, {})", cam.cursor.x, cam.cursor.y)) ]);
-        
-        let chunk_pos = crate::world::world_to_chunk(&cam.cursor);
-        lines.push(vec![ span!(format!("Chunk: ({}, {})", chunk_pos.x, chunk_pos.y)) ]);
-        
-        let tile = gs.get_tile_type(&cam.cursor);
-        lines.push(vec![ span!(format!("Tile: {tile}")) ]);
-
-        lines.push(vec![]);
-
-        lines.push(vec![ 
-            span!(select format!("Globals"), Style::new().yellow(), Style::new().white().on_yellow(), |_, _, sb| {
-                sb.set_screen_builder(globals_screen_builder());
-            })
-        ]);
-
-        lines.push(vec![ 
-            span!(select format!("DoNothing"), Style::new().red(), Style::new().white().on_red(), |_, _, _| {
-                
-            })
-        ]);
-
-        Screen { title: format!("Data"), lines }
     }
 }
