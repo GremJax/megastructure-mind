@@ -144,7 +144,65 @@ fn update_game(game_state:&mut GameState, ui_state:&mut UiState, camera:&mut Cam
 //     }
 // }
 
+fn edit_routine_keys(key: KeyCode, shift: bool, ctrl: bool, ui: &mut UiState, game_state: &mut GameState, screen: &Screen) {
+    match key {
+        KeyCode::Left if ctrl => {
+            ui.sidebar.move_cursor(false, screen)
+        }
+        KeyCode::Right if ctrl => {
+            ui.sidebar.move_cursor(true, screen)
+        }
+        KeyCode::Up if ctrl => {
+            ui.sidebar.move_cursor(false, screen)
+        }
+        KeyCode::Down if ctrl => {
+            ui.sidebar.move_cursor(true, screen)
+        }
+        KeyCode::Enter if ctrl => {
+            ui.sidebar.select(game_state, screen)
+        }
+
+        KeyCode::Left => {
+            game_state.edit_routine_lines.move_cursor_x(true);
+        }
+        KeyCode::Right => {
+            game_state.edit_routine_lines.move_cursor_x(false);
+        }
+        KeyCode::Up => {
+            game_state.edit_routine_lines.move_cursor_y(true);
+        }
+        KeyCode::Down => {
+            game_state.edit_routine_lines.move_cursor_y(false);
+        }
+
+        KeyCode::Backspace | KeyCode::Char('w') if ctrl => {
+            game_state.edit_routine_lines.delete_word(true);
+        }
+        KeyCode::Backspace => {
+            game_state.edit_routine_lines.delete(true);
+        }
+
+        KeyCode::Delete => {
+            game_state.edit_routine_lines.delete(false);
+        }
+
+        KeyCode::Enter => {
+            game_state.edit_routine_lines.new_line();
+        }
+
+        KeyCode::Char(c) => {
+            game_state.edit_routine_lines.insert_char(c);
+        }
+
+        _ => {}
+    }
+}
+
 fn right_side_keys(key: KeyCode, shift: bool, ctrl: bool, camera: &mut Camera, ui: &mut UiState, game_state:&mut GameState, screen: &Screen) {
+    if game_state.editing_routine.is_some() {
+        edit_routine_keys(key, shift, ctrl, ui, game_state, screen);
+        return
+    }
     match key {
         KeyCode::Left => {
             ui.sidebar.move_cursor(false, screen)

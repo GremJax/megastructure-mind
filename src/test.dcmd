@@ -1,10 +1,10 @@
-routine create
+new routine
 name follow
 add move cursor
 add jump line 0
 finish
 
-routine create
+new routine
 name search
 add: move (var startpos)
 add: pickup (var inputitem)
@@ -25,7 +25,7 @@ add jump line 1
 add jump var back
 finish
 
-routine create
+new routine
 name hoover
 add move var startpos
 add pickup any
@@ -44,7 +44,7 @@ add jump line 1
 add jump var back
 finish
 
-routine create 
+new routine 
 name repeat
 label init
 add push counter (0)

@@ -356,8 +356,8 @@ fn new_state(config: &NewGameConfig) -> Result<GameState, Error> {
         game_state.registry.command_from_name("save <file>")?,
     ]);
 
-    let cancer_routine = game_state.generate_cancer_routine(&mut SmallRng::seed_from_u64(seed));
-    game_state.spawn_cancer_drone(cancer_routine, pos!(12, 12));
+    // let cancer_routine = game_state.generate_cancer_routine(&mut SmallRng::seed_from_u64(seed));
+    // game_state.spawn_cancer_drone(cancer_routine, pos!(12, 12));
 
     Ok(game_state)
 }

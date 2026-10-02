@@ -1,6 +1,6 @@
-use ratatui::style::Style;
+use ratatui::{style::Style, text::Span};
 
-use crate::{display::*, drone::DroneId, gamestate::GameState, item::ItemId, lang::{expression::{Expr, PositionExpr}, lexer::{STYLE_ITEM, STYLE_WORLD}, routine::RoutineId}, terminal::Camera, world::Tile};
+use crate::{display::{self, *}, drone::{Drone, DroneId}, gamestate::GameState, item::ItemId, lang::{expression::{Expr, PositionExpr}, lexer::{self, STYLE_COMMAND, STYLE_ERROR, STYLE_ITEM, STYLE_JUMP, STYLE_OPERATOR, STYLE_PRIMITIVE, STYLE_VAR, STYLE_WORLD}, parser, routine::{Routine, RoutineId}}, terminal::Camera, world::Tile};
 
 macro_rules! span {
     ($content:expr) => {
@@ -9,24 +9,130 @@ macro_rules! span {
     ($content:expr, $style:expr) => {
         ScreenComponent::Static(StaticSpan::new($content, $style))
     };
-    (select $content:expr, $ustyle:expr, $sstyle:expr, $sfn:expr) => {
-        ScreenComponent::Selectable(SelectableSpan::new($content, $ustyle, $sstyle, Box::new($sfn)))
+    (select $content:expr, $style:expr, $sfn:expr) => {
+        ScreenComponent::Selectable(SelectableSpan::new($content, $style.underlined(), $style.reversed(), Box::new($sfn)))
+    }
+}
+
+macro_rules! set_screen {
+    ($builder:expr) => {
+        move |_,_,sb| sb.set_screen_builder(Box::new($builder))
     }
 }
 
 pub fn data_back() -> ScreenComponent {
     span!(
         select format!("Back"), 
-        Style::new(), Style::new().black().on_white(),
-        move |_,_,sb| sb.set_screen_builder(Box::new(data()))
+        Style::new(),
+        set_screen!(data())
     )
 }
 
-pub fn routine(id: RoutineId) -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen {
-    move |_,_,_| {
+pub fn spans_to_components<'a>(spans: Vec<Span<'a>>) -> Vec<ScreenComponent> {
+    spans.into_iter().map(|s| s.into()).collect()
+}
+
+pub fn routine_edit(id: RoutineId) -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen {
+    move |_,gs,_| {
         let mut lines = Vec::new();
+        let id = id;
+
+        lines.push(vec![span!(select format!{"Cancel"}, STYLE_ERROR, move |_,gs,sb| {
+            gs.finish_editing_routine();
+            sb.set_screen_builder(Box::new(routine(id)));
+        })]);
+        lines.push(vec![span!(select format!{"Confirm"}, STYLE_COMMAND, move |_,gs,sb| {
+            gs.confirm_editing_routine().unwrap();
+            sb.set_screen_builder(Box::new(routine(id)));
+        })]);
+        lines.push(vec![]);
+
+        let mut i = 0usize;
+        for j in 0..gs.edit_routine_lines.lines.len() {
+            let line = gs.edit_routine_lines.lines[j].content.clone();
+            let cursor = j == gs.edit_routine_lines.cursor_y;
+
+            // Error
+            let Ok(parsed) = parser::parse_routine_line(line.clone()) else {
+                let mut span = vec![Span::styled(line.clone(), STYLE_ERROR)];
+                
+                if cursor {
+                    display::insert_cursor(&mut span, gs.edit_routine_lines.real_cursor_x());
+                }
+
+                span.insert(0, Span::raw("  "));
+
+                lines.push(spans_to_components(span));
+                continue
+            };
+            let mut line = lexer::line(line.clone(), lexer::TokenSpace::Routine);
+            if cursor {
+                display::insert_cursor(&mut line, gs.edit_routine_lines.real_cursor_x());
+            }
+            let mut line = spans_to_components(line);
+
+            // Insert line numbers
+            match parsed {
+                parser::ParsedRoutineLine::Inst(_) => {
+                    line.insert(0, span!(format!("{i} ")));
+                    i += 1;
+                }
+                parser::ParsedRoutineLine::Empty => {
+                    line.insert(0, span!(format!("  ")));
+                }
+                _ => {}
+            }
+
+            lines.push(line);
+        }
+
+        Screen { title: format!("Edit routine {id}"), lines }
+    }
+}
+
+pub fn routine(id: RoutineId) -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen {
+    move |_,gs,_| {
+        let mut lines = Vec::new();
+        let id = id;
 
         lines.push(vec![data_back()]);
+        lines.push(vec![span!(select format!{"Edit"}, STYLE_COMMAND, move |_,gs,sb| {
+            gs.start_editing_routine(id).unwrap();
+            sb.set_screen_builder(Box::new(routine_edit(id)));
+        })]);
+        lines.push(vec![]);
+
+        let routine = gs.get_routine(id).unwrap();
+        let plaintext = &routine.plaintext;
+
+        if plaintext.is_empty() {
+            lines.push(vec![span!(format!("--"))]);
+        }
+
+        let mut i = 0usize;
+        for line in plaintext {
+            // Error
+            let Ok(parsed) = parser::parse_routine_line(line.clone()) else {
+                lines.push(vec![span!(format!("  {line}"), STYLE_ERROR)]);
+                continue
+            };
+            let line = lexer::line(line.clone(), lexer::TokenSpace::Routine);
+            let mut line: Vec<ScreenComponent> = line.into_iter().map(|s| s.into()).collect();
+
+            // Insert line numbers
+            match parsed {
+                parser::ParsedRoutineLine::Inst(_) => {
+                    line.insert(0, span!(format!("{i} ")));
+                    i += 1;
+                }
+                parser::ParsedRoutineLine::Empty => {
+                    line.insert(0, span!(format!("  ")))
+                }
+                _ => {}
+            }
+
+            lines.push(line);
+        }
 
         Screen { title: format!("Routine {id}"), lines }
     }
@@ -55,12 +161,83 @@ pub fn item(id: ItemId) -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen
 }
 
 pub fn globals() -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen {
-    |_,_,_| {
+    |_,gs,_| {
         let mut lines = Vec::new();
 
         lines.push(vec![data_back()]);
 
+        for stack in &gs.globals.stacks {
+            
+            let name = &stack.name;
+            let value = stack.get().unwrap();
+
+            let indent = format!("- ");
+            let colon = format!(": ");
+
+            //let editable_name = span!(edit name, STYLE_VAR, STYLE_VAR.reversed(), );
+            //let value_editable = span!(edit value, STYLE_COMMAND, STYLE_COMMAND.reversed(), );
+
+            lines.push(vec![ 
+                span!(indent, STYLE_VAR), 
+                span!(format!("{name}"), STYLE_VAR), 
+                span!(colon, STYLE_VAR), 
+                span!(format!("{value:?}"), STYLE_PRIMITIVE) 
+            ]);
+        }
+
         Screen { title: format!("Globals"), lines }
+    }
+}
+
+pub fn routines() -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen {
+    |_,gs,_| {
+        let mut lines = Vec::new();
+
+        lines.push(vec![data_back()]);
+
+        let mut routines: Vec<&Routine> = gs.routines.values().collect();
+        routines.sort_by(|d1, d2| d1.id.cmp(&d2.id));
+
+        for routine in routines {
+            let id = routine.id;
+
+            let indent = format!("- ");
+            let name = format!("Routine {id}");
+            let entry = format!(": Idk what to put here");
+
+            let selectable = span!(select name, STYLE_JUMP, set_screen!(self::routine(id)));
+
+            lines.push(vec![ span!(indent, STYLE_JUMP), selectable, span!(entry, STYLE_JUMP) ]);
+        }
+
+        Screen { title: format!("Routines"), lines }
+    }
+}
+
+pub fn drones() -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen {
+    |_,gs,_| {
+        let mut lines = Vec::new();
+
+        lines.push(vec![data_back()]);
+
+        let mut drones: Vec<&Drone> = gs.drones.values().collect();
+        drones.sort_by(|d1, d2| d1.id.cmp(&d2.id));
+
+        for drone in drones {
+            let id = drone.id;
+            let pos = &drone.pos;
+            let order = &drone.order;
+
+            let indent = format!("- ");
+            let name = format!("Drone {id}");
+            let entry = format!(": {}, Order: '{:?}'", pos, order);
+
+            let selectable = span!(select name, STYLE_WORLD, set_screen!(self::drone(id)));
+
+            lines.push(vec![ span!(indent, STYLE_WORLD), selectable, span!(entry, STYLE_WORLD) ]);
+        }
+
+        Screen { title: format!("Drones"), lines }
     }
 }
 
@@ -82,7 +259,7 @@ pub fn data() -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen {
         // Items
         if gs.world.is_tile_known(&cam.cursor) && *gs.world.get_tile(&cam.cursor) == Tile::Ground {
             if let Some(items) = gs.world.chunks.items.get(&cam.cursor) {
-                lines.push(vec![ span!(format!("Items:"), STYLE_ITEM) ]);
+                lines.push(vec![ span!(format!("Items"), STYLE_ITEM) ]);
 
                 for stack in &items.items {
                     let Ok(item) = gs.registry.get_item(&stack.id) else { continue };
@@ -92,7 +269,7 @@ pub fn data() -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen {
                     let entry = format!(": {}", stack.count);
                     let item_id = stack.id;
 
-                    let selectable = span!(select name, STYLE_ITEM, STYLE_ITEM.reversed(), move |_,_,sb| sb.set_screen_builder(Box::new(self::item(item_id))));
+                    let selectable = span!(select name, STYLE_ITEM, set_screen!(self::item(item_id)));
 
                     lines.push(vec![ span!(indent, STYLE_ITEM), selectable, span!(entry, STYLE_ITEM) ]);
                 }
@@ -102,9 +279,9 @@ pub fn data() -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen {
         }
 
         // Drones
-        if gs.world.is_tile_known(&cam.cursor) && let Some(drones) = gs.pos_to_drone.get(&cam.cursor) {
-            lines.push(vec![ span!(format!("Drones:"), STYLE_WORLD) ]);
+        lines.push(vec![ span!(select format!("Drones"), STYLE_WORLD, set_screen!(drones())) ]);
 
+        if gs.world.is_tile_known(&cam.cursor) && let Some(drones) = gs.pos_to_drone.get(&cam.cursor) {
             let mut drones: Vec<&DroneId> = drones.iter().collect();
             drones.sort();
 
@@ -116,26 +293,29 @@ pub fn data() -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen {
                 let name = format!("Drone {}", id);
                 let entry = format!(": {:?}", drone.order);
 
-                let selectable = span!(select name, STYLE_WORLD, STYLE_WORLD.reversed(), move |_,gs,sb| {
+                let selectable = span!(select name, STYLE_WORLD, move |_,gs,sb| {
                     gs.cursor_target = Expr::Position(PositionExpr::Target(Box::new(Expr::Drone(Box::new(Expr::Number(drone_id as i32))))));
                     sb.set_screen_builder(Box::new(self::drone(drone_id)))
                 });
 
                 lines.push(vec![ span!(indent, STYLE_WORLD), selectable, span!(entry, STYLE_WORLD) ]);
             }
-
-            lines.push(vec![]);
         }
+        lines.push(vec![]);
 
         // Links
         lines.push(vec![ 
-            span!(select format!("Globals"), Style::new().yellow(), Style::new().white().on_yellow(), |_, _, sb| {
-                sb.set_screen_builder(Box::new(globals()));
-            })
+            span!(select format!("Globals"), STYLE_VAR, set_screen!(globals()))
         ]);
+        lines.push(vec![]);
 
         lines.push(vec![ 
-            span!(select format!("DoNothing"), Style::new().red(), Style::new().white().on_red(), |_, _, _| {
+            span!(select format!("Routines"), STYLE_JUMP, set_screen!(routines()))
+        ]);
+        lines.push(vec![]);
+
+        lines.push(vec![ 
+            span!(select format!("DoNothing"), Style::new().red(), |_, _, _| {
                 
             })
         ]);

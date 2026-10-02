@@ -141,6 +141,23 @@ pub fn parse_command(tokens: &mut Tokens) -> Result<Command, ParseError> {
         Token::Keyword(Eval) => Command::Eval {
             expr: parse_expr(tokens, "expression")?
         },
+        Token::Keyword(Set) => Command::Set {
+            var: parse_expr(tokens, "var name")?.expect_kind(ExprKind::String)?, 
+            value: parse_expr(tokens, "value")?
+        },
+        Token::Keyword(Load) => Command::Load {
+            file: parse_expr(tokens, "file path")?.expect_kind(ExprKind::String)?
+        },
+        Token::Keyword(New) => {
+            match next(tokens, "new item")? {
+                Token::Keyword(Routine) => Command::NewRoutine,
+                other => return Err(ParseError::UnexpectedCommand(other))
+            }
+        }
+        Token::Keyword(Finish) => Command::Finish,
+        Token::Keyword(Add) => Command::Add {
+            line: parse_expr(tokens, "line")?.expect_kind(ExprKind::String)?
+        },
         other => return Err(ParseError::UnexpectedCommand(other)),
     };
     Ok(cmd)

@@ -16,7 +16,7 @@ impl GameState {
         let routine = Routine {
             id,
             instructions,
-            labels: vec![]
+            ..Default::default()
         };
         
         self.cancer_routines.insert(id, routine);

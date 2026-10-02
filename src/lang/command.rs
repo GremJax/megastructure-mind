@@ -1,11 +1,18 @@
+use std::{fs::File, io::Read};
+
 use serde::{Serialize, Deserialize};
 
-use crate::{drone::DroneOrder, error::Error, gamestate::{GameState, Registry, RegistryError}, lang::{expression::{EvalContext, Expect, Expr}, instruction::Instruction, lexer, parser}, serialize::{self, SaveError, SerializeKind}, terminal::{Camera, UiState}};
+use crate::{display::EditText, drone::DroneOrder, error::Error, gamestate::{GameState, Registry, RegistryError}, lang::{error::ParseError, expression::{EvalContext, Expect, Expr}, instruction::Instruction, lexer, parser}, screens, serialize::{self, SaveError, SerializeKind}, terminal::{Camera, UiState}};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Command {
     OrderDrone{drone: Expr, inst: Instruction},
     Eval{expr: Expr},
+    Set{var: Expr, value: Expr},
+    Load{file: Expr},
+
+    NewRoutine, Finish,
+    Add{line: Expr},
 }
 
 pub fn execute_command(command: String, game_state:&mut GameState, ui_state:&mut UiState, camera:&mut Camera) -> String {
@@ -47,6 +54,66 @@ pub fn execute(command: Command, game_state:&mut GameState, ui_state:&mut UiStat
             let eval = game_state.eval_expr(expr, &context)?;
             format!("Evaluated to: {eval:?}")
         },
+        Command::Set { var, value } => {
+            let var = game_state.eval_expr(var, &context)?.expect()?;
+            let value = game_state.eval_expr_raw(value, &context)?;
+            let res = format!("Set '{var}' to '{value:?}'");
+            game_state.globals.set(&var, value);
+            res
+        }
+        Command::Load { file } => {
+            let file_name: String = game_state.eval_expr(file, &context)?.expect()?;
+            
+            let path = format!("src/{file_name}",);
+            let mut file = File::open(path).map_err(|_| Error::FileNotFound(file_name.clone()))?;
+
+            let mut commands = String::new();
+            file.read_to_string(&mut commands).map_err(|_| Error::FileNotFound(file_name.clone()))?;
+
+            let mut num_errors = 0;
+            let mut errors = Vec::new();
+            
+            for command in commands.as_str().split('\n') {
+                let tokens = lexer::tokenize(format!("{command}"), lexer::TokenSpace::Command);
+                let tokens = tokens.into_iter().peekable();
+
+                let parsed = match parser::parse_full_command(tokens) {
+                    Ok(parsed) => parsed,
+                    Err(ParseError::Empty) => continue,
+                    Err(e) => {
+                        num_errors += 1;
+                        errors.push(e.into());
+                        continue
+                    }
+                };
+
+                match execute(parsed, game_state, ui_state, camera) {
+                    Ok(_) => {},
+                    Err(e) => {
+                        num_errors += 1;
+                        errors.push(e);
+                    }
+                }
+            }
+
+            format!("Loaded file '{file_name}' with {num_errors} errors: {:?}", errors)
+        }
+        Command::NewRoutine => {
+            let id = game_state.create_routine();
+            game_state.start_editing_routine(id)?;
+            ui_state.sidebar.set_screen_builder(Box::new(screens::routine_edit(id)));
+            format!("Created new routine '{id}'")
+        }
+        Command::Add { line } => {
+            let line = game_state.eval_expr(line, &context)?.expect()?;
+            game_state.edit_routine_lines.lines.push(EditText{content:line});
+            format!("Added line to routine")
+        }
+        Command::Finish => {
+            game_state.confirm_editing_routine()?;
+            ui_state.sidebar.set_screen_builder(Box::new(screens::data()));
+            format!("Confirmed routine edits")
+        }
     };
     Ok(res)
 }

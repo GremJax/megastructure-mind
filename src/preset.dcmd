@@ -1,0 +1,8 @@
+order drone 0 turn clockwise
+order drone 2 turn widdershins
+
+set jimmy false
+
+new routine
+
+finish

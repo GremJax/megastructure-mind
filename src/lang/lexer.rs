@@ -220,7 +220,9 @@ pub enum Keyword {
     Help,
 
     // Command
-    OrderDrone, Eval,
+    OrderDrone, Eval, 
+    New, Edit, Finish,
+    Add, Remove, Replace, Insert,
 
     // Menu
     Start, Load, Config
@@ -291,7 +293,17 @@ impl Keyword {
         use Keyword::*;
         let kw = match str {
             "order" => OrderDrone,
+            "load" => Load,
+            "set" => Set,
             "eval" | "evaluate" => Eval,
+            
+            "new" => New,
+            "edit" => Edit,
+            "finish" => Finish,
+            "add" => Add,
+            "insert" => Insert,
+            "remove" => Remove,
+            "replace" => Replace,
             _ => return Option::None,
         };
         Some(kw)
@@ -320,6 +332,7 @@ impl Keyword {
             North | South | East | West | Forward | Backward | Left | Right | Clockwise | Widdershins
                 => STYLE_WORLD,
             OrderDrone | Eval => STYLE_COMMAND,
+            New | Edit | Finish | Add | Remove | Insert | Replace => STYLE_COMMAND,
             Start | Load | Config => STYLE_COMMAND,
             _ => Style::new()
         }

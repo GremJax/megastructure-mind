@@ -324,6 +324,36 @@ pub struct EditTextLines {
     pub lines: Vec<EditText>,
 }
 impl EditTextLines {
+    pub fn clear(&mut self) {
+        self.lines.clear();
+    }
+
+    pub fn new_line(&mut self) {
+        let line = self.line();
+
+        if self.real_cursor_x() == line.len() - 1 {
+            // End of line
+            self.cursor_y += 1;
+            self.lines.insert(self.cursor_y, EditText::default());
+            return
+        } else if self.real_cursor_x() == 0 {
+            // Beginning of line
+            self.lines.insert(self.cursor_y, EditText::default());
+            self.cursor_y += 1;
+            return
+        }
+
+        // Middle of line
+        let midpoint = line.char_idx_at_cursor(&self.real_cursor_x());
+        let left: String = line.content[0..midpoint].into();
+        let right: String = line.content[midpoint..].into();
+
+        let line = self.line_mut();
+        line.content = left.into();
+        self.cursor_y += 1;
+        self.lines.insert(self.cursor_y, EditText {content: right});
+    }
+
     pub fn line(&self) -> &EditText {
         self.lines.get(self.cursor_y).unwrap()
     }
@@ -514,6 +544,11 @@ impl ScreenComponent {
             }
             _ => todo!()
         }
+    }
+}
+impl<'a> From<Span<'a>> for ScreenComponent {
+    fn from(value: Span<'a>) -> Self {
+        Self::Static(StaticSpan::new(value.to_string(), value.style))
     }
 }
 

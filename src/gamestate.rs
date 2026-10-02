@@ -4,7 +4,7 @@ use std::{cmp::max, collections::{HashMap, HashSet}};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    drone::{Drone, DroneGroup, DroneGroupId, DroneId, DroneOrder, FLAG_PAUSED, SignalId}, error::{Error, LookupError}, event::{Event, EventKind}, item::{Inventory, Item, ItemId, ItemStack}, lang::{command::{CommandDef, CommandId}, expression::{Expr, EvalExpr, PositionExpr}, routine::{Routine, RoutineId}, variable::VarMemory}, pos, recipe::{Recipe, RecipeId}, serialize::{map_as_values, map_as_vec}, terminal::{Camera, UiState}, world::{self, ChunkPos, Position, Tile, World},
+    display::{EditText, EditTextLines}, drone::{Drone, DroneGroup, DroneGroupId, DroneId, DroneOrder, FLAG_PAUSED, SignalId}, error::{Error, LookupError}, event::{Event, EventKind}, item::{Inventory, Item, ItemId, ItemStack}, lang::{command::{CommandDef, CommandId}, expression::{EvalExpr, Expr, PositionExpr}, routine::{Routine, RoutineId}, variable::VarMemory}, pos, recipe::{Recipe, RecipeId}, serialize::{map_as_values, map_as_vec}, terminal::{Camera, UiState}, world::{self, ChunkPos, Position, Tile, World},
 };
 
 #[derive(Debug, Clone)]
@@ -99,6 +99,8 @@ pub struct GameState {
     
     #[serde(skip)]
     pub editing_routine: Option<RoutineId>,
+    #[serde(skip)]
+    pub edit_routine_lines: EditTextLines,
 
     pub globals: VarMemory,
     pub known_commands: Vec<CommandId>,
@@ -417,6 +419,34 @@ impl GameState {
             return Err(LookupError::NoSuchRoutine(id));
         }
         self.routines.remove(&id);
+        Ok(())
+    }
+
+    pub fn start_editing_routine(&mut self, id: RoutineId) -> Result<(), LookupError> {
+        let routine = self.get_routine(id)?;
+        let plaintext = routine.plaintext.clone();
+        self.editing_routine = Some(id);
+        self.edit_routine_lines.clear();
+        self.edit_routine_lines.lines = plaintext.into_iter().map(|s| EditText{ content: s }).collect();
+        Ok(())
+    }
+
+    pub fn finish_editing_routine(&mut self) {
+        self.editing_routine = None;
+    }
+
+    pub fn confirm_editing_routine(&mut self) -> Result<(), Error> {
+        let Some(id) = self.editing_routine else {
+            return Err(Error::NotEditingRoutine)
+        };
+
+        let plaintext = self.edit_routine_lines.lines.iter().map(|s| s.content.clone()).collect();
+        let routine = self.get_routine_mut(id)?;
+
+        routine.plaintext = plaintext;
+        routine.update_from_plaintext();
+
+        self.finish_editing_routine();
         Ok(())
     }
 
