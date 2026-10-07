@@ -2,10 +2,11 @@ use std::{thread, time::Duration};
 
 use crossterm::event::{self, Event, KeyCode, KeyEventKind, KeyModifiers};
 use rand::{SeedableRng, rngs::SmallRng};
-use ratatui::{Frame, layout::{Constraint, Direction, Layout, Rect}, style::{Color, Stylize}, widgets::{Block, Borders, Paragraph}};
+use ratatui::{Frame, layout::{Constraint, Direction, Layout, Rect}, style::{Color, Stylize}, text::Text, widgets::{Block, Borders, Paragraph}};
 use serde::{Deserialize, Serialize};
+use ratatui_textarea::TextArea;
 
-use crate::{display::{self, EditTextSingle, Lines}, error::Error, event::{EventKind, MessageSpan}, gamestate::GameState, item::{Inventory, ItemAttribute, ItemStack}, lang::{expression::{self, Expect, Expr}, lexer, parser}, pos, serialize::SaveError, terminal, world::{self, ChunkPos, Position}};
+use crate::{display::{self, Lines}, error::Error, event::{EventKind, MessageSpan}, gamestate::GameState, item::{Inventory, ItemAttribute, ItemStack}, lang::{expression::{self, Expect, Expr}, lexer, parser}, pos, serialize::SaveError, terminal, world::{self, ChunkPos, Position}};
 
 #[derive(Default)]
 pub enum GameStart {
@@ -14,8 +15,8 @@ pub enum GameStart {
 }
 
 #[derive(Default)]
-pub struct BootConfig {
-    pub command: EditTextSingle,
+pub struct BootConfig<'a> {
+    pub command: TextArea<'a>,
     pub command_output: String,
 
     pub display: String,
@@ -27,7 +28,7 @@ pub struct BootConfig {
 
     pub new_game_config: NewGameConfig,
 }
-impl BootConfig {
+impl<'a> BootConfig<'a> {
     pub fn build_state(&self) -> Result<GameState, Error> {
         let state = match &self.game_start {
             GameStart::New => new_state(&self.new_game_config)?,
@@ -92,37 +93,13 @@ fn handle_input(config: &mut BootConfig) -> std::io::Result<()> {
                         config.should_quit=true;
                     }
 
-                    KeyCode::Left => {
-                        config.command.move_cursor(true)
-                    }
-                    KeyCode::Right => {
-                        config.command.move_cursor(false)
-                    }
-                    KeyCode::Up => {
-                        config.command.snap_cursor(true)
-                    }
-                    KeyCode::Down => {
-                        config.command.snap_cursor(false)
-                    }
-
-                    KeyCode::Backspace | KeyCode::Char('w') if ctrl => {
-                        config.command.delete_word(true)
-                    }
-                    KeyCode::Backspace => {
-                        config.command.delete(true)
-                    }
-
-                    KeyCode::Delete => {
-                        config.command.delete(false)
-                    }
-
                     KeyCode::Enter => {
                         process_command(config);
-                        config.command.clear();
+                        config.command = TextArea::default();
                     }
 
-                    KeyCode::Char(c) => {
-                        config.command.insert_char(c);
+                    _ => {
+                        config.command.input(key);
                     }
 
                     _ => {}
@@ -167,7 +144,7 @@ fn execute(command: BootCommand, config: &mut BootConfig) -> Result<String, Erro
 }
 
 fn process_command(config: &mut BootConfig) {
-    let command = config.command.content.content.clone();
+    let command = config.command.lines()[0].clone();
     let tokens = lexer::tokenize(command, lexer::TokenSpace::Menu);
     let tokens = tokens.into_iter().peekable();
 
@@ -223,9 +200,9 @@ fn draw_command(
     lines.add_raw(&config.command_output);
     lines.next_line();
 
-    let command = config.command.content.content.clone();
+    let command = config.command.lines()[0].clone();
     let mut command = lexer::line(command, lexer::TokenSpace::Menu);
-    display::insert_cursor(&mut command, config.command.cursor);
+    display::insert_cursor(&mut command, config.command.cursor().1);
 
     lines.add_line(command);
 

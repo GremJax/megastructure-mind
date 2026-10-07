@@ -30,7 +30,7 @@ pub enum ExecStatus {
     Working,
 }
 
-impl GameState {
+impl GameState<'_> {
     pub fn get_inst(&self, rtn: RoutineId, line: RoutineLine) -> Result<&Instruction, Error> {
         let routine = self.get_routine(rtn)?;
         routine.inst(line)

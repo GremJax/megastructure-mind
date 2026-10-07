@@ -37,37 +37,44 @@ pub fn routine_edit(id: RoutineId) -> impl Fn(&SidebarState, &GameState, &Camera
         let mut lines = Vec::new();
         let id = id;
 
-        lines.push(vec![span!(select format!{"Cancel"}, STYLE_ERROR, move |_,gs,sb| {
-            gs.finish_editing_routine();
-            sb.set_screen_builder(Box::new(routine(id)));
-        })]);
         lines.push(vec![span!(select format!{"Confirm"}, STYLE_COMMAND, move |_,gs,sb| {
             gs.confirm_editing_routine().unwrap();
             sb.set_screen_builder(Box::new(routine(id)));
         })]);
+        lines.push(vec![span!(select format!{"Cancel"}, STYLE_ERROR, move |_,gs,sb| {
+            gs.finish_editing_routine();
+            sb.set_screen_builder(Box::new(routine(id)));
+        })]);
         lines.push(vec![]);
 
+        let mut errors = Vec::new();
+
         let mut i = 0usize;
-        for j in 0..gs.edit_routine_lines.lines.len() {
-            let line = gs.edit_routine_lines.lines[j].content.clone();
-            let cursor = j == gs.edit_routine_lines.cursor_y;
+        for line_idx in 0..gs.edit_routine_lines.lines().len() {
+            let line = gs.edit_routine_lines.lines()[line_idx].clone();
+            let cursor = gs.edit_routine_lines.cursor().0 == line_idx;
 
             // Error
-            let Ok(parsed) = parser::parse_routine_line(line.clone()) else {
-                let mut span = vec![Span::styled(line.clone(), STYLE_ERROR)];
+            let parsed = match parser::parse_routine_line(line.clone()) {
+                Ok(p) => p,
+                Err(e) => {
+                    let mut span = vec![Span::styled(line.clone(), STYLE_ERROR)];
                 
-                if cursor {
-                    display::insert_cursor(&mut span, gs.edit_routine_lines.real_cursor_x());
+                    if cursor {
+                        display::insert_cursor(&mut span, gs.edit_routine_lines.cursor().1);
+                    }
+
+                    span.insert(0, Span::styled(format!("{i} "), STYLE_ERROR));
+                    errors.push((i, e));
+                    i += 1;
+
+                    lines.push(spans_to_components(span));
+                    continue
                 }
-
-                span.insert(0, Span::raw("  "));
-
-                lines.push(spans_to_components(span));
-                continue
             };
             let mut line = lexer::line(line.clone(), lexer::TokenSpace::Routine);
             if cursor {
-                display::insert_cursor(&mut line, gs.edit_routine_lines.real_cursor_x());
+                display::insert_cursor(&mut line, gs.edit_routine_lines.cursor().1);
             }
             let mut line = spans_to_components(line);
 
@@ -84,6 +91,16 @@ pub fn routine_edit(id: RoutineId) -> impl Fn(&SidebarState, &GameState, &Camera
             }
 
             lines.push(line);
+        }
+
+        lines.push(vec![]);
+        if errors.is_empty() {
+            lines.push(vec![span!(format!("No errors."), STYLE_ERROR)]);
+        } else {
+            lines.push(vec![span!(format!("ERRORS:"), STYLE_ERROR)]);
+            for (i, error) in errors {
+                lines.push(vec![span!(format!("{i}: {error:?}"), STYLE_ERROR)]);
+            }
         }
 
         Screen { title: format!("Edit routine {id}"), lines }
@@ -109,12 +126,20 @@ pub fn routine(id: RoutineId) -> impl Fn(&SidebarState, &GameState, &Camera) -> 
             lines.push(vec![span!(format!("--"))]);
         }
 
+        let mut errors = Vec::new();
+
         let mut i = 0usize;
         for line in plaintext {
+            
             // Error
-            let Ok(parsed) = parser::parse_routine_line(line.clone()) else {
-                lines.push(vec![span!(format!("  {line}"), STYLE_ERROR)]);
-                continue
+            let parsed = match parser::parse_routine_line(line.clone()) {
+                Ok(p) => p,
+                Err(e) => {
+                    lines.push(vec![span!(format!("{i}"), STYLE_ERROR), span!(format!("  {line}"), STYLE_ERROR)]);
+                    errors.push((i, e));
+                    i += 1;
+                    continue
+                }
             };
             let line = lexer::line(line.clone(), lexer::TokenSpace::Routine);
             let mut line: Vec<ScreenComponent> = line.into_iter().map(|s| s.into()).collect();
@@ -132,6 +157,16 @@ pub fn routine(id: RoutineId) -> impl Fn(&SidebarState, &GameState, &Camera) -> 
             }
 
             lines.push(line);
+        }
+
+        lines.push(vec![]);
+        if errors.is_empty() {
+            lines.push(vec![span!(format!("No errors."), STYLE_ERROR)]);
+        } else {
+            lines.push(vec![span!(format!("ERRORS:"), STYLE_ERROR)]);
+            for (i, error) in errors {
+                lines.push(vec![span!(format!("{i}: {error:?}"), STYLE_ERROR)]);
+            }
         }
 
         Screen { title: format!("Routine {id}"), lines }

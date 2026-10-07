@@ -1,10 +1,11 @@
 use core::fmt;
 use std::{cmp::max, collections::{HashMap, HashSet}};
 
+use ratatui_textarea::TextArea;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    display::{EditText, EditTextLines}, drone::{Drone, DroneGroup, DroneGroupId, DroneId, DroneOrder, FLAG_PAUSED, SignalId}, error::{Error, LookupError}, event::{Event, EventKind}, item::{Inventory, Item, ItemId, ItemStack}, lang::{command::{CommandDef, CommandId}, expression::{EvalExpr, Expr, PositionExpr}, routine::{Routine, RoutineId}, variable::VarMemory}, pos, recipe::{Recipe, RecipeId}, serialize::{map_as_values, map_as_vec}, terminal::{Camera, UiState}, world::{self, ChunkPos, Position, Tile, World},
+    drone::{Drone, DroneGroup, DroneGroupId, DroneId, DroneOrder, FLAG_PAUSED, SignalId}, error::{Error, LookupError}, event::{Event, EventKind}, item::{Inventory, Item, ItemId, ItemStack}, lang::{command::{CommandDef, CommandId}, expression::{EvalExpr, Expr, PositionExpr}, routine::{Routine, RoutineId}, variable::VarMemory}, pos, recipe::{Recipe, RecipeId}, serialize::{map_as_values, map_as_vec}, terminal::{Camera, UiState}, world::{self, ChunkPos, Position, Tile, World},
 };
 
 #[derive(Debug, Clone)]
@@ -62,7 +63,7 @@ impl Registry {
 }
 
 #[derive(Default, Serialize, Deserialize)]
-pub struct GameState {
+pub struct GameState<'a> {
     pub world: World,
 
     pub camera_target: Expr,
@@ -100,7 +101,7 @@ pub struct GameState {
     #[serde(skip)]
     pub editing_routine: Option<RoutineId>,
     #[serde(skip)]
-    pub edit_routine_lines: EditTextLines,
+    pub edit_routine_lines: TextArea<'a>,
 
     pub globals: VarMemory,
     pub known_commands: Vec<CommandId>,
@@ -113,7 +114,7 @@ pub struct GameState {
 
 pub type Routines = HashMap<RoutineId, Routine>;
 
-impl GameState {
+impl GameState<'_> {
 
     pub fn init(&mut self) -> Result<(), Error> {
         self.pos_to_drone.clear();
@@ -427,7 +428,7 @@ impl GameState {
         let plaintext = routine.plaintext.clone();
         self.editing_routine = Some(id);
         self.edit_routine_lines.clear();
-        self.edit_routine_lines.lines = plaintext.into_iter().map(|s| EditText{ content: s }).collect();
+        self.edit_routine_lines = TextArea::new(plaintext);
         Ok(())
     }
 
@@ -440,7 +441,7 @@ impl GameState {
             return Err(Error::NotEditingRoutine)
         };
 
-        let plaintext = self.edit_routine_lines.lines.iter().map(|s| s.content.clone()).collect();
+        let plaintext = self.edit_routine_lines.lines().to_vec();
         let routine = self.get_routine_mut(id)?;
 
         routine.plaintext = plaintext;

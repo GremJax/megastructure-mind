@@ -2,7 +2,7 @@ use rand::{RngExt, rngs::SmallRng};
 
 use crate::{drone::{self, Direction, Drone, DroneId, DroneOrder, Rotation, SignalId}, gamestate::GameState, lang::{expression::{DirectionExpr, Expr, PositionExpr}, instruction::Instruction, routine::{JumpDest, Routine, RoutineId}}, pos, world::Position};
 
-impl GameState {
+impl GameState<'_> {
     pub fn generate_cancer_routine(&mut self, rng: &mut SmallRng) -> RoutineId {
         let mut instructions = Vec::new();
         let order_count = rng.random_range(5..20);

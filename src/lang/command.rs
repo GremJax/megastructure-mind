@@ -2,7 +2,7 @@ use std::{fs::File, io::Read};
 
 use serde::{Serialize, Deserialize};
 
-use crate::{display::EditText, drone::DroneOrder, error::Error, gamestate::{GameState, Registry, RegistryError}, lang::{error::ParseError, expression::{EvalContext, Expect, Expr}, instruction::Instruction, lexer, parser}, screens, serialize::{self, SaveError, SerializeKind}, terminal::{Camera, UiState}};
+use crate::{drone::DroneOrder, error::Error, gamestate::{GameState, Registry, RegistryError}, lang::{error::ParseError, expression::{EvalContext, Expect, Expr}, instruction::Instruction, lexer, parser}, screens, serialize::{self, SaveError, SerializeKind}, terminal::{Camera, UiState}};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Command {
@@ -105,8 +105,9 @@ pub fn execute(command: Command, game_state:&mut GameState, ui_state:&mut UiStat
             format!("Created new routine '{id}'")
         }
         Command::Add { line } => {
-            let line = game_state.eval_expr(line, &context)?.expect()?;
-            game_state.edit_routine_lines.lines.push(EditText{content:line});
+            let line: String = game_state.eval_expr(line, &context)?.expect()?;
+            game_state.edit_routine_lines.insert_newline();
+            game_state.edit_routine_lines.insert_str(line);
             format!("Added line to routine")
         }
         Command::Finish => {

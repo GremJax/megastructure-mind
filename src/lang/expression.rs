@@ -191,7 +191,7 @@ pub fn eval_expr_prim(expr: Expr) -> Result<EvalExpr, ParseError> {
     Ok(eval)
 }
 
-impl GameState {
+impl GameState<'_> {
     pub fn eval_expr(&self, expr: Expr, context: &EvalContext) -> Result<EvalExpr, RuntimeError> {
         let raw = self.eval_expr_raw(expr, context)?;
         match raw {

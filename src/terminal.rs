@@ -1,10 +1,11 @@
 use std::{io, thread, time::{Duration, Instant, SystemTime, UNIX_EPOCH}};
 
-use crossterm::{event::{self, Event, KeyCode, KeyEventKind, KeyModifiers}, execute, terminal::{EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode}};
+use crossterm::{event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers}, execute, terminal::{EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode}};
 use ratatui::{Frame, Terminal, layout::{Constraint, Direction, Layout, Rect}, prelude::CrosstermBackend, style::{Color, Style, Stylize}, text::{Line, Span, Text}, widgets::{Block, Borders, Paragraph, Wrap}
 };
+use ratatui_textarea::{CursorMove, TextArea};
 
-use crate::{audio, drone::{Drone, DroneOrder, SignalId}, event::MessageLines, gamestate::{ErrorAlert, GameState}, item, lang::{command, expression::{EvalContext, Expect, Expr, PositionExpr}, lexer, parser, routine::{self, Routine}}, pos, display::{self, EditTextSingle, Lines, Screen, SidebarState}, world::{self, Position, Tile, World}};
+use crate::{audio, drone::{Drone, DroneOrder, SignalId}, event::MessageLines, gamestate::{ErrorAlert, GameState}, item, lang::{command, expression::{EvalContext, Expect, Expr, PositionExpr}, lexer, parser, routine::{self, Routine}}, pos, display::{self, Lines, Screen, SidebarState}, world::{self, Position, Tile, World}};
 
 pub struct Camera {
     pub position: Position,
@@ -18,12 +19,12 @@ pub enum SelectedSide {
 }
 
 #[derive(Default)]
-pub struct UiState {
+pub struct UiState<'a> {
     pub side: SelectedSide,
 
     pub last_command: String,
     pub command_output: String,
-    pub command: EditTextSingle,
+    pub command: TextArea<'a>,
     
     pub sidebar: SidebarState,
 
@@ -144,66 +145,36 @@ fn update_game(game_state:&mut GameState, ui_state:&mut UiState, camera:&mut Cam
 //     }
 // }
 
-fn edit_routine_keys(key: KeyCode, shift: bool, ctrl: bool, ui: &mut UiState, game_state: &mut GameState, screen: &Screen) {
-    match key {
-        KeyCode::Left if ctrl => {
+fn edit_routine_keys(key: KeyEvent, ui: &mut UiState, game_state: &mut GameState, screen: &Screen) {
+    match key.code {
+        KeyCode::Left if key.modifiers.contains(KeyModifiers::CONTROL) => {
             ui.sidebar.move_cursor(false, screen)
         }
-        KeyCode::Right if ctrl => {
+        KeyCode::Right if key.modifiers.contains(KeyModifiers::CONTROL) => {
             ui.sidebar.move_cursor(true, screen)
         }
-        KeyCode::Up if ctrl => {
+        KeyCode::Up if key.modifiers.contains(KeyModifiers::CONTROL) => {
             ui.sidebar.move_cursor(false, screen)
         }
-        KeyCode::Down if ctrl => {
+        KeyCode::Down if key.modifiers.contains(KeyModifiers::CONTROL) => {
             ui.sidebar.move_cursor(true, screen)
         }
-        KeyCode::Enter if ctrl => {
+        KeyCode::Enter if key.modifiers.contains(KeyModifiers::CONTROL) => {
             ui.sidebar.select(game_state, screen)
         }
 
-        KeyCode::Left => {
-            game_state.edit_routine_lines.move_cursor_x(true);
+        _ => {
+            game_state.edit_routine_lines.input(key);
         }
-        KeyCode::Right => {
-            game_state.edit_routine_lines.move_cursor_x(false);
-        }
-        KeyCode::Up => {
-            game_state.edit_routine_lines.move_cursor_y(true);
-        }
-        KeyCode::Down => {
-            game_state.edit_routine_lines.move_cursor_y(false);
-        }
-
-        KeyCode::Backspace | KeyCode::Char('w') if ctrl => {
-            game_state.edit_routine_lines.delete_word(true);
-        }
-        KeyCode::Backspace => {
-            game_state.edit_routine_lines.delete(true);
-        }
-
-        KeyCode::Delete => {
-            game_state.edit_routine_lines.delete(false);
-        }
-
-        KeyCode::Enter => {
-            game_state.edit_routine_lines.new_line();
-        }
-
-        KeyCode::Char(c) => {
-            game_state.edit_routine_lines.insert_char(c);
-        }
-
-        _ => {}
     }
 }
 
-fn right_side_keys(key: KeyCode, shift: bool, ctrl: bool, camera: &mut Camera, ui: &mut UiState, game_state:&mut GameState, screen: &Screen) {
+fn right_side_keys(key: KeyEvent, camera: &mut Camera, ui: &mut UiState, game_state:&mut GameState, screen: &Screen) {
     if game_state.editing_routine.is_some() {
-        edit_routine_keys(key, shift, ctrl, ui, game_state, screen);
+        edit_routine_keys(key, ui, game_state, screen);
         return
     }
-    match key {
+    match key.code {
         KeyCode::Left => {
             ui.sidebar.move_cursor(false, screen)
         }
@@ -225,20 +196,20 @@ fn right_side_keys(key: KeyCode, shift: bool, ctrl: bool, camera: &mut Camera, u
     }
 }
 
-fn left_side_keys(key: KeyCode, shift: bool, ctrl: bool, camera: &mut Camera, ui: &mut UiState, game_state:&mut GameState) {
+fn left_side_keys(key: KeyEvent, camera: &mut Camera, ui: &mut UiState, game_state:&mut GameState) {
     let speed = 1;
-    match key {
-        KeyCode::Left if ctrl => {
-            ui.command.move_cursor(true)
+    match key.code {
+        KeyCode::Left if key.modifiers.contains(KeyModifiers::CONTROL) => {
+            ui.command.move_cursor(CursorMove::Back)
         }
-        KeyCode::Right if ctrl => {
-            ui.command.move_cursor(false)
+        KeyCode::Right if key.modifiers.contains(KeyModifiers::CONTROL) => {
+            ui.command.move_cursor(CursorMove::Forward)
         }
-        KeyCode::Up if ctrl => {
-            ui.command.snap_cursor(true)
+        KeyCode::Up if key.modifiers.contains(KeyModifiers::CONTROL) => {
+            ui.command.move_cursor(CursorMove::WordBack)
         }
-        KeyCode::Down if ctrl => {
-            ui.command.snap_cursor(false)
+        KeyCode::Down if key.modifiers.contains(KeyModifiers::CONTROL) => {
+            ui.command.move_cursor(CursorMove::WordForward)
         }
 
         KeyCode::Left => {
@@ -258,19 +229,8 @@ fn left_side_keys(key: KeyCode, shift: bool, ctrl: bool, camera: &mut Camera, ui
             game_state.cursor_target = Expr::Position(PositionExpr::Coord(new_pos));
         }
 
-        KeyCode::Backspace | KeyCode::Char('w') if ctrl => {
-            ui.command.delete_word(true)
-        }
-        KeyCode::Backspace => {
-            ui.command.delete(true)
-        }
-
-        KeyCode::Delete => {
-            ui.command.delete(false)
-        }
-
         KeyCode::Enter => {
-            let command = ui.command.content.content.clone();
+            let command = ui.command.lines()[0].clone();
 
             process_command(
                 command.clone(),
@@ -283,11 +243,9 @@ fn left_side_keys(key: KeyCode, shift: bool, ctrl: bool, camera: &mut Camera, ui
             ui.command.clear();
         }
 
-        KeyCode::Char(c) => {
-            ui.command.insert_char(c);
+        _ => {
+            ui.command.input(key);
         }
-
-        _ => {}
     }
 }
 
@@ -322,10 +280,10 @@ fn handle_input(camera: &mut Camera, ui: &mut UiState, game_state:&mut GameState
                         }
                     }
                     
-                    other => {
+                    _ => {
                         match ui.side {
-                            SelectedSide::Left => left_side_keys(other, shift, ctrl, camera, ui, game_state),
-                            SelectedSide::Right => right_side_keys(other, shift, ctrl, camera, ui, game_state, screen)
+                            SelectedSide::Left => left_side_keys(key, camera, ui, game_state),
+                            SelectedSide::Right => right_side_keys(key, camera, ui, game_state, screen),
                         }
                     }
                 }
@@ -822,9 +780,9 @@ fn draw_command(
     lines.add_raw(&ui_state.command_output);
     lines.next_line();
     
-    let command = ui_state.command.content.content.clone();
+    let command = ui_state.command.lines()[0].clone();
     let mut command = lexer::line(command, lexer::TokenSpace::Command);
-    display::insert_cursor(&mut command, ui_state.command.cursor);
+    display::insert_cursor(&mut command, ui_state.command.cursor().1);
 
     lines.add_line(command);
     
@@ -868,7 +826,7 @@ fn draw_sidebar(
 
     frame.render_widget(
         Paragraph::new(lines.into_text())
-        .wrap(Wrap { trim: true })
+        .wrap(Wrap { trim: false })
         .block(
             Block::default()
                 .title(title)

@@ -55,7 +55,7 @@ impl std::fmt::Display for SaveError {
 }
 impl std::error::Error for SaveError {}
 
-impl GameState {
+impl GameState<'_> {
     pub fn save(&self, filename: &str) -> Result<(), SaveError> {
         serialize(SAVES_DIR, filename, SerializeKind::Binary, self)?;
         Ok(())

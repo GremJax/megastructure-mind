@@ -84,7 +84,7 @@ pub enum Tile {
     Ground,
 }
 
-impl GameState {
+impl GameState<'_> {
     pub fn get_tile_type(&self, pos:&Position) -> &str {
         if !self.world.is_tile_known(pos) {
             return "Unknown"
@@ -144,7 +144,7 @@ pub fn index_pos(idx: usize) -> RelativePos {
     RelativePos{x:x as i32,y:y as i32}
 }
 
-impl GameState {
+impl GameState<'_> {
     pub fn try_generate(&mut self, chunk: ChunkPos) {
         self.world.try_generate(chunk, &self.registry);
     }
