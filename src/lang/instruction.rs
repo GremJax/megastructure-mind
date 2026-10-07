@@ -10,6 +10,8 @@ pub enum Instruction {
     Jump{dest: Expr},
     If{cond: Expr, dest: Expr},
 
+    Do{inst: Expr},
+
     Set{var: Expr, value: Expr},
     Push{var: Expr, value: Expr},
     Pop{var: Expr},
@@ -156,6 +158,11 @@ impl GameState<'_> {
                 }
                 ExecStatus::Done
             },
+
+            Do { inst } => {
+                let inst = self.eval_expr(inst, context)?.expect()?;
+                self.execute_inst(inst, context)?
+            }
             
             // Send{ freq, value } => {
             //     let freq = self.eval_expr(freq, context)?.expect()?;

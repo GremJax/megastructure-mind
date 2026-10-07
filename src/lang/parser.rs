@@ -117,12 +117,39 @@ pub fn parse_instruction(tokens: &mut Tokens) -> Result<Instruction, ParseError>
         Token::Keyword(Pop) => Instruction::Pop {
             var: parse_expr(tokens, "var name")?.expect_kind(ExprKind::String)?
         },
+        
+        Token::Keyword(Do) => Instruction::Do {
+            inst: parse_expr(tokens, "instruction")?.expect_kind(ExprKind::Instruction)?
+        },
+
+        Token::Keyword(Jump) => Instruction::Jump {
+            dest: parse_expr(tokens, "jump destination")?.expect_kind(ExprKind::JumpDest)?
+        },
+        Token::Keyword(If) => Instruction::If {
+            cond: parse_expr(tokens, "condition")?.expect_kind(ExprKind::Bool)?,
+            dest: parse_expr(tokens, "jump destination")?.expect_kind(ExprKind::JumpDest)?,
+        },
+
+        Token::Keyword(Charge) => Instruction::Charge,
+        Token::Keyword(PickUp) => Instruction::PickUp { 
+            item: parse_expr(tokens, "item")?.expect_kind(ExprKind::Item)?,
+        },
+        Token::Keyword(Drop) => Instruction::Drop { 
+            item: parse_expr(tokens, "item")?.expect_kind(ExprKind::Item)?,
+        },
+        Token::Keyword(Use) => Instruction::Use { 
+            item: parse_expr(tokens, "item")?.expect_kind(ExprKind::Item)?,
+        },
 
         Token::Keyword(Move) => Instruction::Move {
             pos: parse_expr(tokens, "position")?.expect_kind(ExprKind::Position)?
         },
         Token::Keyword(Turn) => Instruction::Turn {
             dir: parse_expr(tokens, "direction")?.expect_kind(ExprKind::Direction)?
+        },
+
+        Token::Keyword(Throw) => Instruction::Throw {
+            err: parse_expr(tokens, "error")?.expect_kind(ExprKind::String)?
         },
 
         other => return Err(ParseError::UnexpectedInstruction(other)),
@@ -146,6 +173,9 @@ pub fn parse_command(tokens: &mut Tokens) -> Result<Command, ParseError> {
             value: parse_expr(tokens, "value")?
         },
         Token::Keyword(Load) => Command::Load {
+            file: parse_expr(tokens, "file path")?.expect_kind(ExprKind::String)?
+        },
+        Token::Keyword(Save) => Command::Save {
             file: parse_expr(tokens, "file path")?.expect_kind(ExprKind::String)?
         },
         Token::Keyword(New) => {

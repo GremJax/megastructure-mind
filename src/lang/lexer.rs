@@ -59,8 +59,6 @@ fn token_str(chars: &mut Chars, space: TokenSpace) -> (Token, String) {
 }
 
 pub fn tokenize(str: String, space: TokenSpace) -> Vec<Token> {
-    let str = str.to_lowercase();
-
     let mut tokens = Vec::new();
     let mut chars = str.chars().into_iter().peekable();
 
@@ -82,8 +80,6 @@ pub fn tokenize(str: String, space: TokenSpace) -> Vec<Token> {
 }
 
 pub fn line<'a>(str: String, space: TokenSpace) -> Vec<Span<'a>> {
-    let str = str.to_lowercase();
-
     let mut spans = Vec::new();
     let mut chars = str.chars().into_iter().peekable();
     let mut whitespace = String::new();
@@ -143,15 +139,15 @@ impl Token {
             return Token::Number(number)
         }
 
-        if space == TokenSpace::Command && let Some(keyword) = Keyword::from_str_command(str) {
+        if space == TokenSpace::Command && let Some(keyword) = Keyword::from_str_command(&str.to_lowercase()) {
             return Token::Keyword(keyword)
         }
 
-        if space == TokenSpace::Menu && let Some(keyword) = Keyword::from_str_menu(str) {
+        if space == TokenSpace::Menu && let Some(keyword) = Keyword::from_str_menu(&str.to_lowercase()) {
             return Token::Keyword(keyword)
         }
 
-        if let Some(keyword) = Keyword::from_str(str) {
+        if let Some(keyword) = Keyword::from_str(&str.to_lowercase()) {
             return Token::Keyword(keyword)
         }
 
@@ -190,31 +186,37 @@ pub enum Keyword {
     // Values
     True, False,
     Any, None,
+    Name, Myself, Of,
     
     // Variables
     Var, Rawvar, Global,
-    Set, Push, Pop,
+    Set, Push, Pop, Free,
 
     // Control flow
     NoOp, Halt, Throw,
     Label,
     Jump, If,
     Routine, Line,
+    Wait, Until,
 
     // Nested
-    Expr, Inst,
+    Expr, Inst, Do,
 
     // Drones
     Drone,
     Send, Recv,
     Move, Turn,
     Pos, Toward,
+    Charge, PickUp, Drop, Use,
 
     // Positions & Directions
     North, South, East, West,
     Forward, Backward, Left, Right,
     Clockwise, Widdershins,
     Cursor, CursorPos, Target,
+
+    // Items
+    Item,
     
     // Other
     Help,
@@ -225,7 +227,7 @@ pub enum Keyword {
     Add, Remove, Replace, Insert,
 
     // Menu
-    Start, Load, Config
+    Start, Load, Save, Config
 }
 impl Keyword {
     pub fn from_str(str: &str) -> Option<Self> {
@@ -238,12 +240,20 @@ impl Keyword {
             "any" => Any,
             "none" => None,
 
+            "name" => Name,
+            "self" => Myself,
+            "of" => Of,
+
             "var" | "variable" | "get" => Var,
             "global" => Global,
             "rawvar" | "getraw" => Rawvar,
             "set" => Set,
             "push" => Push,
             "pop" => Pop,
+            "free" => Free,
+
+            "wait" => Wait,
+            "until" => Until,
 
             "noop" => NoOp,
             "halt" => Halt,
@@ -259,6 +269,11 @@ impl Keyword {
             "send" => Send,
             "recv" | "receive" => Recv,
 
+            "charge" => Charge,
+            "pickup" => PickUp,
+            "drop" => Drop,
+            "use" => Use,
+
             "move" => Move,
             "turn" => Turn, 
             "toward" | "twrd" => Toward,
@@ -270,6 +285,7 @@ impl Keyword {
 
             "expr" | "expression" => Expr,
             "inst" | "instruction" => Inst,
+            "do" => Do,
             
             "north" => North,
             "south" => South,
@@ -280,6 +296,8 @@ impl Keyword {
             "backward" | "back" => Backward,
             "left" => Left,
             "right" => Right,
+
+            "item" => Item,
 
             "clockwise" => Clockwise,
             "widdershins" => Widdershins,
@@ -294,6 +312,7 @@ impl Keyword {
         let kw = match str {
             "order" => OrderDrone,
             "load" => Load,
+            "save" => Save,
             "set" => Set,
             "eval" | "evaluate" => Eval,
             
@@ -327,13 +346,15 @@ impl Keyword {
             Jump | If | Line | Routine => STYLE_JUMP,
             Label => STYLE_STRING,
             Set | Push | Pop | Var | Global | Rawvar => STYLE_VAR,
-            Expr | Inst | NoOp | Halt => STYLE_OPERATOR,
-            Send | Recv => STYLE_SIGNAL,
+            Expr | Inst | NoOp | Halt | Do | Throw | Wait => STYLE_OPERATOR,
+            Drone | Send | Recv => STYLE_SIGNAL,
             North | South | East | West | Forward | Backward | Left | Right | Clockwise | Widdershins
                 => STYLE_WORLD,
+            Move | Turn | Toward | Target | Charge => STYLE_WORLD,
+            PickUp | Drop | Use | Item => STYLE_ITEM,
             OrderDrone | Eval => STYLE_COMMAND,
             New | Edit | Finish | Add | Remove | Insert | Replace => STYLE_COMMAND,
-            Start | Load | Config => STYLE_COMMAND,
+            Start | Load | Config | Save => STYLE_COMMAND,
             _ => Style::new()
         }
     }

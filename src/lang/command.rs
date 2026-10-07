@@ -10,6 +10,7 @@ pub enum Command {
     Eval{expr: Expr},
     Set{var: Expr, value: Expr},
     Load{file: Expr},
+    Save{file: Expr},
 
     NewRoutine, Finish,
     Add{line: Expr},
@@ -98,10 +99,16 @@ pub fn execute(command: Command, game_state:&mut GameState, ui_state:&mut UiStat
 
             format!("Loaded file '{file_name}' with {num_errors} errors: {:?}", errors)
         }
+        Command::Save { file } => {
+            let file_name: String = game_state.eval_expr(file, &context)?.expect()?;
+            game_state.save(file_name.as_str())?;
+            format!("File saved as '{file_name}.dsv'")
+        }
         Command::NewRoutine => {
             let id = game_state.create_routine();
             game_state.start_editing_routine(id)?;
             ui_state.sidebar.set_screen_builder(Box::new(screens::routine_edit(id)));
+            ui_state.side = crate::terminal::SelectedSide::Right;
             format!("Created new routine '{id}'")
         }
         Command::Add { line } => {
