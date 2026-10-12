@@ -2,7 +2,7 @@ use std::{fs::File, io::Read};
 
 use serde::{Serialize, Deserialize};
 
-use crate::{drone::{DroneId, DroneOrder, SignalId}, error::Error, gamestate::{GameState, Registry, RegistryError}, lang::{error::{ParseError, RuntimeError}, expression::{EvalContext, EvalExpr, Expect, Expr, ExprKind}, instruction::Instruction, lexer, parser, routine::JumpDest}, screens, serialize::{self, SaveError, SerializeKind}, terminal::{Camera, UiState}};
+use crate::{drone::{DroneId, DroneOrder, SignalId}, error::Error, gamestate::{GameState, Registry, RegistryError}, lang::{error::{ParseError, RuntimeError}, expression::{EvalContext, EvalExpr, Expect, Expr, ExprKind}, instruction::Instruction, lexer::{self, Token}, parser, routine::JumpDest}, screens, serialize::{self, SaveError, SerializeKind}, terminal::{Camera, UiState}};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Command {
@@ -23,6 +23,7 @@ pub enum Command {
 
     NewRoutine, Finish,
     Add{line: Expr},
+    Help{kw: Token},
 }
 
 pub fn execute_command(command: String, game_state:&mut GameState, ui_state:&mut UiState, camera:&mut Camera) -> String {
@@ -181,76 +182,10 @@ pub fn execute(command: Command, game_state:&mut GameState, ui_state:&mut UiStat
             ui_state.sidebar.set_screen_builder(Box::new(screens::data()));
             format!("Confirmed routine edits")
         }
+        Command::Help{ kw } => {
+            ui_state.sidebar.set_screen_builder(Box::new(screens::help()));
+            format!("Helping")
+        }
     };
     Ok(res)
-}
-
-pub type CommandId = u32;
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub enum CommandDefKind {
-    Command,
-    Instruction,
-    Expression,
-    Routine,
-}
-impl CommandDefKind {
-    pub fn msg(&self) -> String {
-        use CommandDefKind::*;
-        match self {
-            Command => "CMD",
-            Instruction => "INST",
-            Expression => "EXPR",
-            Routine => "RTN",
-        }.into()
-    }
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct CommandDef {
-    pub name: String,
-    pub description: String,
-    pub kind: CommandDefKind,
-}
-
-impl Registry {
-    pub fn command_from_name(&self, name:&str) -> Result<CommandId, Error> {
-        self.commands.iter()
-            .find(|(_,i)| i.name == name)
-            .map(|(id,_)| *id)
-            .ok_or(Error::Registry(RegistryError::NoSuchCommandName(name.into())))
-    }
-
-    pub fn get_command(&self, id: &CommandId) -> Result<&CommandDef, Error> {
-        self.commands.get(id).ok_or(Error::Registry(RegistryError::NoSuchCommandId(*id)))
-    }
-
-    pub fn register_command(&mut self, command: CommandDef) -> CommandId {
-        let id = self.commands.len() as CommandId;
-        self.commands.insert(id, command);
-        id
-    }
-
-    pub fn deserialize_commands(&mut self) -> Result<(), SaveError> {
-        let saved: serialize::SaveVec<CommandDef> = serialize::deserialize(serialize::DATA_DIR, "command", SerializeKind::TOML)?;
-
-        for command in saved.data {
-            self.register_command(command);
-        }
-        Ok(())
-    }
-
-    pub fn init_commands(&mut self) -> Result<(), SaveError> {
-        self.deserialize_commands()?;
-        
-        //use CommandDefKind::*;
-
-        //let _help = self.register_command(CommandDef{
-        //    name: "help".into(),
-        //    description: "display this message".into(),
-        //    kind: Command,
-        //});
-
-        Ok(())
-    }
 }

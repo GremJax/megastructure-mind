@@ -5,7 +5,7 @@ use rand::{RngExt, SeedableRng, rngs::SmallRng};
 use ratatui::style::{Color, Style};
 use serde::{Deserialize, Serialize};
 
-use crate::{drone::DroneId, error::Error, event::{EventKind, MessageLines}, gamestate::{GameState, Registry, RegistryError}, item, lang::command::CommandId, serialize::{self, SaveError}, world::Position};
+use crate::{drone::DroneId, error::Error, event::{EventKind, MessageLines}, gamestate::{GameState, Registry, RegistryError}, item, lang::help::HelpId, serialize::{self, SaveError}, world::Position};
 
 pub enum ItemError {
     NoSuchItem(ItemId),
@@ -43,7 +43,7 @@ pub struct ResolvedItem {
 #[derive(Debug, Clone, Eq, PartialEq, Hash, Serialize, Deserialize)]
 pub enum ItemAttribute {
     DataLog{
-        commands: Vec<CommandId>,
+        commands: Vec<HelpId>,
         message: MessageLines,
     },
     Weapon{
@@ -258,7 +258,7 @@ pub fn use_data_log(game_state: &mut GameState, context: &ItemUseContext) -> Res
             ItemAttribute::DataLog { commands, message } => {
 
                 for command in commands {
-                    game_state.known_commands.push(command.clone())
+                    game_state.known_help.push(command.clone())
                 }
 
                 game_state.queue_event(EventKind::ShowMessage(message.clone()), 0);

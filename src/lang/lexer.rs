@@ -181,7 +181,7 @@ impl std::fmt::Display for Token {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Keyword {
     // Values
     True, False,
@@ -370,7 +370,7 @@ impl Keyword {
 
 pub const OPERATOR_COLOR: Style = Style::new().blue();
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Operator {
     Add, Sub,
     Mul, Div, Mod,

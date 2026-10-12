@@ -6,7 +6,7 @@ use ratatui::{Frame, layout::{Constraint, Direction, Layout, Rect}, style::{Colo
 use serde::{Deserialize, Serialize};
 use ratatui_textarea::TextArea;
 
-use crate::{display::{self, Lines}, error::Error, event::{EventKind, MessageSpan}, gamestate::GameState, item::{Inventory, ItemAttribute, ItemStack}, lang::{expression::{self, Expect, Expr}, lexer, parser}, pos, serialize::SaveError, terminal, world::{self, ChunkPos, Position}};
+use crate::{display::{self, Lines}, error::Error, event::{EventKind, MessageSpan}, gamestate::GameState, item::{Inventory, ItemAttribute, ItemStack}, lang::{expression::{self, Expect, Expr}, help::HelpId, lexer::{self, Keyword}, parser}, pos, serialize::SaveError, terminal, world::{self, ChunkPos, Position}};
 
 #[derive(Default)]
 pub enum GameStart {
@@ -260,6 +260,42 @@ pub struct NewGameConfig {
     pub skip_intro: bool,
 }
 
+fn intro_sequence(game_state: &mut GameState) {
+    game_state.queue_event(EventKind::ShowMessage(
+        "ACTIVATING RESTORATION SEQUENCE...".into()
+    ), 50);
+    game_state.queue_event(EventKind::ShowMessage(vec![
+        vec![MessageSpan::raw("DRONE COMMANDS...     ".into()),MessageSpan::color("ONLINE".into(), Color::Cyan)],
+        vec![MessageSpan::raw("WORLD EMULATION...    ".into()),MessageSpan::color("ONLINE".into(), Color::Cyan)],
+        vec![MessageSpan::raw("ASSEMBLY MATRIX...    ".into()),MessageSpan::color("OFFLINE".into(), Color::Red)],
+        vec![MessageSpan::raw("EMERGENCY POWER...    ".into()),MessageSpan::color("ONLINE".into(), Color::Cyan)],
+        vec![MessageSpan::raw("MEMORY BANKS...       ".into()),MessageSpan::color("CORRUPTED".into(), Color::Red)],
+        vec![MessageSpan::raw("NETWORK CONNECTION... ".into()),MessageSpan::color("OFFLINE".into(), Color::Red)],
+    ].into()), 100);
+    game_state.queue_event(EventKind::ShowMessage(
+        "SCANNING LOCAL AREA...".into()
+    ), 250);
+    game_state.queue_event(EventKind::RevealMap(ChunkPos{x:0,y:0}), 250);
+    game_state.queue_event(EventKind::ShowMessage(
+        "LOCAL AREA SCANNING COMPLETE".into()
+    ), 500);
+    game_state.queue_event(EventKind::ShowMessage(vec![
+        vec![MessageSpan::raw("VIRTUAL KEY INTERACTIONS:".into())],
+        vec![MessageSpan::raw("- ARROWS: move cursor".into())],
+        vec![MessageSpan::raw("- TAB: switch interface".into())],
+        vec![],
+
+        vec![MessageSpan::raw("HARDCODED COMMANDS:".into())],
+        vec![MessageSpan::color("- help [keyword]".into(), Color::LightGreen)],
+        vec![MessageSpan::color("- order drone <id> move cursor".into(), Color::LightCyan)],
+        vec![MessageSpan::color("- order drone <id> pickup any".into(), Color::LightMagenta)],
+        vec![MessageSpan::color("- order drone <id> use any".into(), Color::LightMagenta)],
+        vec![],
+        
+        vec![MessageSpan::raw("PICK UP AND USE DATA LOGS TO RESTORE MEMORY".into())],
+    ].into()), 550);
+}
+
 fn new_state(config: &NewGameConfig) -> Result<GameState, Error> {
     let seed = config.seed.unwrap_or(terminal::millis() as u64);
 
@@ -274,25 +310,7 @@ fn new_state(config: &NewGameConfig) -> Result<GameState, Error> {
     if config.skip_intro {
         game_state.world.known_chunks.insert(ChunkPos{x:0,y:0}, world::KnownChunk::Full);
     } else {
-        // Intro sequence
-        game_state.queue_event(EventKind::ShowMessage(
-            "ACTIVATING RESTORATION SEQUENCE...".into()
-        ), 50);
-        game_state.queue_event(EventKind::ShowMessage(vec![
-            vec![MessageSpan::raw("DRONE COMMANDS...     ".into()),MessageSpan::color("ONLINE".into(), Color::Cyan)],
-            vec![MessageSpan::raw("WORLD EMULATION...    ".into()),MessageSpan::color("ONLINE".into(), Color::Cyan)],
-            vec![MessageSpan::raw("ASSEMBLY MATRIX...    ".into()),MessageSpan::color("OFFLINE".into(), Color::Red)],
-            vec![MessageSpan::raw("EMERGENCY POWER...    ".into()),MessageSpan::color("ONLINE".into(), Color::Cyan)],
-            vec![MessageSpan::raw("MEMORY BANKS...       ".into()),MessageSpan::color("CORRUPTED".into(), Color::Red)],
-            vec![MessageSpan::raw("NETWORK CONNECTION... ".into()),MessageSpan::color("OFFLINE".into(), Color::Red)],
-        ].into()), 100);
-        game_state.queue_event(EventKind::ShowMessage(
-            "SCANNING LOCAL AREA...".into()
-        ), 250);
-        game_state.queue_event(EventKind::RevealMap(ChunkPos{x:0,y:0}), 250);
-        game_state.queue_event(EventKind::ShowMessage(
-            "LOCAL AREA SCANNING COMPLETE".into()
-        ), 450);
+        intro_sequence(&mut game_state);
     }
 
     game_state.put_item_on_ground(
@@ -313,24 +331,26 @@ fn new_state(config: &NewGameConfig) -> Result<GameState, Error> {
                 ItemAttribute::DataLog{
                     message: "Log contained routine editing commands".into(),
                     commands: vec![
-                        game_state.registry.command_from_name("routine create")?,
-                        game_state.registry.command_from_name("add <order>")?,
-                        game_state.registry.command_from_name("finish")?,
-                        game_state.registry.command_from_name("routine <id>")?,
-                        game_state.registry.command_from_name("setroutine <drone> <routine>")?,
+                        HelpId::Command(Keyword::New),
+                        HelpId::Command(Keyword::Assign),
+                        HelpId::Expression(Keyword::Routine),
                     ],
                 }
             ]
         }
     );
 
-    game_state.known_commands.extend([
-        game_state.registry.command_from_name("help")?,
-        game_state.registry.command_from_name("move <drone> <loc>")?,
-        game_state.registry.command_from_name("cursor")?,
-        game_state.registry.command_from_name("drone <id>")?,
-        game_state.registry.command_from_name("view data")?,
-        game_state.registry.command_from_name("save <file>")?,
+    game_state.known_help.extend([
+        HelpId::Command(Keyword::Help),
+        HelpId::Command(Keyword::Order),
+        HelpId::Instruction(Keyword::Move),
+        HelpId::Expression(Keyword::Pos),
+        HelpId::Expression(Keyword::Cursor),
+        HelpId::Expression(Keyword::Drone),
+        HelpId::Expression(Keyword::Any),
+        HelpId::Instruction(Keyword::PickUp),
+        HelpId::Instruction(Keyword::Drop),
+        HelpId::Instruction(Keyword::Use),
     ]);
 
     // let cancer_routine = game_state.generate_cancer_routine(&mut SmallRng::seed_from_u64(seed));

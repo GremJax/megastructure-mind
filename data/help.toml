@@ -1,0 +1,74 @@
+[[data]]
+id = { Command = "Help" }
+usage = "help [token]"
+help = "Displays help message for provided token"
+
+[[data]]
+id = { Command = "Order" }
+usage = "order <drone> <inst>"
+help = "Gives the given drone the given instruction"
+
+[[data]]
+id = { Instruction = "Move" }
+usage = "move <pos>"
+help = "Move to the given position in a straight line"
+
+[[data]]
+id = { Expression = "Pos" }
+usage = "position|pos <x> <y>"
+help = "The coordinate at the given x and y"
+
+[[data]]
+id = { Expression = "Drone" }
+usage = "drone <id>"
+help = "The drone with the given id"
+
+[[data]]
+id = { Command = "Cursor" }
+usage = "cursor <expr>"
+help = "Sets the target cursor expression"
+
+[[data]]
+id = { Expression = "Cursor" }
+usage = "cursor"
+help = "The position of the cursor"
+
+[[data]]
+id = { Expression = "Any" }
+usage = "any"
+help = "Any item"
+
+[[data]]
+id = { Expression = "None" }
+usage = "none"
+help = "No value"
+
+[[data]]
+id = { Instruction = "Use" }
+usage = "use <item>"
+help = "Use the given item, if holding"
+
+[[data]]
+id = { Instruction = "Drop" }
+usage = "drop <item>"
+help = "Drop the given item, if holding"
+
+[[data]]
+id = { Instruction = "PickUp" }
+usage = "pickup <item>"
+help = "Pick up the given item, if present"
+
+[[data]]
+id = { Command = "New" }
+usage = "new <routine>"
+help = "Creates and edits a new routine"
+
+[[data]]
+id = { Command = "Assign" }
+usage = "assign <drone> <routine>"
+help = "Gives the given drone the given routine"
+
+[[data]]
+id = { Expression = "Routine" }
+usage = "routine|rtn <id>"
+help = "The routine with the given id"

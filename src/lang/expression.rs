@@ -143,6 +143,9 @@ impl Expr {
             (Expr::Label(_), ExprKind::JumpDest) => true,
             (Expr::Routine(_, _), ExprKind::JumpDest) => true,
 
+            (Expr::Any, ExprKind::Item) => true,
+            (Expr::None, ExprKind::Item) => true,
+
             (Expr::Recv(_), ExprKind::Number) => true,
             (Expr::Recv(_), ExprKind::Bool) => true,
             (Expr::Drone(_), ExprKind::Drone) => true,
@@ -162,6 +165,7 @@ impl Expr {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum EvalExpr {
+    None, Any,
     Bool(bool),
     Number(i32),
     String(String),
@@ -177,6 +181,8 @@ impl Display for EvalExpr {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         use EvalExpr::*;
         match self {
+            None => write!(f, "none"),
+            Any => write!(f, "any"),
             Bool(v) => write!(f, "{v}"),
             Number(v) => write!(f, "{v}"),
             String(v) => write!(f, "\"{v}\""),
@@ -218,7 +224,16 @@ impl_expect!(Instruction, Instruction);
 impl_expect!(JumpDest, JumpDest);
 impl_expect!(Position, Position);
 impl_expect!(Direction, Direction);
-impl_expect!(ResolvedItem, Item);
+
+impl Expect<ResolvedItem> for EvalExpr {
+    fn expect(self) -> Result<ResolvedItem, RuntimeError> {
+        match self {
+            EvalExpr::Item(val) => Ok(val),
+            EvalExpr::Any => Ok(ResolvedItem{ id:None, count:None }),
+            other => Err(RuntimeError::InvalidType(other, ExprKind::Item))
+        }
+    }
+}
 
 #[derive(Clone, Default)]
 pub struct EvalContext<'a> {
@@ -394,8 +409,8 @@ impl GameState<'_> {
                 }
             }
 
-            Any => todo!(),
-            None => todo!(),
+            Any => EvalExpr::Any,
+            None => EvalExpr::None,
 
             Variable(var) => {
                 let (is_global, var) = match *var {

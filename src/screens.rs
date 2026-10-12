@@ -1,6 +1,6 @@
 use ratatui::{style::Style, text::Span};
 
-use crate::{display::{self, *}, drone::{Drone, DroneId, DroneOrder}, gamestate::{ErrorAlert, GameState}, item::ItemId, lang::{expression::{Expr, PositionExpr}, lexer::{self, STYLE_COMMAND, STYLE_ERROR, STYLE_ITEM, STYLE_JUMP, STYLE_OPERATOR, STYLE_PRIMITIVE, STYLE_VAR, STYLE_WORLD}, parser, routine::{Routine, RoutineId}}, terminal::Camera, world::Tile};
+use crate::{display::{self, *}, drone::{Drone, DroneId, DroneOrder}, gamestate::{ErrorAlert, GameState}, item::ItemId, lang::{expression::{Expr, PositionExpr}, help::{HelpEntry, HelpId}, lexer::{self, STYLE_COMMAND, STYLE_ERROR, STYLE_ITEM, STYLE_JUMP, STYLE_OPERATOR, STYLE_PRIMITIVE, STYLE_VAR, STYLE_WORLD}, parser, routine::{Routine, RoutineId}}, terminal::Camera, world::Tile};
 
 macro_rules! span {
     ($content:expr) => {
@@ -265,6 +265,125 @@ pub fn item(id: ItemId) -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen
     }
 }
 
+pub fn help_commands() -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen {
+    move |_,gs,_| {
+        let mut lines = Vec::new();
+        lines.push(vec![data_back()]);
+
+        for help in &gs.known_help {
+            if !matches!(help, HelpId::Command(_)) {
+                continue
+            }
+            let HelpEntry{ usage, help, .. } = gs.registry.get_help(help).unwrap();
+            let entry = format!("- {usage}: {help}");
+            lines.push(vec![span!(entry)]);
+        }
+
+        Screen { title: format!("Commands Help"), lines }
+    }
+}
+pub fn help_instructions() -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen {
+    move |_,gs,_| {
+        let mut lines = Vec::new();
+        lines.push(vec![data_back()]);
+
+        for help in &gs.known_help {
+            if !matches!(help, HelpId::Instruction(_)) {
+                continue
+            }
+            let HelpEntry{ usage, help, .. } = gs.registry.get_help(help).unwrap();
+            let entry = format!("- {usage}: {help}");
+            lines.push(vec![span!(entry)]);
+        }
+
+        Screen { title: format!("Instructions Help"), lines }
+    }
+}
+pub fn help_expressions() -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen {
+    move |_,gs,_| {
+        let mut lines = Vec::new();
+        lines.push(vec![data_back()]);
+
+        for help in &gs.known_help {
+            if !matches!(help, HelpId::Expression(_)) {
+                continue
+            }
+            let HelpEntry{ usage, help, .. } = gs.registry.get_help(help).unwrap();
+            let entry = format!("- {usage}: {help}");
+            lines.push(vec![span!(entry)]);
+        }
+
+        Screen { title: format!("Expressions Help"), lines }
+    }
+}
+pub fn help_operators() -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen {
+    move |_,gs,_| {
+        let mut lines = Vec::new();
+        lines.push(vec![data_back()]);
+
+        for help in &gs.known_help {
+            if !matches!(help, HelpId::Operator(_)) {
+                continue
+            }
+            let HelpEntry{ usage, help, .. } = gs.registry.get_help(help).unwrap();
+            let entry = format!("- {usage}: {help}");
+            lines.push(vec![span!(entry)]);
+        }
+
+        Screen { title: format!("Operators Help"), lines }
+    }
+}
+pub fn help_items() -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen {
+    move |_,gs,_| {
+        let mut lines = Vec::new();
+        lines.push(vec![data_back()]);
+
+        for help in &gs.known_help {
+            if !matches!(help, HelpId::Item(_)) {
+                continue
+            }
+            let HelpEntry{ usage, help, .. } = gs.registry.get_help(help).unwrap();
+            let entry = format!("- {usage}: {help}");
+            lines.push(vec![span!(entry)]);
+        }
+
+        Screen { title: format!("Items Help"), lines }
+    }
+}
+pub fn help_recipes() -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen {
+    move |_,gs,_| {
+        let mut lines = Vec::new();
+        lines.push(vec![data_back()]);
+
+        for help in &gs.known_help {
+            if !matches!(help, HelpId::Recipe(_)) {
+                continue
+            }
+            let HelpEntry{ usage, help, .. } = gs.registry.get_help(help).unwrap();
+            let entry = format!("- {usage}: {help}");
+            lines.push(vec![span!(entry)]);
+        }
+
+        Screen { title: format!("Recipes Help"), lines }
+    }
+}
+
+pub fn help() -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen {
+    move |_,gs,_| {
+        let mut lines = Vec::new();
+        lines.push(vec![data_back()]);
+
+        lines.push(vec![span![select format!("Commands"), STYLE_COMMAND, set_screen!(self::help_commands())]]);
+        lines.push(vec![span![select format!("Instructions"), STYLE_JUMP, set_screen!(self::help_instructions())]]);
+        lines.push(vec![span![select format!("Expressions"), STYLE_WORLD, set_screen!(self::help_expressions())]]);
+        lines.push(vec![span![select format!("Operators"), STYLE_OPERATOR, set_screen!(self::help_operators())]]);
+        lines.push(vec![span![select format!("Items"), STYLE_ITEM, set_screen!(self::help_items())]]);
+        lines.push(vec![span![select format!("Recipes"), STYLE_ITEM, set_screen!(self::help_recipes())]]);
+
+        Screen { title: format!("Help"), lines }
+    }
+}
+
 pub fn globals() -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen {
     |_,gs,_| {
         let mut lines = Vec::new();
@@ -419,6 +538,11 @@ pub fn data() -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen {
 
         lines.push(vec![ 
             span!(select format!("Routines"), STYLE_JUMP, set_screen!(routines()))
+        ]);
+        lines.push(vec![]);
+
+        lines.push(vec![ 
+            span!(select format!("Help"), STYLE_COMMAND, set_screen!(help()))
         ]);
         lines.push(vec![]);
 

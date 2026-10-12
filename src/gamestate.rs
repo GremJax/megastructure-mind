@@ -5,7 +5,7 @@ use ratatui_textarea::TextArea;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    drone::{Drone, DroneGroup, DroneGroupId, DroneId, DroneOrder, FLAG_PAUSED, SignalId}, error::{Error, LookupError}, event::{Event, EventKind}, item::{Inventory, Item, ItemId, ItemStack}, lang::{command::{CommandDef, CommandId}, expression::{EvalExpr, Expr, PositionExpr}, routine::{Routine, RoutineId}, variable::VarMemory}, pos, recipe::{Recipe, RecipeId}, serialize::{map_as_values, map_as_vec}, terminal::{Camera, UiState}, world::{self, ChunkPos, Position, Tile, World},
+    drone::{Drone, DroneGroup, DroneGroupId, DroneId, DroneOrder, FLAG_PAUSED, SignalId}, error::{Error, LookupError}, event::{Event, EventKind}, item::{Inventory, Item, ItemId, ItemStack}, lang::{expression::{EvalExpr, Expr, PositionExpr}, help::{HelpEntry, HelpId}, routine::{Routine, RoutineId}, variable::VarMemory}, pos, recipe::{Recipe, RecipeId}, serialize::{map_as_values, map_as_vec}, terminal::{Camera, UiState}, world::{self, ChunkPos, Position, Tile, World},
 };
 
 #[derive(Debug, Clone)]
@@ -15,9 +15,8 @@ pub enum RegistryError {
 
     NoSuchRecipeId(RecipeId),
     NoSuchRecipeName(String),
-
-    NoSuchCommandId(CommandId),
-    NoSuchCommandName(String),
+    
+    NoSuchHelp(HelpId),
 }
 impl fmt::Display for RegistryError {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
@@ -27,8 +26,7 @@ impl fmt::Display for RegistryError {
             NoSuchItemName(n) => write!(f, "Item '{n}' does not exist"),
             NoSuchRecipeId(n) => write!(f, "Recipe '{n}' does not exist"),
             NoSuchRecipeName(n) => write!(f, "Recipe '{n}' does not exist"),
-            NoSuchCommandId(n) => write!(f, "Command '{n}' does not exist"),
-            NoSuchCommandName(n) => write!(f, "Command '{n}' does not exist"),
+            NoSuchHelp(n) => write!(f, "Help '{n:?}' does not exist"),
         }
     }
 }
@@ -51,13 +49,13 @@ pub struct ErrorAlert {
 pub struct Registry {
     pub items: HashMap<ItemId, Item>,
     pub recipes: HashMap<RecipeId, Recipe>,
-    pub commands: HashMap<CommandId, CommandDef>,
+    pub help: HashMap<HelpId, HelpEntry>,
 }
 impl Registry {
     pub fn init(&mut self) -> Result<(), Error> {
         self.init_items()?;
         self.init_recipes()?;
-        self.init_commands()?;
+        self.init_help()?;
         Ok(())
     }
 }
@@ -104,7 +102,7 @@ pub struct GameState<'a> {
     pub edit_routine_lines: TextArea<'a>,
 
     pub globals: VarMemory,
-    pub known_commands: Vec<CommandId>,
+    pub known_help: Vec<HelpId>,
 
     #[serde(skip)]
     pub errors: Vec<ErrorAlert>,

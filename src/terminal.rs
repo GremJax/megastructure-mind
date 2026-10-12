@@ -17,6 +17,14 @@ pub enum SelectedSide {
     #[default] Left,
     Right
 }
+impl SelectedSide {
+    pub fn other(&self) -> SelectedSide {
+        match self {
+            SelectedSide::Left => SelectedSide::Right,
+            SelectedSide::Right => SelectedSide::Left
+        }
+    }
+}
 
 #[derive(Default)]
 pub struct UiState<'a> {
@@ -146,21 +154,26 @@ fn update_game(game_state:&mut GameState, ui_state:&mut UiState, camera:&mut Cam
 // }
 
 fn edit_routine_keys(key: KeyEvent, ui: &mut UiState, game_state: &mut GameState, screen: &Screen) {
+    let shift = key.modifiers.contains(KeyModifiers::SHIFT);
     match key.code {
-        KeyCode::Left if key.modifiers.contains(KeyModifiers::SHIFT) => {
+        KeyCode::Left if shift => {
             ui.sidebar.move_cursor(false, screen)
         }
-        KeyCode::Right if key.modifiers.contains(KeyModifiers::SHIFT) => {
+        KeyCode::Right if shift => {
             ui.sidebar.move_cursor(true, screen)
         }
-        KeyCode::Up if key.modifiers.contains(KeyModifiers::SHIFT) => {
+        KeyCode::Up if shift => {
             ui.sidebar.move_cursor(false, screen)
         }
-        KeyCode::Down if key.modifiers.contains(KeyModifiers::SHIFT) => {
+        KeyCode::Down if shift => {
             ui.sidebar.move_cursor(true, screen)
         }
-        KeyCode::Enter if key.modifiers.contains(KeyModifiers::SHIFT) => {
+        KeyCode::Enter if shift => {
             ui.sidebar.select(game_state, screen)
+        }
+        
+        KeyCode::Tab => {
+            ui.side = ui.side.other()
         }
 
         _ => {
@@ -175,6 +188,10 @@ fn right_side_keys(key: KeyEvent, camera: &mut Camera, ui: &mut UiState, game_st
         return
     }
     match key.code {
+        KeyCode::Tab => {
+            ui.side = ui.side.other()
+        }
+
         KeyCode::Left => {
             ui.sidebar.move_cursor(false, screen)
         }
@@ -198,18 +215,28 @@ fn right_side_keys(key: KeyEvent, camera: &mut Camera, ui: &mut UiState, game_st
 
 fn left_side_keys(key: KeyEvent, camera: &mut Camera, ui: &mut UiState, game_state:&mut GameState) {
     let speed = 1;
+    let shift = key.modifiers.contains(KeyModifiers::SHIFT);
     match key.code {
-        KeyCode::Left if key.modifiers.contains(KeyModifiers::SHIFT) => {
+        KeyCode::Left if shift => {
             ui.command.move_cursor(CursorMove::Back)
         }
-        KeyCode::Right if key.modifiers.contains(KeyModifiers::SHIFT) => {
+        KeyCode::Right if shift => {
             ui.command.move_cursor(CursorMove::Forward)
         }
-        KeyCode::Up if key.modifiers.contains(KeyModifiers::SHIFT) => {
+        KeyCode::Up if shift => {
             ui.command.move_cursor(CursorMove::WordBack)
         }
-        KeyCode::Down if key.modifiers.contains(KeyModifiers::SHIFT) => {
+        KeyCode::Down if shift => {
             ui.command.move_cursor(CursorMove::WordForward)
+        }
+        
+        KeyCode::Tab | 
+        KeyCode::Char('\t') | 
+        KeyCode::Char(' ') if shift && ui.command.is_empty() => {
+            ui.command.insert_str(ui.last_command.clone());
+        }
+        KeyCode::Tab => {
+            ui.side = ui.side.other();
         }
 
         KeyCode::Left => {
@@ -271,13 +298,6 @@ fn handle_input(camera: &mut Camera, ui: &mut UiState, game_state:&mut GameState
 
                     KeyCode::Esc => {
                         *should_quit=true;
-                    }
-                    
-                    KeyCode::Tab => {
-                        ui.side = match ui.side {
-                            SelectedSide::Left => SelectedSide::Right,
-                            SelectedSide::Right => SelectedSide::Left
-                        }
                     }
                     
                     _ => {

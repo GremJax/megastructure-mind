@@ -212,6 +212,9 @@ pub fn parse_command(tokens: &mut Tokens) -> Result<Command, ParseError> {
                 other => return Err(ParseError::UnexpectedCommand(other))
             }
         }
+        Token::Keyword(Help) => Command::Help {
+            kw: tokens.next().unwrap_or(Token::Keyword(Help)),
+        },
         Token::Keyword(Finish) => Command::Finish,
         Token::Keyword(Add) => Command::Add {
             line: parse_expr(tokens, "line")?.expect_kind(ExprKind::String)?
