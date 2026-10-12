@@ -295,7 +295,7 @@ impl Keyword {
             "west" => West,
 
             "forward" => Forward,
-            "backward" | "back" => Backward,
+            "backward" => Backward,
             "left" => Left,
             "right" => Right,
 
@@ -351,17 +351,16 @@ impl Keyword {
         use Keyword::*;
         match self {
             True | False => STYLE_PRIMITIVE,
-            Jump | If | Line | Routine => STYLE_JUMP,
-            Label => STYLE_STRING,
+            Jump | If | Line | Routine | Label => STYLE_JUMP,
             Set | Push | Pop | Free | Var | Global | Rawvar => STYLE_VAR,
             Expr | Inst | NoOp | Halt | Do | Throw | Wait => STYLE_OPERATOR,
             Drone | Send | Recv => STYLE_SIGNAL,
             North | South | East | West | Forward | Backward | Left | Right | Clockwise | Widdershins
                 => STYLE_WORLD,
-            Move | Turn | Toward | Target | Charge => STYLE_WORLD,
+            Move | Turn | Toward | Pos | Target | Charge => STYLE_WORLD,
             PickUp | Drop | Use | Item => STYLE_ITEM,
             Cam | Cursor => STYLE_COMMAND,
-            Order | Eval | Pause | Unpause => STYLE_COMMAND,
+            Order | Assign | Eval | Pause | Unpause => STYLE_COMMAND,
             New | Edit | Finish | Add | Remove | Insert | Replace => STYLE_COMMAND,
             Start | Load | Config | Save => STYLE_COMMAND,
             _ => Style::new()

@@ -54,6 +54,9 @@ pub fn parse_expr(tokens: &mut Tokens, expected: &'static str) -> Result<Expr, P
         Token::Keyword(Keyword::Drone) => Expr::Drone(Box::new(
             parse_expr(tokens, "drone id")?.expect_kind(ExprKind::Number)?
         )),
+        Token::Keyword(Keyword::Recv) => Expr::Recv(Box::new(
+            parse_expr(tokens, "signal")?.expect_kind(ExprKind::Number)?
+        )),
 
         Token::Keyword(Keyword::Pos) => {
             let x = parse_expr(tokens, "x coordinate")?.expect_kind(ExprKind::Number)?;
@@ -121,6 +124,10 @@ pub fn parse_instruction(tokens: &mut Tokens) -> Result<Instruction, ParseError>
             var: parse_expr(tokens, "var name")?.expect_kind(ExprKind::String)?
         },
         
+        Token::Keyword(Send) => Instruction::Send {
+            signal: parse_expr(tokens, "signal")?.expect_kind(ExprKind::Number)?
+        },
+        
         Token::Keyword(Do) => Instruction::Do {
             inst: parse_expr(tokens, "instruction")?.expect_kind(ExprKind::Instruction)?
         },
@@ -186,6 +193,9 @@ pub fn parse_command(tokens: &mut Tokens) -> Result<Command, ParseError> {
         },
         Token::Keyword(Unpause) => Command::Unpause {
             drone: parse_expr(tokens, "drone")?.expect_kind(ExprKind::Drone)?,
+        },
+        Token::Keyword(Send) => Command::Send {
+            signal: parse_expr(tokens, "signal")?.expect_kind(ExprKind::Number)?
         },
         Token::Keyword(Set) => Command::Set {
             var: parse_expr(tokens, "var name")?.expect_kind(ExprKind::String)?, 

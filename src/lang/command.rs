@@ -2,7 +2,7 @@ use std::{fs::File, io::Read};
 
 use serde::{Serialize, Deserialize};
 
-use crate::{drone::{DroneId, DroneOrder}, error::Error, gamestate::{GameState, Registry, RegistryError}, lang::{error::{ParseError, RuntimeError}, expression::{EvalContext, EvalExpr, Expect, Expr, ExprKind}, instruction::Instruction, lexer, parser, routine::JumpDest}, screens, serialize::{self, SaveError, SerializeKind}, terminal::{Camera, UiState}};
+use crate::{drone::{DroneId, DroneOrder, SignalId}, error::Error, gamestate::{GameState, Registry, RegistryError}, lang::{error::{ParseError, RuntimeError}, expression::{EvalContext, EvalExpr, Expect, Expr, ExprKind}, instruction::Instruction, lexer, parser, routine::JumpDest}, screens, serialize::{self, SaveError, SerializeKind}, terminal::{Camera, UiState}};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Command {
@@ -10,6 +10,7 @@ pub enum Command {
     AssignDrone{drone: Expr, dest: Expr},
     Eval{expr: Expr},
     Set{var: Expr, value: Expr},
+    Send{signal: Expr},
     Pause{drone: Expr},
     Unpause{drone: Expr},
 
@@ -77,6 +78,13 @@ pub fn execute(command: Command, game_state:&mut GameState, ui_state:&mut UiStat
             game_state.globals.set(&var, value);
             res
         }
+        Command::Send { signal } => {
+            let signal: i32 = game_state.eval_expr(signal, &context)?.expect()?;
+            let signal = SignalId::Signal(signal as u32);
+            let origin = context.origin()?;
+            game_state.send_signal(signal.clone(), origin, 10);
+            format!("Sent '{signal}' to {origin}")
+        },
         Command::Pause { drone } => {
             let res = format!("Paused '{drone}'");
             let id: DroneId = game_state.eval_expr(drone, &context)?.expect()?;

@@ -2,7 +2,7 @@ use std::fmt::Display;
 
 use serde::{Serialize, Deserialize};
 
-use crate::{drone::{Direction, DroneId, Rotation}, gamestate::GameState, item::ResolvedItem, lang::{error::{ContextError, ParseError, RuntimeError}, instruction::Instruction, lexer::Operator, routine::JumpDest, variable::{self, VarMemory, Variable}}, terminal::Camera, world::Position};
+use crate::{drone::{Direction, DroneId, Rotation, SignalId}, gamestate::GameState, item::ResolvedItem, lang::{error::{ContextError, ParseError, RuntimeError}, instruction::Instruction, lexer::Operator, routine::JumpDest, variable::{self, VarMemory, Variable}}, terminal::Camera, world::Position};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum DirectionExpr {
@@ -423,7 +423,13 @@ impl GameState<'_> {
                 EvalExpr::JumpDest(JumpDest::Routine(rtn, ln))
             }
             
-            Recv(expr) => todo!(),
+            Recv(signal) => {
+                let signal = Expect::<i32>::expect(self.eval_expr(*signal, context)?)?;
+                let signal = SignalId::Signal(signal as u32);
+                let origin = context.origin()?;
+                let found = self.signals.get(origin).map(|p| p.iter().any(|s| s.id == signal)).is_some();
+                EvalExpr::Bool(found)
+            },
 
             Drone(expr) => EvalExpr::Drone(Expect::<i32>::expect(self.eval_expr(*expr, context)?)? as DroneId),
 

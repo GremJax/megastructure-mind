@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::{drone::{Drone, DroneId, DroneOrder}, error::Error, gamestate::GameState, item::{ItemStack, ItemUseContext, ResolvedItem}, lang::{error::RuntimeError, expression::{EvalContext, Expect, Expr}, routine::{JumpDest, RoutineId, RoutineLine}}, pos, world::{Position, Tile}};
+use crate::{drone::{Drone, DroneId, DroneOrder, SignalId}, error::Error, gamestate::GameState, item::{ItemStack, ItemUseContext, ResolvedItem}, lang::{error::RuntimeError, expression::{EvalContext, Expect, Expr}, routine::{JumpDest, RoutineId, RoutineLine}}, pos, world::{Position, Tile}};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Instruction {
@@ -17,7 +17,8 @@ pub enum Instruction {
     Pop{var: Expr},
     Free{var: Expr},
 
-    Send{freq: Expr, value: Expr},
+    Send{signal: Expr},
+    Broadcast{signal: Expr},
 
     PickUp{item: Expr},
     Drop{item: Expr},
@@ -41,7 +42,8 @@ impl std::fmt::Display for Instruction {
             Push { var, value } => write!(f, "push {var}: {value}"),
             Pop { var } => write!(f, "pop {var}"),
             Free { var } => write!(f, "free {var}"),
-            Send { freq, value } => write!(f, "send {freq}: {value}"),
+            Send { signal } => write!(f, "send {signal}"),
+            Broadcast { signal } => write!(f, "broadcast {signal}"),
             PickUp { item } => write!(f, "pickup {item}"),
             Drop { item } => write!(f, "drop {item}"),
             Use { item } => write!(f, "use {item}"),
@@ -195,22 +197,23 @@ impl GameState<'_> {
                 self.execute_inst(inst, context)?
             }
             
-            // Send{ freq, value } => {
-            //     let freq = self.eval_expr(freq, context)?.expect()?;
-            //     let value = self.eval_expr(value, context)?.expect()?;
-            //     let origin = context.origin()?;
+            Send { signal } => {
+                let signal: i32 = self.eval_expr(signal, context)?.expect()?;
+                let signal = SignalId::Signal(signal as u32);
+                let origin = context.origin()?;
 
-            //     for tile in self.get_tiles_in_radius(&drone.pos, 3) {
-            //         self.send_signal(signal.clone(), &tile, 10);
-            //     }
-            //     ExecStatus::Done
-            // },
-            // Broadcast(signal) => {
-            //     let signal = self.evaluate_signal(signal, context)?;
-            //     let drone = self.get_drone_mut(context.drone()?)?;
-            //     drone.casting_signal = signal;
-            //     ExecStatus::Done
-            // },
+                for tile in self.get_tiles_in_radius(&origin, 3) {
+                    self.send_signal(signal.clone(), &tile, 10);
+                }
+                ExecStatus::Done
+            },
+            Broadcast { signal } => {
+                let signal: i32 = self.eval_expr(signal, context)?.expect()?;
+                let signal = SignalId::Signal(signal as u32);
+                let drone = self.get_drone_mut(context.drone()?)?;
+                drone.casting_signal = Some(signal);
+                ExecStatus::Done
+            },
 
             Move{ pos } => {
                 let target: Position = self.eval_expr(pos, context)?.expect()?;
