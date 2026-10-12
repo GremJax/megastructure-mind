@@ -216,7 +216,7 @@ pub fn globals() -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen {
                 span!(indent, STYLE_VAR), 
                 span!(format!("{name}"), STYLE_VAR), 
                 span!(colon, STYLE_VAR), 
-                span!(format!("{value:?}"), STYLE_PRIMITIVE) 
+                span!(format!("{value}"), STYLE_PRIMITIVE) 
             ]);
         }
 
@@ -265,7 +265,7 @@ pub fn drones() -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen {
 
             let indent = format!("- ");
             let name = format!("Drone {id}");
-            let entry = format!(": {}, Order: '{:?}'", pos, order);
+            let entry = format!(": {}, Order: '{}'", pos, order);
 
             let selectable = span!(select name, STYLE_WORLD, set_screen!(self::drone(id)));
 
@@ -281,13 +281,16 @@ pub fn data() -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen {
         let mut lines = Vec::new();
 
         // Coordinate data
-        lines.push(vec![ span!(format!("Cursor: ({}, {})", cam.cursor.x, cam.cursor.y)) ]);
+        lines.push(vec![ span!(format!("Pos: ({}, {})", cam.cursor.x, cam.cursor.y)) ]);
         
         let chunk_pos = crate::world::world_to_chunk(&cam.cursor);
         lines.push(vec![ span!(format!("Chunk: ({}, {})", chunk_pos.x, chunk_pos.y)) ]);
         
         let tile = gs.get_tile_type(&cam.cursor);
         lines.push(vec![ span!(format!("Tile: {tile}")) ]);
+
+        lines.push(vec![ span!(format!("Cursor: {}", gs.cursor_target)) ]);
+        lines.push(vec![ span!(format!("Cam: {}", gs.camera_target)) ]);
 
         lines.push(vec![]);
 
@@ -326,7 +329,7 @@ pub fn data() -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen {
 
                 let indent = format!("- ");
                 let name = format!("Drone {}", id);
-                let entry = format!(": {:?}", drone.order);
+                let entry = format!(": {}", drone.order);
 
                 let selectable = span!(select name, STYLE_WORLD, move |_,gs,sb| {
                     gs.cursor_target = Expr::Position(PositionExpr::Target(Box::new(Expr::Drone(Box::new(Expr::Number(drone_id as i32))))));

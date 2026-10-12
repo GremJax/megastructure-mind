@@ -26,6 +26,29 @@ pub enum Instruction {
     Turn{dir: Expr},
     Move{pos: Expr},
 }
+impl std::fmt::Display for Instruction {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        use Instruction::*;
+        match self {
+            NoOp => write!(f, "noop"),
+            Halt => write!(f, "halt"),
+            Throw { err } => write!(f, "throw {err}"),
+            Jump { dest } => write!(f, "jump {dest}"),
+            If { cond, dest } => write!(f, "if {cond}: {dest}"),
+            Do { inst } => write!(f, "do {inst}"),
+            Set { var, value } => write!(f, "set {var}: {value}"),
+            Push { var, value } => write!(f, "push {var}: {value}"),
+            Pop { var } => write!(f, "pop {var}"),
+            Send { freq, value } => write!(f, "send {freq}: {value}"),
+            PickUp { item } => write!(f, "pickup {item}"),
+            Drop { item } => write!(f, "drop {item}"),
+            Use { item } => write!(f, "use {item}"),
+            Charge => write!(f, "charge"),
+            Turn { dir } => write!(f, "turn {dir}"),
+            Move { pos } => write!(f, "move {pos}"),
+        }
+    }
+}
 
 pub enum ExecStatus {
     Done,

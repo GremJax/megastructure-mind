@@ -1,4 +1,4 @@
-use std::fmt;
+use std::fmt::{self, write};
 
 use rand::RngExt;
 use serde::{Deserialize, Serialize};
@@ -123,6 +123,15 @@ impl DroneOrder {
         match self {
             DroneOrder::Routine{routine, ..} => Some(*routine),
             _ => None
+        }
+    }
+}
+impl std::fmt::Display for DroneOrder {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            DroneOrder::Routine { routine, line } => write!(f, "rtn {routine} line {line}"),
+            DroneOrder::Order(inst) => write!(f, "{inst}"),
+            DroneOrder::None => write!(f, "none"),
         }
     }
 }

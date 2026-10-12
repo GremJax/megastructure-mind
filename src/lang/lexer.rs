@@ -124,7 +124,7 @@ pub const STYLE_ITEM: Style = Style::new().light_magenta();
 pub const STYLE_WORLD: Style = Style::new().light_blue();
 pub const STYLE_ERROR: Style = Style::new().red();
 pub const STYLE_COMMAND: Style = Style::new().light_green();
-pub const STYLE_WHITESPACE: Style = Style::new().gray();
+pub const STYLE_WHITESPACE: Style = Style::new().dark_gray();
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Token {
@@ -372,6 +372,26 @@ pub enum Operator {
     Eq, Neq,
     Lt, Lte,
     Gt, Gte,
+}
+impl std::fmt::Display for Operator {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Operator::Add => write!(f, "+"),
+            Operator::Sub => write!(f, "-"),
+            Operator::Mul => write!(f, "*"),
+            Operator::Div => write!(f, "/"),
+            Operator::Mod => write!(f, "%"),
+            Operator::And => write!(f, "&&"),
+            Operator::Or => write!(f, "||"),
+            Operator::Not => write!(f, "!"),
+            Operator::Eq => write!(f, "=="),
+            Operator::Neq => write!(f, "!="),
+            Operator::Lt => write!(f, "<"),
+            Operator::Lte => write!(f, "<="),
+            Operator::Gt => write!(f, ">"),
+            Operator::Gte => write!(f, ">="),
+        }
+    }
 }
 impl Operator {
     pub fn from_str(str: &str) -> Option<Self> {

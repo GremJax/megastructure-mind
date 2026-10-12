@@ -9,6 +9,19 @@ pub enum DirectionExpr {
     World(Direction),
     Relative(Direction),
 }
+impl Display for DirectionExpr {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            DirectionExpr::World(dir) => write!(f, "{dir}"),
+            DirectionExpr::Relative(dir) => write!(f, "{}", match dir {
+                Direction::North => "forward",
+                Direction::East => "right",
+                Direction::South => "backward",
+                Direction::West => "left",
+            }),
+        }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum PositionExpr {
@@ -17,6 +30,17 @@ pub enum PositionExpr {
     Cursor,
     Target(Box<Expr>),
     Direction(Box<Expr>, Box<Expr>)
+}
+impl Display for PositionExpr {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            PositionExpr::Coord(pos) => write!(f, "{pos}"),
+            PositionExpr::Position(x, y) => write!(f, "pos ({x}, {y})"),
+            PositionExpr::Cursor => write!(f, "cursor"),
+            PositionExpr::Target(expr) => write!(f, "target {expr}"),
+            PositionExpr::Direction(dir, dist) => write!(f, "toward {dir} {dist}"),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -53,7 +77,26 @@ pub enum Expr {
 }
 impl Display for Expr {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{self:?}")
+        match self {
+            Expr::Bool(v) => write!(f, "{v}"),
+            Expr::Number(v) => write!(f, "{v}"),
+            Expr::String(v) => write!(f, "\"{v}\""),
+            Expr::Direction(v) => write!(f, "{v}"),
+            Expr::Rotation(v) => write!(f, "{v}"),
+            Expr::Position(v) => write!(f, "{v}"),
+            Expr::UnOp(expr, op) => write!(f, "{op}{expr}"),
+            Expr::BinOp(lhs, op, rhs) => write!(f, "{lhs} {op} {rhs}"),
+            Expr::Any => write!(f, "any"),
+            Expr::None => write!(f, "none"),
+            Expr::Variable(var) => write!(f, "{var}"),
+            Expr::Line(expr) => write!(f, "line {expr}"),
+            Expr::Label(expr) => write!(f, "label {expr}"),
+            Expr::Routine(rtn, _) => write!(f, "routine {rtn}"),
+            Expr::Recv(v) => write!(f, "recv {v}"),
+            Expr::Drone(v) => write!(f, "drone {v}"),
+            Expr::Expr(v) => write!(f, "expr {v}"),
+            Expr::Instruction(v) => write!(f, "inst {v}"),
+        }
     }
 }
 
@@ -130,6 +173,24 @@ pub enum EvalExpr {
     Drone(DroneId),
     Item(ResolvedItem),
 }
+impl Display for EvalExpr {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        use EvalExpr::*;
+        match self {
+            Bool(v) => write!(f, "{v}"),
+            Number(v) => write!(f, "{v}"),
+            String(v) => write!(f, "\"{v}\""),
+            Direction(v) => write!(f, "{v}"),
+            Position(v) => write!(f, "{v}"),
+            JumpDest(v) => write!(f, "{v}"),
+            Item(v) => write!(f, "{v:?}"),
+            Drone(v) => write!(f, "drone {v}"),
+            Expr(v) => write!(f, "expr {v}"),
+            Instruction(v) => write!(f, "inst {v}"),
+        }
+    }
+}
+
 pub trait Expect<T> {
     fn expect(self) -> Result<T, RuntimeError>;
 }

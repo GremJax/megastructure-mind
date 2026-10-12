@@ -85,3 +85,12 @@ pub enum JumpDest {
     Label(String),
     Routine(RoutineId, Option<RoutineLine>)
 }
+impl std::fmt::Display for JumpDest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            JumpDest::Line(line) => write!(f, "line {line}"),
+            JumpDest::Label(label) => write!(f, "label {label}"),
+            JumpDest::Routine(rtn, line) => write!(f, "rtn {rtn}"),
+        }
+    }
+}

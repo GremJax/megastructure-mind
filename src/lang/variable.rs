@@ -7,6 +7,14 @@ pub enum Variable {
     Global(Expr),
     Local(Expr)
 }
+impl std::fmt::Display for Variable {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Variable::Global(var) => write!(f, "global {var}"),
+            Variable::Local(var) => write!(f, "var {var}"),
+        }
+    }
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct VarStack {
