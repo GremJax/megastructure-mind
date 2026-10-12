@@ -136,8 +136,7 @@ pub fn parse_instruction(tokens: &mut Tokens) -> Result<Instruction, ParseError>
             dest: parse_expr(tokens, "jump destination")?.expect_kind(ExprKind::JumpDest)?
         },
         Token::Keyword(If) => Instruction::If {
-            cond: parse_expr(tokens, "condition")?.expect_kind(ExprKind::Bool)?,
-            dest: parse_expr(tokens, "jump destination")?.expect_kind(ExprKind::JumpDest)?,
+            cond: parse_expr(tokens, "condition")?.expect_kind(ExprKind::Bool)?
         },
 
         Token::Keyword(Charge) => Instruction::Charge,

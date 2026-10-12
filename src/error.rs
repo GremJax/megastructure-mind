@@ -59,7 +59,7 @@ impl std::fmt::Display for Error {
             TileUnknown(pos) => write!(f, "Position '{pos}' is unknown"),
 
             ItemIdMismatch(got, expected) => write!(f, "Got item '{got}' where item '{expected}' was expected"),
-            MissingAttribute(stack, attr) => write!(f, "Stack '{stack:?}' missing attribute '{attr}'"),
+            MissingAttribute(stack, attr) => write!(f, "Itemstack '{stack:?}' missing attribute '{attr}'"),
 
             FileNotFound(path) => write!(f, "File '{path}' not found"),
             UnexpectedConfig(str) => write!(f, "No config option for '{str}'"),

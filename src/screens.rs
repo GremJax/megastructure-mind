@@ -1,6 +1,6 @@
 use ratatui::{style::Style, text::Span};
 
-use crate::{display::{self, *}, drone::{Drone, DroneId}, gamestate::GameState, item::ItemId, lang::{expression::{Expr, PositionExpr}, lexer::{self, STYLE_COMMAND, STYLE_ERROR, STYLE_ITEM, STYLE_JUMP, STYLE_OPERATOR, STYLE_PRIMITIVE, STYLE_VAR, STYLE_WORLD}, parser, routine::{Routine, RoutineId}}, terminal::Camera, world::Tile};
+use crate::{display::{self, *}, drone::{Drone, DroneId, DroneOrder}, gamestate::{ErrorAlert, GameState}, item::ItemId, lang::{expression::{Expr, PositionExpr}, lexer::{self, STYLE_COMMAND, STYLE_ERROR, STYLE_ITEM, STYLE_JUMP, STYLE_OPERATOR, STYLE_PRIMITIVE, STYLE_VAR, STYLE_WORLD}, parser, routine::{Routine, RoutineId}}, terminal::Camera, world::Tile};
 
 macro_rules! span {
     ($content:expr) => {
@@ -174,10 +174,80 @@ pub fn routine(id: RoutineId) -> impl Fn(&SidebarState, &GameState, &Camera) -> 
 }
 
 pub fn drone(id: DroneId) -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen {
-    move |_,_,_| {
+    move |_,gs,_| {
         let mut lines = Vec::new();
-
         lines.push(vec![data_back()]);
+
+        let drone = gs.get_drone(id).unwrap();
+
+        lines.push(vec![ span!(format!("Position: {}", drone.pos)) ]);
+        lines.push(vec![ span!(format!("Target pos: {}", drone.target_pos.as_ref().unwrap_or(&drone.pos))) ]);
+        lines.push(vec![ span!(format!("Facing: {}", drone.direction)) ]);
+        lines.push(vec![ span!(format!("Battery: {}", drone.battery)) ]);
+        lines.push(vec![ span!(format!("Health: {}", drone.health)) ]);
+        lines.push(vec![ span!(format!("Holding: {:?}", drone.held_item)) ]);
+        lines.push(vec![]);
+
+        // Memory
+        lines.push(vec![ span!(format!("Memory ({}/{}):", drone.variables.total_len(), 256), STYLE_VAR) ]);
+        for stack in &drone.variables.stacks {
+            let name = span!(format!("- {}: ", stack.name), STYLE_VAR);
+            let value = span!(format!("{}", stack.get().unwrap()));
+            lines.push(vec![ name, value ]);
+        }
+        lines.push(vec![]);
+        
+        // Error
+        if let Some(error) = gs.errors.iter().find(|e| e.id == id) {
+            lines.push(vec![ span!(format!("Error:"), STYLE_ERROR) ]);
+            lines.push(vec![ span!(format!("{}", error.error), STYLE_ERROR) ]);
+            lines.push(vec![]);
+        }
+        
+        // Order
+        lines.push(vec![ span!(format!("Order:"), STYLE_JUMP) ]);
+        match &drone.order {
+            DroneOrder::None => {
+                lines.push(vec![ span!(format!("None")) ]);
+            }
+            DroneOrder::Order(inst) => {
+                lines.push(vec![ span!(format!("{inst}")) ]);
+            }
+            DroneOrder::Routine{routine, line} => {
+                let rtn = gs.get_routine(*routine).unwrap();
+                let mut i = 0usize;
+                for line_txt in &rtn.plaintext {
+                    let cursor = if i == *line { ">" } else { " " };
+                    
+                    // Error
+                    let parsed = match parser::parse_routine_line(line_txt.clone()) {
+                        Ok(p) => p,
+                        Err(_) => {
+                            lines.push(vec![span!(format!("{i}"), STYLE_ERROR), span!(format!("{cursor}  {line}"), STYLE_ERROR)]);
+                            i += 1;
+                            continue
+                        }
+                    };
+                    let line = lexer::line(line_txt.clone(), lexer::TokenSpace::Routine);
+                    let mut line: Vec<ScreenComponent> = line.into_iter().map(|s| s.into()).collect();
+
+                    // Insert line numbers
+                    match parsed {
+                        parser::ParsedRoutineLine::Inst(_) => {
+                            line.insert(0, span!(format!("{cursor}{i} ")));
+                            i += 1;
+                        }
+                        parser::ParsedRoutineLine::Empty => {
+                            line.insert(0, span!(format!("   ")))
+                        }
+                        _ => {}
+                    }
+
+                    lines.push(line);
+                }
+            }
+        }
+        
 
         Screen { title: format!("Drone {id}"), lines }
     }
@@ -352,11 +422,22 @@ pub fn data() -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen {
         ]);
         lines.push(vec![]);
 
-        lines.push(vec![ 
-            span!(select format!("DoNothing"), Style::new().red(), |_, _, _| {
+        // Errors
+        lines.push(vec![ span!(format!("Errors"), STYLE_ERROR) ]);
+        for ErrorAlert{ id, error } in &gs.errors {
+                let id = *id;
+                let indent = format!("- ");
+                let id_str = format!("Drone {id}");
+                let entry = format!(": {error}");
                 
-            })
-        ]);
+                let selectable = span!(select id_str, STYLE_ERROR, move |_,gs,sb| {
+                    gs.cursor_target = Expr::Position(PositionExpr::Target(Box::new(Expr::Drone(Box::new(Expr::Number(id as i32))))));
+                    sb.set_screen_builder(Box::new(self::drone(id)))
+                });
+
+                lines.push(vec![ span!(indent, STYLE_ERROR), selectable, span!(entry, STYLE_ERROR) ]);
+        }
+        lines.push(vec![]);
 
         Screen { title: format!("Data"), lines }
     }

@@ -8,7 +8,7 @@ pub enum Instruction {
     Throw{err: Expr},
 
     Jump{dest: Expr},
-    If{cond: Expr, dest: Expr},
+    If{cond: Expr},
 
     Do{inst: Expr},
 
@@ -36,7 +36,7 @@ impl std::fmt::Display for Instruction {
             Halt => write!(f, "halt"),
             Throw { err } => write!(f, "throw {err}"),
             Jump { dest } => write!(f, "jump {dest}"),
-            If { cond, dest } => write!(f, "if {cond}: {dest}"),
+            If { cond } => write!(f, "if {cond}"),
             Do { inst } => write!(f, "do {inst}"),
             Set { var, value } => write!(f, "set {var}: {value}"),
             Push { var, value } => write!(f, "push {var}: {value}"),
@@ -57,6 +57,7 @@ impl std::fmt::Display for Instruction {
 pub enum ExecStatus {
     Done,
     Working,
+    Skip,
 }
 
 impl GameState<'_> {
@@ -83,9 +84,10 @@ impl GameState<'_> {
 
         let result = self.execute_inst(inst.clone(), &context);
         match result {
-            Ok(ExecStatus::Done) => {
+            Ok(ExecStatus::Done | ExecStatus::Skip) => {
                 let drone = self.get_drone(id)?;
                 if let DroneOrder::Routine{routine, line} = &drone.order {
+                    let skip = matches!(result, Ok(ExecStatus::Skip));
 
                     let routine = if drone.is_cancer() {
                         self.cancer_routines.get(routine).unwrap()
@@ -93,7 +95,14 @@ impl GameState<'_> {
                         self.get_routine(*routine)?
                     };
 
-                    if line + 1 >= routine.instructions.len() {
+                    let next = if skip {
+                        line + 2
+                    } else {
+                        line + 1
+                    };
+
+                    if next >= routine.instructions.len() {
+                        // Halt
                         let drone = self.get_drone_mut(id)?;
                         drone.order = DroneOrder::None;
 
@@ -101,7 +110,7 @@ impl GameState<'_> {
                         // Inc line
                         let drone = self.get_drone_mut(id)?;
                         match &mut drone.order {
-                            DroneOrder::Routine{line, ..} => *line += 1,
+                            DroneOrder::Routine{line, ..} => *line = next,
                             _ => unreachable!()
                         }
                     }
@@ -181,15 +190,15 @@ impl GameState<'_> {
             Jump{ dest } => {
                 let dest: JumpDest = self.eval_expr(dest, context)?.expect()?;
                 self.jump_drone(context.drone()?, dest)?;
-                ExecStatus::Done
+                ExecStatus::Working
             }
-            If{ cond, dest } => {
+            If{ cond } => {
                 let cond = self.eval_expr(cond, context)?.expect()?;
                 if cond {
-                    let dest: JumpDest = self.eval_expr(dest, context)?.expect()?;
-                    self.jump_drone(context.drone()?, dest)?;
+                    ExecStatus::Done
+                } else {
+                    ExecStatus::Skip
                 }
-                ExecStatus::Done
             },
 
             Do { inst } => {
@@ -453,8 +462,6 @@ impl GameState<'_> {
                 let error = self.eval_expr(err, context)?.expect()?;
                 return Err(Error::Runtime(RuntimeError::Throw(error)))
             }
-            
-            _ => todo!(), 
         };
         Ok(res)
     }

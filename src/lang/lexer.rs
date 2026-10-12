@@ -352,7 +352,7 @@ impl Keyword {
         match self {
             True | False => STYLE_PRIMITIVE,
             Jump | If | Line | Routine | Label => STYLE_JUMP,
-            Set | Push | Pop | Free | Var | Global | Rawvar => STYLE_VAR,
+            Set | Push | Pop | Free | Var | Global | Rawvar | Name => STYLE_VAR,
             Expr | Inst | NoOp | Halt | Do | Throw | Wait => STYLE_OPERATOR,
             Drone | Send | Recv => STYLE_SIGNAL,
             North | South | East | West | Forward | Backward | Left | Right | Clockwise | Widdershins

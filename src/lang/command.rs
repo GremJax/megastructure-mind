@@ -9,6 +9,7 @@ pub enum Command {
     OrderDrone{drone: Expr, inst: Instruction},
     AssignDrone{drone: Expr, dest: Expr},
     Eval{expr: Expr},
+    Name{expr: Expr, name: Expr},
     Set{var: Expr, value: Expr},
     Send{signal: Expr},
     Pause{drone: Expr},
@@ -105,6 +106,19 @@ pub fn execute(command: Command, game_state:&mut GameState, ui_state:&mut UiStat
         Command::Cursor { pos } => {
             let res = format!("Set cursor target to '{pos}'");
             game_state.cursor_target = pos;
+            res
+        },
+        Command::Name { expr, name } => {
+            let res = format!("Named '{expr}' as '{name}'");
+            let eval = game_state.eval_expr(expr, &context)?;
+            let name: String = game_state.eval_expr(name, &context)?.expect()?;
+
+            match eval {
+                EvalExpr::Drone(id) => {}
+                EvalExpr::JumpDest(JumpDest::Routine(rtn, None)) => {}
+                other => return Err(Error::Runtime(RuntimeError::InvalidType(other, ExprKind::Drone))) 
+            }
+
             res
         },
         Command::Load { file } => {

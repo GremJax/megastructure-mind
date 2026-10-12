@@ -404,7 +404,7 @@ impl GameState<'_> {
                 };
 
                 let value = if is_global {
-                    todo!()
+                    self.globals.get(&var).ok_or(RuntimeError::NoSuchVariable(var))?
                 } else {
                     context.variables.get(&var).ok_or(RuntimeError::NoSuchVariable(var))?
                 };
