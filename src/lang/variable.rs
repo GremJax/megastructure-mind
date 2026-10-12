@@ -96,8 +96,12 @@ impl VarMemory {
 
         // Remove empty stack
         if size <= 0 {
-            self.stacks.retain(|s| s.name != *var);
+            self.free(var)
         }
+    }
+
+    pub fn free(&mut self, var: &String) {
+        self.stacks.retain(|s| s.name != *var);
     }
 
     pub fn get(&self, var: &String) -> Option<&EvalExpr> {

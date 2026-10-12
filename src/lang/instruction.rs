@@ -15,6 +15,7 @@ pub enum Instruction {
     Set{var: Expr, value: Expr},
     Push{var: Expr, value: Expr},
     Pop{var: Expr},
+    Free{var: Expr},
 
     Send{freq: Expr, value: Expr},
 
@@ -39,6 +40,7 @@ impl std::fmt::Display for Instruction {
             Set { var, value } => write!(f, "set {var}: {value}"),
             Push { var, value } => write!(f, "push {var}: {value}"),
             Pop { var } => write!(f, "pop {var}"),
+            Free { var } => write!(f, "free {var}"),
             Send { freq, value } => write!(f, "send {freq}: {value}"),
             PickUp { item } => write!(f, "pickup {item}"),
             Drop { item } => write!(f, "drop {item}"),
@@ -165,6 +167,12 @@ impl GameState<'_> {
                 let var = self.eval_expr(var, context)?.expect()?;
                 let drone = self.get_drone_mut(context.drone()?)?;
                 drone.variables.pop(&var);
+                ExecStatus::Done
+            }
+            Free{ var } => {
+                let var = self.eval_expr(var, context)?.expect()?;
+                let drone = self.get_drone_mut(context.drone()?)?;
+                drone.variables.free(&var);
                 ExecStatus::Done
             }
 

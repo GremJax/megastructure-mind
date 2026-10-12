@@ -222,9 +222,11 @@ pub enum Keyword {
     Help,
 
     // Command
-    OrderDrone, Eval, 
+    Order, Assign,
+    Eval, 
     New, Edit, Finish,
     Add, Remove, Replace, Insert,
+    Pause, Unpause, Cam,
 
     // Menu
     Start, Load, Save, Config
@@ -310,11 +312,17 @@ impl Keyword {
     pub fn from_str_command(str: &str) -> Option<Self> {
         use Keyword::*;
         let kw = match str {
-            "order" => OrderDrone,
+            "cursor" => Cursor,
+            "cam" | "camera" => Cam,
+
+            "order" => Order,
+            "assign" => Assign,
             "load" => Load,
             "save" => Save,
             "set" => Set,
             "eval" | "evaluate" => Eval,
+            "pause" => Pause,
+            "unpause" => Unpause,
             
             "new" => New,
             "edit" => Edit,
@@ -345,14 +353,15 @@ impl Keyword {
             True | False => STYLE_PRIMITIVE,
             Jump | If | Line | Routine => STYLE_JUMP,
             Label => STYLE_STRING,
-            Set | Push | Pop | Var | Global | Rawvar => STYLE_VAR,
+            Set | Push | Pop | Free | Var | Global | Rawvar => STYLE_VAR,
             Expr | Inst | NoOp | Halt | Do | Throw | Wait => STYLE_OPERATOR,
             Drone | Send | Recv => STYLE_SIGNAL,
             North | South | East | West | Forward | Backward | Left | Right | Clockwise | Widdershins
                 => STYLE_WORLD,
             Move | Turn | Toward | Target | Charge => STYLE_WORLD,
             PickUp | Drop | Use | Item => STYLE_ITEM,
-            OrderDrone | Eval => STYLE_COMMAND,
+            Cam | Cursor => STYLE_COMMAND,
+            Order | Eval | Pause | Unpause => STYLE_COMMAND,
             New | Edit | Finish | Add | Remove | Insert | Replace => STYLE_COMMAND,
             Start | Load | Config | Save => STYLE_COMMAND,
             _ => Style::new()

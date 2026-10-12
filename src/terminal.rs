@@ -147,19 +147,19 @@ fn update_game(game_state:&mut GameState, ui_state:&mut UiState, camera:&mut Cam
 
 fn edit_routine_keys(key: KeyEvent, ui: &mut UiState, game_state: &mut GameState, screen: &Screen) {
     match key.code {
-        KeyCode::Left if key.modifiers.contains(KeyModifiers::CONTROL) => {
+        KeyCode::Left if key.modifiers.contains(KeyModifiers::SHIFT) => {
             ui.sidebar.move_cursor(false, screen)
         }
-        KeyCode::Right if key.modifiers.contains(KeyModifiers::CONTROL) => {
+        KeyCode::Right if key.modifiers.contains(KeyModifiers::SHIFT) => {
             ui.sidebar.move_cursor(true, screen)
         }
-        KeyCode::Up if key.modifiers.contains(KeyModifiers::CONTROL) => {
+        KeyCode::Up if key.modifiers.contains(KeyModifiers::SHIFT) => {
             ui.sidebar.move_cursor(false, screen)
         }
-        KeyCode::Down if key.modifiers.contains(KeyModifiers::CONTROL) => {
+        KeyCode::Down if key.modifiers.contains(KeyModifiers::SHIFT) => {
             ui.sidebar.move_cursor(true, screen)
         }
-        KeyCode::Enter if key.modifiers.contains(KeyModifiers::CONTROL) => {
+        KeyCode::Enter if key.modifiers.contains(KeyModifiers::SHIFT) => {
             ui.sidebar.select(game_state, screen)
         }
 
@@ -199,16 +199,16 @@ fn right_side_keys(key: KeyEvent, camera: &mut Camera, ui: &mut UiState, game_st
 fn left_side_keys(key: KeyEvent, camera: &mut Camera, ui: &mut UiState, game_state:&mut GameState) {
     let speed = 1;
     match key.code {
-        KeyCode::Left if key.modifiers.contains(KeyModifiers::CONTROL) => {
+        KeyCode::Left if key.modifiers.contains(KeyModifiers::SHIFT) => {
             ui.command.move_cursor(CursorMove::Back)
         }
-        KeyCode::Right if key.modifiers.contains(KeyModifiers::CONTROL) => {
+        KeyCode::Right if key.modifiers.contains(KeyModifiers::SHIFT) => {
             ui.command.move_cursor(CursorMove::Forward)
         }
-        KeyCode::Up if key.modifiers.contains(KeyModifiers::CONTROL) => {
+        KeyCode::Up if key.modifiers.contains(KeyModifiers::SHIFT) => {
             ui.command.move_cursor(CursorMove::WordBack)
         }
-        KeyCode::Down if key.modifiers.contains(KeyModifiers::CONTROL) => {
+        KeyCode::Down if key.modifiers.contains(KeyModifiers::SHIFT) => {
             ui.command.move_cursor(CursorMove::WordForward)
         }
 
@@ -293,21 +293,47 @@ fn handle_input(camera: &mut Camera, ui: &mut UiState, game_state:&mut GameState
         }
     }
 
+    update_cam_cursor_pos(game_state, camera);
+
+    Ok(())
+}
+
+fn update_cam_cursor_pos(game_state: &mut GameState, camera: &mut Camera) {
     // Update cursor pos
     let context = EvalContext{
         camera: Some(&camera), origin: Some(&camera.cursor), ..Default::default()
     };
-    let new_cursor = game_state.eval_expr(game_state.cursor_target.clone(), &context).unwrap().expect().unwrap();
-    camera.cursor = new_cursor;
+    match game_state.eval_expr(game_state.cursor_target.clone(), &context) {
+        Ok(eval) => {
+            match eval.expect() {
+                Ok(pos) => camera.cursor = pos,
+                Err(e) => {
+
+                }
+            }
+        }
+        Err(e) => {
+            
+        }
+    }
     
     // Update camera pos
     let context = EvalContext{
         camera: Some(&camera), origin: Some(&camera.position), ..Default::default()
     };
-    let new_camera = game_state.eval_expr(game_state.camera_target.clone(), &context).unwrap().expect().unwrap();
-    camera.position = new_camera;
+    match game_state.eval_expr(game_state.camera_target.clone(), &context) {
+        Ok(eval) => {
+            match eval.expect() {
+                Ok(pos) => camera.position = pos,
+                Err(e) => {
 
-    Ok(())
+                }
+            }
+        }
+        Err(e) => {
+            
+        }
+    }
 }
 
 fn process_command(command: String, game_state:&mut GameState, ui_state:&mut UiState, camera:&mut Camera) {

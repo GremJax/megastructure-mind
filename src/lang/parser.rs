@@ -117,6 +117,9 @@ pub fn parse_instruction(tokens: &mut Tokens) -> Result<Instruction, ParseError>
         Token::Keyword(Pop) => Instruction::Pop {
             var: parse_expr(tokens, "var name")?.expect_kind(ExprKind::String)?
         },
+        Token::Keyword(Free) => Instruction::Free {
+            var: parse_expr(tokens, "var name")?.expect_kind(ExprKind::String)?
+        },
         
         Token::Keyword(Do) => Instruction::Do {
             inst: parse_expr(tokens, "instruction")?.expect_kind(ExprKind::Instruction)?
@@ -161,12 +164,28 @@ pub fn parse_command(tokens: &mut Tokens) -> Result<Command, ParseError> {
     use Keyword::*;
 
     let cmd = match next(tokens, "command")? {
-        Token::Keyword(OrderDrone) => Command::OrderDrone { 
+        Token::Keyword(Order) => Command::OrderDrone { 
             drone: parse_expr(tokens, "drone id")?.expect_kind(ExprKind::Drone)?, 
             inst: parse_instruction(tokens)?
         },
+        Token::Keyword(Assign) => Command::AssignDrone { 
+            drone: parse_expr(tokens, "drone id")?.expect_kind(ExprKind::Drone)?, 
+            dest: parse_expr(tokens, "dest")?.expect_kind(ExprKind::JumpDest)?,
+        },
         Token::Keyword(Eval) => Command::Eval {
             expr: parse_expr(tokens, "expression")?
+        },
+        Token::Keyword(Cursor) => Command::Cursor {
+            pos: parse_expr(tokens, "position expression")?
+        },
+        Token::Keyword(Cam) => Command::Cam {
+            pos: parse_expr(tokens, "position expression")?
+        },
+        Token::Keyword(Pause) => Command::Pause {
+            drone: parse_expr(tokens, "drone")?.expect_kind(ExprKind::Drone)?,
+        },
+        Token::Keyword(Unpause) => Command::Unpause {
+            drone: parse_expr(tokens, "drone")?.expect_kind(ExprKind::Drone)?,
         },
         Token::Keyword(Set) => Command::Set {
             var: parse_expr(tokens, "var name")?.expect_kind(ExprKind::String)?, 

@@ -2,13 +2,20 @@ use std::{fs::File, io::Read};
 
 use serde::{Serialize, Deserialize};
 
-use crate::{drone::DroneOrder, error::Error, gamestate::{GameState, Registry, RegistryError}, lang::{error::ParseError, expression::{EvalContext, Expect, Expr}, instruction::Instruction, lexer, parser}, screens, serialize::{self, SaveError, SerializeKind}, terminal::{Camera, UiState}};
+use crate::{drone::{DroneId, DroneOrder}, error::Error, gamestate::{GameState, Registry, RegistryError}, lang::{error::{ParseError, RuntimeError}, expression::{EvalContext, EvalExpr, Expect, Expr, ExprKind}, instruction::Instruction, lexer, parser, routine::JumpDest}, screens, serialize::{self, SaveError, SerializeKind}, terminal::{Camera, UiState}};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Command {
     OrderDrone{drone: Expr, inst: Instruction},
+    AssignDrone{drone: Expr, dest: Expr},
     Eval{expr: Expr},
     Set{var: Expr, value: Expr},
+    Pause{drone: Expr},
+    Unpause{drone: Expr},
+
+    Cursor{pos: Expr},
+    Cam{pos: Expr},
+
     Load{file: Expr},
     Save{file: Expr},
 
@@ -44,24 +51,54 @@ pub fn execute(command: Command, game_state:&mut GameState, ui_state:&mut UiStat
     
     let res = match command {
         Command::OrderDrone { drone, inst } => {
-            let res = format!("Ordered drone '{drone:?}' to '{inst:?}'");
+            let res = format!("Ordered '{drone}' to '{inst}'");
 
             let id = game_state.eval_expr(drone, &context)?.expect()?;
             let drone = game_state.get_drone_mut(id)?;
             drone.order = DroneOrder::Order(inst);
             res
         },
+        Command::AssignDrone { drone, dest } => {
+            let res = format!("Assigned '{drone}' to '{dest}'");
+
+            let dest: JumpDest = game_state.eval_expr(dest, &context)?.expect()?;
+            let id = game_state.eval_expr(drone, &context)?.expect()?;
+            game_state.jump_drone(id, dest)?;
+            res
+        },
         Command::Eval { expr } => {
             let eval = game_state.eval_expr(expr, &context)?;
-            format!("Evaluated to: {eval:?}")
+            format!("Evaluated to: {eval}")
         },
         Command::Set { var, value } => {
             let var = game_state.eval_expr(var, &context)?.expect()?;
             let value = game_state.eval_expr_raw(value, &context)?;
-            let res = format!("Set '{var}' to '{value:?}'");
+            let res = format!("Set '{var}' to '{value}'");
             game_state.globals.set(&var, value);
             res
         }
+        Command::Pause { drone } => {
+            let res = format!("Paused '{drone}'");
+            let id: DroneId = game_state.eval_expr(drone, &context)?.expect()?;
+            game_state.get_drone_mut(id)?.set_flag(crate::drone::FLAG_PAUSED);
+            res
+        }
+        Command::Unpause { drone } => {
+            let res = format!("Unpaused '{drone}'");
+            let id: DroneId = game_state.eval_expr(drone, &context)?.expect()?;
+            game_state.get_drone_mut(id)?.clr_flag(crate::drone::FLAG_PAUSED);
+            res
+        }
+        Command::Cam { pos } => {
+            let res = format!("Set cam target to '{pos}'");
+            game_state.camera_target = pos;
+            res
+        },
+        Command::Cursor { pos } => {
+            let res = format!("Set cursor target to '{pos}'");
+            game_state.cursor_target = pos;
+            res
+        },
         Command::Load { file } => {
             let file_name: String = game_state.eval_expr(file, &context)?.expect()?;
             
