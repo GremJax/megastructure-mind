@@ -4,5 +4,57 @@ order drone 2 turn widdershins
 set jimmy false
 
 new routine
-
+add "move cursor"
+add "jump line 0"
 finish
+name routine 0 follow
+
+new routine
+add "label loop"
+add "if wall:"
+add "turn clockwise"
+add "if wall:"
+add "turn clockwise"
+add "move toward forward 1"
+add "jump line 0"
+finish
+name routine 1 explore
+
+name 0 ping
+name 1 ack
+
+new routine
+add "set timeout 0"
+add "label ping_loop"
+add "send global ping"
+add "if recv global ack:"
+add "jump label break"
+add "set timeout 1 + var timeout"
+add "if timeout > 100:"
+add "jump label err_timeout"
+add "jump ping_loop"
+add "label err_timeout"
+add "throw timeout"
+add "label break"
+add "free timeout"
+add "jump var ret"
+finish
+name routine 2 ping
+
+new routine
+add "set timeout 0"
+add "label ping_loop"
+add "if recv global ping:"
+add "jump label break"
+add "set timeout 1 + var timeout"
+add "if timeout > 100:"
+add "jump label err_timeout"
+add "jump ping_loop"
+add "label err_timeout"
+add "throw timeout"
+add "label break"
+add "send global ack"
+add "free timeout"
+add "jump var ret"
+finish
+name routine 3 ack

@@ -2,7 +2,7 @@ use std::fmt::Display;
 
 use serde::{Serialize, Deserialize};
 
-use crate::{drone::{Direction, DroneId, Rotation, SignalId}, gamestate::GameState, item::ResolvedItem, lang::{error::{ContextError, ParseError, RuntimeError}, instruction::Instruction, lexer::Operator, routine::JumpDest, variable::{self, VarMemory, Variable}}, terminal::Camera, world::Position};
+use crate::{drone::{Direction, DroneId, Rotation, SignalId}, gamestate::GameState, item::ResolvedItem, lang::{error::{ContextError, ParseError, RuntimeError}, instruction::Instruction, lexer::Operator, routine::JumpDest, variable::{self, VarMemory, Variable}}, terminal::Camera, world::{Position, Tile}};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum DirectionExpr {
@@ -70,6 +70,7 @@ pub enum Expr {
     // World
     Recv(Box<Expr>),
     Drone(Box<Expr>),
+    Wall,
 
     // Nested
     Expr(Box<Expr>),
@@ -88,6 +89,7 @@ impl Display for Expr {
             Expr::BinOp(lhs, op, rhs) => write!(f, "{lhs} {op} {rhs}"),
             Expr::Any => write!(f, "any"),
             Expr::None => write!(f, "none"),
+            Expr::Wall => write!(f, "wall"),
             Expr::Variable(var) => write!(f, "{var}"),
             Expr::Line(expr) => write!(f, "line {expr}"),
             Expr::Label(expr) => write!(f, "label {expr}"),
@@ -320,6 +322,14 @@ impl GameState<'_> {
                         EvalExpr::Position(origin.direction(dir, distance))
                     }
                 }
+            }
+            Wall => {
+                let id = context.drone()?;
+                let drone = self.get_drone(id)?;
+                let pos = drone.direction.forward(context.origin()?, 1);
+                let tile = self.world.get_tile(&pos);
+                let is_wall = matches!(tile, Tile::Wall);
+                EvalExpr::Bool(is_wall)
             }
 
             UnOp(expr, op) => {

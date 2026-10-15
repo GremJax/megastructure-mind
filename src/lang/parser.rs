@@ -72,6 +72,7 @@ pub fn parse_expr(tokens: &mut Tokens, expected: &'static str) -> Result<Expr, P
             let drone = parse_expr(tokens, "drone")?.expect_kind(ExprKind::Drone)?;
             Expr::Position(PositionExpr::Target(Box::new(drone)))
         },
+        Token::Keyword(Keyword::Wall) => Expr::Wall,
         Token::Keyword(Keyword::Cursor) => Expr::Position(PositionExpr::Cursor),
 
         Token::Keyword(Keyword::North)       => Expr::Direction(DirectionExpr::World(Direction::North)),
@@ -199,6 +200,10 @@ pub fn parse_command(tokens: &mut Tokens) -> Result<Command, ParseError> {
         Token::Keyword(Set) => Command::Set {
             var: parse_expr(tokens, "var name")?.expect_kind(ExprKind::String)?, 
             value: parse_expr(tokens, "value")?
+        },
+        Token::Keyword(Name) => Command::Name {
+            expr: parse_expr(tokens, "value")?,
+            name: parse_expr(tokens, "var name")?.expect_kind(ExprKind::String)?, 
         },
         Token::Keyword(Load) => Command::Load {
             file: parse_expr(tokens, "file path")?.expect_kind(ExprKind::String)?

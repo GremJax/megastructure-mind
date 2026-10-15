@@ -14,6 +14,11 @@ usage = "move <pos>"
 help = "Move to the given position in a straight line"
 
 [[data]]
+id = { Expression = "Wall" }
+usage = "wall"
+help = "True if the tile directly in front of the drone is a wall"
+
+[[data]]
 id = { Expression = "Pos" }
 usage = "position|pos <x> <y>"
 help = "The coordinate at the given x and y"

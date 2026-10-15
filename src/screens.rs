@@ -547,8 +547,9 @@ pub fn data() -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen {
         lines.push(vec![]);
 
         // Errors
-        lines.push(vec![ span!(format!("Errors"), STYLE_ERROR) ]);
-        for ErrorAlert{ id, error } in &gs.errors {
+        if !gs.errors.is_empty() {
+            lines.push(vec![ span!(format!("Errors"), STYLE_ERROR) ]);
+            for ErrorAlert{ id, error } in &gs.errors {
                 let id = *id;
                 let indent = format!("- ");
                 let id_str = format!("Drone {id}");
@@ -560,8 +561,9 @@ pub fn data() -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen {
                 });
 
                 lines.push(vec![ span!(indent, STYLE_ERROR), selectable, span!(entry, STYLE_ERROR) ]);
+            }
+            lines.push(vec![]);
         }
-        lines.push(vec![]);
 
         Screen { title: format!("Data"), lines }
     }

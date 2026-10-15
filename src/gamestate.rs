@@ -62,13 +62,13 @@ impl Registry {
 
 #[derive(Default, Serialize, Deserialize)]
 pub struct GameState<'a> {
+    #[serde(skip)]
+    pub registry: Registry,
+
     pub world: World,
 
     pub camera_target: Expr,
     pub cursor_target: Expr,
-    
-    #[serde(skip)]
-    pub registry: Registry,
     
     pub tick: Tick,
     //#[serde(with = "map_as_vec")]

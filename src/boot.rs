@@ -29,7 +29,7 @@ pub struct BootConfig<'a> {
     pub new_game_config: NewGameConfig,
 }
 impl<'a> BootConfig<'a> {
-    pub fn build_state(&self) -> Result<GameState, Error> {
+    pub fn build_state(&self) -> Result<GameState<'_>, Error> {
         let state = match &self.game_start {
             GameStart::New => new_state(&self.new_game_config)?,
             GameStart::Load(file) => load_state(file)?,
@@ -101,8 +101,6 @@ fn handle_input(config: &mut BootConfig) -> std::io::Result<()> {
                     _ => {
                         config.command.input(key);
                     }
-
-                    _ => {}
                 }
             }
             _ => {}
@@ -247,7 +245,7 @@ fn draw_world(
     );
 }
 
-fn load_state(file: &String) -> Result<GameState, Error> {
+fn load_state(file: &String) -> Result<GameState<'_>, Error> {
     let mut state = GameState::load(file)?;
     state.init()?;
     Ok(state)
@@ -296,7 +294,7 @@ fn intro_sequence(game_state: &mut GameState) {
     ].into()), 550);
 }
 
-fn new_state(config: &NewGameConfig) -> Result<GameState, Error> {
+fn new_state(config: &NewGameConfig) -> Result<GameState<'_>, Error> {
     let seed = config.seed.unwrap_or(terminal::millis() as u64);
 
     let mut game_state = GameState::new(seed)?;

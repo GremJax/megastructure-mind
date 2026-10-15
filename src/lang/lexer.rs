@@ -164,8 +164,6 @@ impl Token {
             Token::Operator(_) => STYLE_OPERATOR,
             Token::String(_) => STYLE_STRING,
             Token::Keyword(kw) => kw.color(),
-
-            _ => Style::new(),
         }
     }
 }
@@ -187,6 +185,7 @@ pub enum Keyword {
     True, False,
     Any, None,
     Name, Myself, Of,
+    Wall,
     
     // Variables
     Var, Rawvar, Global,

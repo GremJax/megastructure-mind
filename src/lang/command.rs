@@ -111,15 +111,9 @@ pub fn execute(command: Command, game_state:&mut GameState, ui_state:&mut UiStat
         },
         Command::Name { expr, name } => {
             let res = format!("Named '{expr}' as '{name}'");
-            let eval = game_state.eval_expr(expr, &context)?;
+            let eval = game_state.eval_expr_raw(expr, &context)?;
             let name: String = game_state.eval_expr(name, &context)?.expect()?;
-
-            match eval {
-                EvalExpr::Drone(id) => {}
-                EvalExpr::JumpDest(JumpDest::Routine(rtn, None)) => {}
-                other => return Err(Error::Runtime(RuntimeError::InvalidType(other, ExprKind::Drone))) 
-            }
-
+            game_state.globals.set(&name, eval);
             res
         },
         Command::Load { file } => {
