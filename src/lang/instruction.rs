@@ -330,10 +330,10 @@ impl GameState<'_> {
                         if held_item.id == id {
                             held_item
                         } else { return Ok(ExecStatus::Done) }
-                    (None, Some(count)) => &ItemStack{id:held_item.id, count:held_item.count.max(count), ..Default::default()},
+                    (None, Some(count)) => &ItemStack{id:held_item.id.clone(), count:held_item.count.max(count), ..Default::default()},
                     (Some(id), Some(count)) => 
                         if held_item.id == id {
-                            &ItemStack{id:held_item.id, count:held_item.count.max(count), ..Default::default()}
+                            &ItemStack{id:held_item.id.clone(), count:held_item.count.max(count), ..Default::default()}
                         } else { return Ok(ExecStatus::Done) }
                 };
 
@@ -436,24 +436,20 @@ impl GameState<'_> {
                         if held_item.id == id {
                             held_item
                         } else { return Ok(ExecStatus::Done) }
-                    (None, Some(count)) => &ItemStack{id:held_item.id, count:held_item.count.max(count), ..Default::default()},
+                    (None, Some(count)) => &ItemStack{id:held_item.id.clone(), count:held_item.count.max(count), ..Default::default()},
                     (Some(id), Some(count)) => 
                         if held_item.id == id {
-                            &ItemStack{id:held_item.id, count:held_item.count.max(count), ..Default::default()}
+                            &ItemStack{id:held_item.id.clone(), count:held_item.count.max(count), ..Default::default()}
                         } else { return Ok(ExecStatus::Done) }
                 };
                 
-                let item = self.registry.get_item(&to_use.id)?;
+                let context = ItemUseContext {
+                    item_stack: to_use.clone(),
+                    drone_id: drone.id,
+                    position: drone.pos,
+                };
 
-                if let Some(event) = item.event_use {
-                    let context = ItemUseContext {
-                        item_stack: to_use.clone(),
-                        drone_id: drone.id,
-                        position: drone.pos,
-                    };
-
-                    event(self, &context)?;
-                }
+                self.use_item(context)?;
                 
                 ExecStatus::Done
             },

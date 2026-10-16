@@ -1,1 +1,9 @@
-data = []
+[[data]]
+name = "junk_to_metal_plate"
+[[data.steps]]
+type = "inputs"
+inputs = [
+    { type = "item", id = "junk", count = 5 },
+    { type = "tool", id = "hammer" }
+]
+result.output = { id = "metal_plate", count = 1 }

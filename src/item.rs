@@ -5,7 +5,7 @@ use rand::{RngExt, SeedableRng, rngs::SmallRng};
 use ratatui::style::{Color, Style};
 use serde::{Deserialize, Serialize};
 
-use crate::{drone::DroneId, error::Error, event::{EventKind, MessageLines}, gamestate::{GameState, Registry, RegistryError}, item, lang::help::HelpId, serialize::{self, SaveError}, world::Position};
+use crate::{drone::DroneId, error::Error, event::{EventKind, MessageLines}, gamestate::{GameState, Registry, RegistryError}, item, lang::help::HelpId, recipe::RecipeId, serialize::{self, SaveError}, world::Position};
 
 pub enum ItemError {
     NoSuchItem(ItemId),
@@ -23,7 +23,7 @@ impl fmt::Display for ItemError {
     }
 }
 
-pub type ItemId = u64;
+pub type ItemId = String;
 
 #[derive(Debug, Clone, Eq, PartialEq, Hash, Default, Serialize, Deserialize)]
 pub struct ItemStack {
@@ -31,7 +31,7 @@ pub struct ItemStack {
     pub count: u32,
 
     //#[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub attributes: Vec<ItemAttribute>,
+    pub attributes: Vec<ItemAttributeInstance>,
 }
 
 #[derive(Debug, Clone, Eq, Hash, PartialEq, Serialize, Deserialize)]
@@ -41,26 +41,30 @@ pub struct ResolvedItem {
 }
 
 #[derive(Debug, Clone, Eq, PartialEq, Hash, Serialize, Deserialize)]
-pub enum ItemAttribute {
+pub enum ItemAttributeInstance {
     DataLog{
         commands: Vec<HelpId>,
         message: MessageLines,
     },
+    Temperature(u32),
+    Crafting{
+        recipe: RecipeId,
+        step: usize,
+    }
+}
+
+#[derive(Debug, Clone, Eq, PartialEq, Hash, Serialize, Deserialize)]
+pub enum ItemAttribute {
+    DataLog,
+    Tool{
+        charge: u32,
+    },
     Weapon{
         damage: u32,
         range: u32,
+        charge: u32,
     },
-    Temperature(u32),
-}
-impl PartialOrd for ItemAttribute {
-    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
-        use ItemAttribute::*;
-
-        match (self, other) {
-            (Temperature(t1), Temperature(t2)) => Some(t1.cmp(t2)),
-            _ => None
-        }
-    }
+    Charge(u32),
 }
 
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
@@ -134,17 +138,17 @@ impl Inventory {
 
     pub fn highest_rarity(&self, registry: &Registry) -> u8 {
         self.items.iter()
-            .map(|i|i.id)
-            .map(|i| registry.get_item(&i).unwrap().rarity)
+            .map(|i|&i.id)
+            .map(|i| registry.item(i).unwrap().rarity)
             .max()
             .unwrap_or(0)
     }
 
     pub fn highest_color(&self, registry: &Registry) -> Color {
         self.items.iter()
-            .map(|i| i.id)
+            .map(|i| &i.id)
             .map(|i| {
-                let item = registry.get_item(&i).unwrap();
+                let item = registry.item(i).unwrap();
                 (&item.name, item.color)
             }).max_by(|(n1, _), (n2, _)| n1.cmp(n2))
             .map(|(_,c)|c)
@@ -186,20 +190,12 @@ impl ItemPool {
         for entry in &self.items {
             if !rng.random_bool(entry.chance) { continue }
             let count = rng.random_range(1..=entry.count);
-            result.push(ItemStack{id:entry.item, count, ..Default::default()})
+            result.push(ItemStack{id:entry.item.clone(), count, ..Default::default()})
         }
 
         result
     }
 }
-
-pub struct ItemUseContext {
-    pub item_stack: ItemStack,
-    pub drone_id: DroneId,
-    pub position: Position,
-}
-
-pub type ItemEvent = fn(&mut GameState, &ItemUseContext) -> Result<(), Error>;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Item {
@@ -214,13 +210,6 @@ pub struct Item {
 
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub default_attributes: Vec<ItemAttribute>,
-
-    #[serde(skip)]
-    pub event_pickup: Option<ItemEvent>,
-    #[serde(skip)]
-    pub event_use: Option<ItemEvent>,
-    #[serde(skip)]
-    pub event_drop: Option<ItemEvent>,
 }
 
 const DEFAULT_RARITY: u8 = 0;
@@ -244,18 +233,21 @@ impl Default for Item {
             rarity: DEFAULT_RARITY,
             color: Color::DarkGray,
             default_attributes: Vec::new(),
-            event_pickup: None, 
-            event_use: None, 
-            event_drop: None 
         }
     }
+}
+
+pub struct ItemUseContext {
+    pub item_stack: ItemStack,
+    pub drone_id: DroneId,
+    pub position: Position,
 }
 
 pub fn use_data_log(game_state: &mut GameState, context: &ItemUseContext) -> Result<(), Error> {
 
     for attribute in &context.item_stack.attributes {
         match attribute {
-            ItemAttribute::DataLog { commands, message } => {
+            ItemAttributeInstance::DataLog { commands, message } => {
 
                 for command in commands {
                     game_state.known_help.push(command.clone())
@@ -273,25 +265,106 @@ pub fn use_data_log(game_state: &mut GameState, context: &ItemUseContext) -> Res
         }
     }
 
-    Err(Error::MissingAttribute(context.item_stack.clone(), "DATA LOG".into()))
+    Err(Error::MissingAttribute(context.item_stack.clone(), ItemAttribute::DataLog))
+}
+
+impl GameState<'_> {
+    pub fn use_item(&mut self, context: ItemUseContext) -> Result<(), Error> {
+        let item = self.registry.item(&context.item_stack.id)?;
+
+        for attribute in item.default_attributes.clone() {
+            match attribute {
+                ItemAttribute::DataLog => {
+                    use_data_log(self, &context)?;
+                },
+                ItemAttribute::Tool{ charge } => {
+                    let inv = self.used_tools.entry(context.position.clone()).or_default();
+                    inv.add(&context.item_stack);
+                    let drone = self.get_drone_mut(context.drone_id)?;
+                    drone.battery -= charge;
+                }
+                _ => todo!()
+            }
+        }
+
+        Ok(())
+    }
+}
+
+pub struct ItemTickContext {
+    item: ItemStack,
+    pos: Position,
+    holding: Option<DroneId>,
+}
+
+impl GameState<'_> {
+    pub fn tick_item(&mut self, context: ItemTickContext) -> Result<(), Error> {
+        for attr_inst in &context.item.attributes {
+            match attr_inst {
+                _ => {}
+            }
+        }
+
+        Ok(())
+    }
+
+    pub fn tick_items(&mut self) -> Result<(), Error> {
+        let mut items = Vec::new();
+
+        // Individual items
+        for (pos, inv) in &self.world.chunks.items {
+            let pos = pos.clone();
+            for item in &inv.items {
+                let context = ItemTickContext{ 
+                    item:item.clone(), 
+                    pos:pos.clone(), 
+                    holding:None 
+                };
+                items.push(context);
+            }
+        }
+        
+        // Drone held items
+        for drone in self.drones.values() {
+            if let Some(item) = &drone.held_item {
+                let context = ItemTickContext{ 
+                    item:item.clone(), 
+                    pos:drone.pos.clone(), 
+                    holding:Some(drone.id.clone()) 
+                };
+                items.push(context);
+            }
+        }
+
+        // Tick each item
+        for context in items {
+            self.tick_item(context)?;
+        }
+
+        // Check recipes
+        for (pos, tools) in &self.used_tools {
+            let Some(inv) = self.world.chunks.items.get(pos) else { continue };
+
+            for recipe in self.registry.recipes.values() {
+                if !recipe.check_start(tools, inv) { continue }
+                panic!("DO RECIPE ACHIEVED")
+            }
+        }
+        self.used_tools.clear();
+
+        Ok(())
+    }
 }
 
 impl Registry {
 
-    pub fn item_from_name(&self, name:&str) -> Result<ItemId, Error> {
-        self.items.iter()
-            .find(|(_,i)| i.name == name)
-            .map(|(id,_)| *id)
-            .ok_or(Error::Registry(RegistryError::NoSuchItemName(name.into())))
-    }
-
-    pub fn get_item(&self, item_id: &ItemId) -> Result<&Item, Error> {
-        self.items.get(item_id).ok_or(Error::Registry(RegistryError::NoSuchItemId(*item_id)))
+    pub fn item(&self, item_id: &ItemId) -> Result<&Item, Error> {
+        self.items.get(item_id).ok_or(Error::Registry(RegistryError::NoSuchItem(item_id.clone())))
     }
 
     pub fn register_item(&mut self, item: Item) -> ItemId {
-        let id = self.items.len() as ItemId;
-        self.items.insert(id, item);
+        let id = item.name.clone();
+        self.items.insert(id.clone(), item);
         id
     }
 
@@ -306,14 +379,6 @@ impl Registry {
 
     pub fn init_items(&mut self) -> Result<(), SaveError> {
         self.deserialize_items()?;
-
-        let _data_log = self.register_item(Item {
-            name: "data_log".into(),
-            rarity: 2,
-            event_use: Some(use_data_log),
-            ..Default::default()
-        });
-
         Ok(())
     }
 }

@@ -1,49 +1,117 @@
+use std::cmp::Ordering;
+
 use serde::{Deserialize, Serialize};
 
-use crate::{error::Error, gamestate::{Registry, RegistryError, Tick}, item::{ItemAttribute, ItemId, ItemStack}, lang::error::RuntimeError, serialize::{self, SaveError, SerializeKind}};
+use crate::{error::Error, gamestate::{Registry, RegistryError, Tick}, item::{Inventory, ItemAttribute, ItemAttributeInstance, ItemId, ItemStack}, lang::error::RuntimeError, serialize::{self, SaveError, SerializeKind}};
 
-pub type RecipeId = u32;
+pub type RecipeId = String;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RecipeStepResult {
+    NextStep,
+    Output(RecipeOutput),
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum RecipeStep {
+    Inputs {
+        inputs: Vec<RecipeInput>,
+        result: RecipeStepResult,
+    },
+    WithinTime {
+        inputs: Vec<RecipeInput>,
+        ticks: Tick,
+        result: RecipeStepResult,
+    },
+    Choice {
+        steps: Vec<RecipeStep>,
+    },
+}
+
+pub fn fits_item_requirements(inv: &Inventory, inputs: &Vec<RecipeInput>) -> bool {
+    for input in inputs {
+        match input {
+            RecipeInput::Item{id, count, min_attributes} => {
+                let stack = ItemStack{ id:id.clone(), count:*count, attributes:min_attributes.clone() };
+                if !inv.contains(&stack) {
+                    return false
+                }
+            }
+            _ => {}
+        }
+    }
+    true
+}
+
+pub fn fits_tool_requirements(tools: &Inventory, inputs: &Vec<RecipeInput>) -> bool {
+    for input in inputs {
+        match input {
+            RecipeInput::Tool{id} => {
+                let stack = ItemStack{ id:id.clone(), count:1, ..Default::default() };
+                if !tools.contains(&stack) {
+                    return false
+                }
+            }
+            _ => {}
+        }
+    }
+    true
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
 pub enum RecipeInput {
-    ItemStack {
+    Item {
         id: ItemId,
         count: u32,
-        min_attributes: Vec<ItemAttribute>
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        min_attributes: Vec<ItemAttributeInstance>,
     },
     Tool {
-        id: ItemId
-    }
+        id: ItemId,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub enum RecipeOutput {
-    ItemStack(ItemStack),
+pub struct RecipeOutput {
+    id: ItemId,
+    count: u32,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    attributes: Vec<ItemAttributeInstance>,
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Recipe {
     pub name: String,
-    pub inputs: Vec<RecipeInput>,
-    pub outputs: Vec<RecipeOutput>,
+    pub steps: Vec<RecipeStep>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fail_result: Option<RecipeOutput>,
+}
+impl Recipe {
+    pub fn check_start(&self, tools: &Inventory, items: &Inventory) -> bool {
+        let Some(first) = self.steps.first() else { 
+            return false 
+        };
+        let inputs = match first {
+            RecipeStep::Inputs{inputs,..} | 
+            RecipeStep::WithinTime{inputs,..} => inputs,
+            _ => return false,
+        };
+        
+        fits_item_requirements(items, inputs) && fits_tool_requirements(tools, inputs)
+    }
 }
 
 impl Registry {
-
-    pub fn recipe_from_name(&self, name:&str) -> Result<RecipeId, Error> {
-        self.recipes.iter()
-            .find(|(_,i)| i.name == name)
-            .map(|(id,_)| *id)
-            .ok_or(Error::Registry(RegistryError::NoSuchRecipeName(name.into())))
-    }
-    
-    pub fn get_recipe(&self, recipe_id: &RecipeId) -> Result<&Recipe, Error> {
-        self.recipes.get(recipe_id).ok_or(Error::Registry(RegistryError::NoSuchRecipeId(*recipe_id)))
+    pub fn recipe(&self, recipe_id: &RecipeId) -> Result<&Recipe, Error> {
+        self.recipes.get(recipe_id).ok_or(Error::Registry(RegistryError::NoSuchRecipe(recipe_id.clone())))
     }
 
     pub fn register_recipe(&mut self, recipe: Recipe) -> RecipeId {
-        let id = self.recipes.len() as RecipeId;
-        self.recipes.insert(id, recipe);
+        let id = recipe.name.clone();
+        self.recipes.insert(id.clone(), recipe);
         id
     }
 

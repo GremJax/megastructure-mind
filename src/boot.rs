@@ -6,7 +6,7 @@ use ratatui::{Frame, layout::{Constraint, Direction, Layout, Rect}, style::{Colo
 use serde::{Deserialize, Serialize};
 use ratatui_textarea::TextArea;
 
-use crate::{display::{self, Lines}, error::Error, event::{EventKind, MessageSpan}, gamestate::GameState, item::{Inventory, ItemAttribute, ItemStack}, lang::{expression::{self, Expect, Expr}, help::HelpId, lexer::{self, Keyword}, parser}, pos, serialize::SaveError, terminal, world::{self, ChunkPos, Position}};
+use crate::{display::{self, Lines}, error::Error, event::{EventKind, MessageSpan}, gamestate::GameState, item::{Inventory, ItemAttribute, ItemAttributeInstance, ItemStack}, lang::{expression::{self, Expect, Expr}, help::HelpId, lexer::{self, Keyword}, parser}, pos, serialize::SaveError, terminal, world::{self, ChunkPos, Position}};
 
 #[derive(Default)]
 pub enum GameStart {
@@ -314,8 +314,17 @@ fn new_state(config: &NewGameConfig) -> Result<GameState<'_>, Error> {
     game_state.put_item_on_ground(
         &pos!(4,2), 
         &ItemStack{
-            id: game_state.registry.item_from_name("test_item").unwrap(), 
+            id: "test_item".into(), 
             count:15,
+            ..Default::default()
+        }
+    );
+    
+    game_state.put_item_on_ground(
+        &pos!(7,4), 
+        &ItemStack{
+            id: "hammer".into(), 
+            count:1,
             ..Default::default()
         }
     );
@@ -323,10 +332,10 @@ fn new_state(config: &NewGameConfig) -> Result<GameState<'_>, Error> {
     game_state.put_item_on_ground(
         &pos!(13,13), 
         &ItemStack{
-            id: game_state.registry.item_from_name("data_log").unwrap(), 
+            id: "data_log".into(), 
             count:1,
             attributes: vec![
-                ItemAttribute::DataLog{
+                ItemAttributeInstance::DataLog{
                     message: "Log contained routine editing commands".into(),
                     commands: vec![
                         HelpId::Command(Keyword::New),

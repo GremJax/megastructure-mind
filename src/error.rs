@@ -1,4 +1,4 @@
-use crate::{drone::{DroneGroupId, DroneId}, gamestate::RegistryError, item::{ItemId, ItemStack}, lang::{error::{ContextError, ParseError, RuntimeError}, routine::RoutineId, variable::VarMemory}, serialize::SaveError, world::Position};
+use crate::{drone::{DroneGroupId, DroneId}, gamestate::RegistryError, item::{ItemAttribute, ItemId, ItemStack}, lang::{error::{ContextError, ParseError, RuntimeError}, routine::RoutineId, variable::VarMemory}, serialize::SaveError, world::Position};
 
 #[derive(Debug)]
 pub enum Error {
@@ -26,7 +26,7 @@ pub enum Error {
     TileUnknown(Position),
 
     ItemIdMismatch(ItemId, ItemId),
-    MissingAttribute(ItemStack, String),
+    MissingAttribute(ItemStack, ItemAttribute),
 
     FileNotFound(String),
     UnexpectedConfig(String),
@@ -59,7 +59,7 @@ impl std::fmt::Display for Error {
             TileUnknown(pos) => write!(f, "Position '{pos}' is unknown"),
 
             ItemIdMismatch(got, expected) => write!(f, "Got item '{got}' where item '{expected}' was expected"),
-            MissingAttribute(stack, attr) => write!(f, "Itemstack '{stack:?}' missing attribute '{attr}'"),
+            MissingAttribute(stack, attr) => write!(f, "Itemstack '{stack:?}' missing attribute '{attr:?}'"),
 
             FileNotFound(path) => write!(f, "File '{path}' not found"),
             UnexpectedConfig(str) => write!(f, "No config option for '{str}'"),

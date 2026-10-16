@@ -1,4 +1,7 @@
 [[data]]
+name = "crafting"
+
+[[data]]
 name = "test_item"
 
 [[data]]
@@ -9,3 +12,13 @@ name = "spring"
 
 [[data]]
 name = "junk"
+
+[[data]]
+name = "data_log"
+rarity = 2
+attributes = [ "DataLog" ]
+
+[[data]]
+name = "hammer"
+rarity = 1
+attributes = [ {Tool = {charge = 1}} ]

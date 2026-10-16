@@ -600,7 +600,7 @@ fn get_stats<'a>(
                 stats.next_line();
 
                 for stack in &items.items {
-                    let Ok(item) = game_state.registry.get_item(&stack.id) else { continue };
+                    let Ok(item) = game_state.registry.item(&stack.id) else { continue };
 
                     stats.add_raw(format!("{}: {}", item.name, stack.count));
                     stats.next_line();
@@ -641,7 +641,7 @@ fn get_stats<'a>(
             // stats.next_line();  
 
             if let Some(item) = &drone.held_item {
-                let item_name = &game_state.registry.get_item(&item.id).unwrap().name;
+                let item_name = &game_state.registry.item(&item.id).unwrap().name;
 
                 stats.add_raw(format!("\tHolding {}: {}", item_name, item.count));
                 stats.next_line();  

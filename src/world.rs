@@ -391,9 +391,9 @@ impl World {
         let mut rng = SmallRng::seed_from_u64(self.chunk_seed(&chunk));
         let pool = ItemPool {
             items: vec![
-                ItemPoolEntry{item:registry.item_from_name("junk").unwrap(), chance:0.5, count:20},
-                ItemPoolEntry{item:registry.item_from_name("metal_plate").unwrap(), chance:0.25, count:5},
-                ItemPoolEntry{item:registry.item_from_name("spring").unwrap(), chance:0.1, count:1},
+                ItemPoolEntry{item:"junk".into(), chance:0.5, count:20},
+                ItemPoolEntry{item:"metal_plate".into(), chance:0.25, count:5},
+                ItemPoolEntry{item:"spring".into(), chance:0.1, count:1},
             ]
         };
         

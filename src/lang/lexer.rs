@@ -244,6 +244,7 @@ impl Keyword {
             "name" => Name,
             "self" => Myself,
             "of" => Of,
+            "wall" => Wall,
 
             "var" | "variable" | "get" => Var,
             "global" => Global,

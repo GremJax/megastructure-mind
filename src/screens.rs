@@ -99,7 +99,7 @@ pub fn routine_edit(id: RoutineId) -> impl Fn(&SidebarState, &GameState, &Camera
         } else {
             lines.push(vec![span!(format!("ERRORS:"), STYLE_ERROR)]);
             for (i, error) in errors {
-                lines.push(vec![span!(format!("{i}: {error:?}"), STYLE_ERROR)]);
+                lines.push(vec![span!(format!("{i}: {error}"), STYLE_ERROR)]);
             }
         }
 
@@ -165,7 +165,7 @@ pub fn routine(id: RoutineId) -> impl Fn(&SidebarState, &GameState, &Camera) -> 
         } else {
             lines.push(vec![span!(format!("ERRORS:"), STYLE_ERROR)]);
             for (i, error) in errors {
-                lines.push(vec![span!(format!("{i}: {error:?}"), STYLE_ERROR)]);
+                lines.push(vec![span!(format!("{i}: {error}"), STYLE_ERROR)]);
             }
         }
 
@@ -259,7 +259,7 @@ pub fn item(id: ItemId) -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen
 
         lines.push(vec![data_back()]);
 
-        let item = gs.registry.get_item(&id).unwrap();
+        let item = gs.registry.item(&id).unwrap();
 
         Screen { title: format!("Item '{}'", item.name), lines }
     }
@@ -489,14 +489,14 @@ pub fn data() -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen {
                 lines.push(vec![ span!(format!("Items"), STYLE_ITEM) ]);
 
                 for stack in &items.items {
-                    let Ok(item) = gs.registry.get_item(&stack.id) else { continue };
+                    let Ok(item) = gs.registry.item(&stack.id) else { continue };
 
                     let indent = format!("- ");
                     let name = format!("{}", item.name);
                     let entry = format!(": {}", stack.count);
-                    let item_id = stack.id;
+                    let item_id = stack.id.clone();
 
-                    let selectable = span!(select name, STYLE_ITEM, set_screen!(self::item(item_id)));
+                    let selectable = span!(select name, STYLE_ITEM, set_screen!(self::item(item_id.clone())));
 
                     lines.push(vec![ span!(indent, STYLE_ITEM), selectable, span!(entry, STYLE_ITEM) ]);
                 }

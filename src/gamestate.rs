@@ -10,22 +10,16 @@ use crate::{
 
 #[derive(Debug, Clone)]
 pub enum RegistryError {
-    NoSuchItemId(ItemId),
-    NoSuchItemName(String),
-
-    NoSuchRecipeId(RecipeId),
-    NoSuchRecipeName(String),
-    
+    NoSuchItem(ItemId),
+    NoSuchRecipe(RecipeId),
     NoSuchHelp(HelpId),
 }
 impl fmt::Display for RegistryError {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         use RegistryError::*;
         match self {
-            NoSuchItemId(n) => write!(f, "Item '{n}' does not exist"),
-            NoSuchItemName(n) => write!(f, "Item '{n}' does not exist"),
-            NoSuchRecipeId(n) => write!(f, "Recipe '{n}' does not exist"),
-            NoSuchRecipeName(n) => write!(f, "Recipe '{n}' does not exist"),
+            NoSuchItem(n) => write!(f, "Item '{n}' does not exist"),
+            NoSuchRecipe(n) => write!(f, "Recipe '{n}' does not exist"),
             NoSuchHelp(n) => write!(f, "Help '{n:?}' does not exist"),
         }
     }
@@ -103,6 +97,9 @@ pub struct GameState<'a> {
 
     pub globals: VarMemory,
     pub known_help: Vec<HelpId>,
+    
+    #[serde(skip)]
+    pub used_tools: HashMap<Position, Inventory>,
 
     #[serde(skip)]
     pub errors: Vec<ErrorAlert>,
@@ -208,6 +205,8 @@ impl GameState<'_> {
                 }
             }
         }
+
+        let _ = self.tick_items();
 
         self.clear_signals();
         self.world.chunks.items.retain(|_,inv|!inv.items.is_empty());

@@ -196,11 +196,11 @@ impl Drone {
             return false
         };
 
-        match (item.id, item.count) {
+        match (&item.id, item.count) {
             (None, None) => true,
-            (Some(item), None) => held_item.id == item,
+            (Some(item), None) => held_item.id == *item,
             (None, Some(count)) => held_item.count >= count,
-            (Some(item), Some(count)) => held_item.id == item && held_item.count >= count,
+            (Some(item), Some(count)) => held_item.id == *item && held_item.count >= count,
         }
     }
 
