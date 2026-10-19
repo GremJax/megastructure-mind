@@ -1,6 +1,6 @@
 use std::borrow::Cow;
 
-use ratatui::{style::{Color, Style}, text::{Line, Span, Text}};
+use ratatui::{style::{Color, Style}, text::{Line, Span, Text}, widgets::ScrollbarState};
 
 use crate::{gamestate::GameState, screens, terminal::Camera};
 
@@ -109,12 +109,14 @@ pub type ScreenBuilder = dyn Fn(&SidebarState, &GameState, &Camera) -> Screen;
 pub struct SidebarState {
     screen: Box<ScreenBuilder>,
     pub cursor: usize,
+    pub scroll: ScrollbarState,
 }
 impl Default for SidebarState {
     fn default() -> Self {
         Self { 
             screen: Box::new(screens::data()), 
             cursor: 0, 
+            scroll: Default::default(),
         }
     }
 }

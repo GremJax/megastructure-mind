@@ -1,5 +1,5 @@
 use crate::{boot::BootCommand, drone::{Direction, Rotation}, lang::{
-    command::Command, error::ParseError, expression::{DirectionExpr, Expect, Expr, ExprKind, PositionExpr, eval_expr_prim}, instruction::Instruction, lexer::{self, Keyword, Token, TokenSpace, Tokens}, variable::Variable
+    command::Command, error::ParseError, expression::{DirectionExpr, Expect, Expr, ExprKind, PositionExpr, eval_expr_prim}, instruction::Instruction, lexer::{self, Keyword, Operator, Token, TokenSpace, Tokens}, variable::Variable
 }};
 
 fn next(tokens: &mut Tokens, expected: &'static str) -> Result<Token, ParseError> {
@@ -92,6 +92,81 @@ pub fn parse_expr(tokens: &mut Tokens, expected: &'static str) -> Result<Expr, P
 
         Token::Keyword(Keyword::Expr) => Expr::Expr(Box::new(parse_expr(tokens, expected)?)),
         Token::Keyword(Keyword::Inst) => Expr::Instruction(Box::new(parse_instruction(tokens)?)),
+
+        // Operators
+        Token::Keyword(Keyword::Add) => Expr::BinOp(
+            Box::new(parse_expr(tokens, expected)?), 
+            Operator::Add, 
+            Box::new(parse_expr(tokens, expected)?)
+        ),
+        Token::Keyword(Keyword::Sub) => Expr::BinOp(
+            Box::new(parse_expr(tokens, expected)?), 
+            Operator::Sub, 
+            Box::new(parse_expr(tokens, expected)?)
+        ),
+        Token::Keyword(Keyword::Mul) => Expr::BinOp(
+            Box::new(parse_expr(tokens, expected)?), 
+            Operator::Mul, 
+            Box::new(parse_expr(tokens, expected)?)
+        ),
+        Token::Keyword(Keyword::Div) => Expr::BinOp(
+            Box::new(parse_expr(tokens, expected)?), 
+            Operator::Div, 
+            Box::new(parse_expr(tokens, expected)?)
+        ),
+        Token::Keyword(Keyword::Mod) => Expr::BinOp(
+            Box::new(parse_expr(tokens, expected)?), 
+            Operator::Mod, 
+            Box::new(parse_expr(tokens, expected)?)
+        ),
+        Token::Keyword(Keyword::Neg) => Expr::UnOp(
+            Box::new(parse_expr(tokens, expected)?), 
+            Operator::Sub,
+        ),
+        Token::Keyword(Keyword::Lt) => Expr::BinOp(
+            Box::new(parse_expr(tokens, expected)?), 
+            Operator::Lt, 
+            Box::new(parse_expr(tokens, expected)?)
+        ),
+        Token::Keyword(Keyword::Lte) => Expr::BinOp(
+            Box::new(parse_expr(tokens, expected)?), 
+            Operator::Lte, 
+            Box::new(parse_expr(tokens, expected)?)
+        ),
+        Token::Keyword(Keyword::Gt) => Expr::BinOp(
+            Box::new(parse_expr(tokens, expected)?), 
+            Operator::Gt, 
+            Box::new(parse_expr(tokens, expected)?)
+        ),
+        Token::Keyword(Keyword::Gte) => Expr::BinOp(
+            Box::new(parse_expr(tokens, expected)?), 
+            Operator::Gte, 
+            Box::new(parse_expr(tokens, expected)?)
+        ),
+        Token::Keyword(Keyword::Eq) => Expr::BinOp(
+            Box::new(parse_expr(tokens, expected)?), 
+            Operator::Eq, 
+            Box::new(parse_expr(tokens, expected)?)
+        ),
+        Token::Keyword(Keyword::Neq) => Expr::BinOp(
+            Box::new(parse_expr(tokens, expected)?), 
+            Operator::Neq, 
+            Box::new(parse_expr(tokens, expected)?)
+        ),
+        Token::Keyword(Keyword::And) => Expr::BinOp(
+            Box::new(parse_expr(tokens, expected)?), 
+            Operator::And, 
+            Box::new(parse_expr(tokens, expected)?)
+        ),
+        Token::Keyword(Keyword::Or) => Expr::BinOp(
+            Box::new(parse_expr(tokens, expected)?), 
+            Operator::Or, 
+            Box::new(parse_expr(tokens, expected)?)
+        ),
+        Token::Keyword(Keyword::Not) => Expr::UnOp(
+            Box::new(parse_expr(tokens, expected)?), 
+            Operator::Not,
+        ),
 
         other => return Err(ParseError::UnexpectedExpression(other)),
     };

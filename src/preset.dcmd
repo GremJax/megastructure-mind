@@ -58,3 +58,46 @@ add "free timeout"
 add "jump var ret"
 finish
 name routine 3 ack
+
+new routine
+name routine 4 find_room
+add "# Width"
+add "set room_x 1"
+add "turn east"
+add "label x_loop"
+add "move toward east 1"
+add "if wall"
+add "jump label y_loop"
+add "set room_x 1 add var room_x 1"
+add "jump label x_loop"
+add ""
+add "# Height"
+add "set room_y 1"
+add "turn south"
+add "label y_loop"
+add "move toward south 1"
+add "if wall"
+add "halt"
+add "set room_y 1 add var room_y 1"
+add "jump label y_loop"
+finish
+
+new routine
+name routine 5 gather
+add "set my_y 0"
+add "label y_loop"
+add "set my_x 0"
+add "label x_loop"
+add "if gte var my_x var room_x"
+add "jump label x_loop_break"
+add "move toward east 1"
+add "pickup var gather_item"
+add "jump label x_loop"
+add "label x_loop_break"
+add "if gte var my_y var room_y"
+add "jump label y_loop_break"
+add "move toward south 1"
+add "label y_loop_break"
+add "move var gather_dest"
+add "drop any"
+finish

@@ -40,8 +40,9 @@ pub fn routine_edit(id: RoutineId) -> impl Fn(&SidebarState, &GameState, &Camera
         lines.push(vec![span!(select format!{"Confirm"}, STYLE_COMMAND, move |_,gs,sb| {
             gs.confirm_editing_routine().unwrap();
             sb.set_screen_builder(Box::new(routine(id)));
-        })]);
-        lines.push(vec![span!(select format!{"Cancel"}, STYLE_ERROR, move |_,gs,sb| {
+        }),
+        span!(format!(" ")),
+        span!(select format!{"Cancel"}, STYLE_ERROR, move |_,gs,sb| {
             gs.finish_editing_routine();
             sb.set_screen_builder(Box::new(routine(id)));
         })]);
@@ -112,8 +113,9 @@ pub fn routine(id: RoutineId) -> impl Fn(&SidebarState, &GameState, &Camera) -> 
         let mut lines = Vec::new();
         let id = id;
 
-        lines.push(vec![data_back()]);
-        lines.push(vec![span!(select format!{"Edit"}, STYLE_COMMAND, move |_,gs,sb| {
+        lines.push(vec![data_back(),
+        span!(format!(" ")),
+        span!(select format!{"Edit"}, STYLE_COMMAND, move |_,gs,sb| {
             gs.start_editing_routine(id).unwrap();
             sb.set_screen_builder(Box::new(routine_edit(id)));
         })]);
@@ -471,9 +473,18 @@ pub fn routines() -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen {
         for routine in routines {
             let id = routine.id;
 
+            let preview = routine.plaintext.first().map(|s| {
+                if s.chars().count() > 15 {
+                    let first: String = s.chars().take(12).collect();
+                    first + "..."
+                } else {
+                    s.clone()
+                }
+            }).unwrap_or("No lines".into());
+
             let indent = format!("- ");
             let name = format!("Routine {id}");
-            let entry = format!(": Idk what to put here");
+            let entry = format!(": {preview}");
 
             let selectable = span!(select name, STYLE_JUMP, set_screen!(self::routine(id)));
 
@@ -577,15 +588,19 @@ pub fn data() -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen {
         lines.push(vec![]);
 
         // Links
-        lines.push(vec![ 
-            span!(select format!("Globals"), STYLE_VAR, set_screen!(globals()))
-        ]);
-        lines.push(vec![]);
+        if !gs.globals.stacks.is_empty() {
+            lines.push(vec![ 
+                span!(select format!("Globals"), STYLE_VAR, set_screen!(globals()))
+            ]);
+            lines.push(vec![]);
+        }
 
-        lines.push(vec![ 
-            span!(select format!("Routines"), STYLE_JUMP, set_screen!(routines()))
-        ]);
-        lines.push(vec![]);
+        if !gs.routines.is_empty() {
+            lines.push(vec![ 
+                span!(select format!("Routines"), STYLE_JUMP, set_screen!(routines()))
+            ]);
+            lines.push(vec![]);
+        }
 
         lines.push(vec![ 
             span!(select format!("Help"), STYLE_COMMAND, set_screen!(help()))

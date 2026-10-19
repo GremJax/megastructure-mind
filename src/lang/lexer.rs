@@ -216,6 +216,11 @@ pub enum Keyword {
 
     // Items
     Item,
+
+    // Operators
+    Add, Sub, Mul, Div, Mod, Neg,
+    Gt, Gte, Lt, Lte, Eq, Neq, 
+    And, Or, Not,
     
     // Other
     Help,
@@ -224,7 +229,7 @@ pub enum Keyword {
     Order, Assign,
     Eval, 
     New, Edit, Finish,
-    Add, Remove, Replace, Insert,
+    Remove, Replace, Insert,
     Pause, Unpause, Cam,
 
     // Menu
@@ -304,6 +309,22 @@ impl Keyword {
             "clockwise" => Clockwise,
             "widdershins" => Widdershins,
 
+            "add" => Add,
+            "sub" => Sub,
+            "mul" => Mul,
+            "div" => Div,
+            "mod" | "rem" => Mod,
+            "neg" => Neg,
+            "gt" => Gt,
+            "gte" => Gte,
+            "lt" => Lt,
+            "lte" => Lte,
+            "eq" => Eq,
+            "neq" => Neq,
+            "and" => And,
+            "or" => Or,
+            "not" => Not,
+
             _ => return Option::None,
         };
         Some(kw)
@@ -361,8 +382,9 @@ impl Keyword {
             PickUp | Drop | Use | Item => STYLE_ITEM,
             Cam | Cursor => STYLE_COMMAND,
             Order | Assign | Eval | Pause | Unpause => STYLE_COMMAND,
-            New | Edit | Finish | Add | Remove | Insert | Replace => STYLE_COMMAND,
+            New | Edit | Finish | Remove | Insert | Replace => STYLE_COMMAND,
             Start | Load | Config | Save => STYLE_COMMAND,
+            Add|Sub|Mul|Div|Mod|Neg|Lt|Lte|Gt|Gte|Eq|Neq|And|Or|Not => STYLE_OPERATOR,
             _ => Style::new()
         }
     }

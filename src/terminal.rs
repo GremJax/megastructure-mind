@@ -1,7 +1,7 @@
 use std::{io, thread, time::{Duration, Instant, SystemTime, UNIX_EPOCH}};
 
 use crossterm::{event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers}, execute, terminal::{EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode}};
-use ratatui::{Frame, Terminal, layout::{Constraint, Direction, Layout, Rect}, prelude::CrosstermBackend, style::{Color, Style, Stylize}, text::{Line, Span, Text}, widgets::{Block, Borders, Paragraph, Wrap}
+use ratatui::{Frame, Terminal, layout::{Constraint, Direction, Layout, Margin, Rect}, prelude::CrosstermBackend, style::{Color, Style, Stylize}, text::{Line, Span, Text}, widgets::{Block, Borders, Paragraph, Scrollbar, ScrollbarOrientation, ScrollbarState, Wrap}
 };
 use ratatui_textarea::{CursorMove, TextArea};
 
@@ -163,10 +163,10 @@ fn edit_routine_keys(key: KeyEvent, ui: &mut UiState, game_state: &mut GameState
             ui.sidebar.move_cursor(true, screen)
         }
         KeyCode::Up if shift => {
-            ui.sidebar.move_cursor(false, screen)
+            ui.sidebar.scroll.next()
         }
         KeyCode::Down if shift => {
-            ui.sidebar.move_cursor(true, screen)
+            ui.sidebar.scroll.prev()
         }
         KeyCode::Enter if shift => {
             ui.sidebar.select(game_state, screen)
@@ -187,11 +187,18 @@ fn right_side_keys(key: KeyEvent, camera: &mut Camera, ui: &mut UiState, game_st
         edit_routine_keys(key, ui, game_state, screen);
         return
     }
+    let shift = key.modifiers.contains(KeyModifiers::SHIFT);
     match key.code {
         KeyCode::Tab => {
             ui.side = ui.side.other()
         }
 
+        KeyCode::Up if shift => {
+            ui.sidebar.scroll.prev()
+        }
+        KeyCode::Down if shift => {
+            ui.sidebar.scroll.next()
+        }
         KeyCode::Left => {
             ui.sidebar.move_cursor(false, screen)
         }
@@ -572,219 +579,6 @@ fn draw_world(
     );
 }
 
-fn get_stats<'a>(
-    game_state: &'a GameState,
-    camera: &'a Camera,
-) -> Lines<'a> {
-    let mut stats = Lines::new();
-    stats.add_raw(format!("CURSOR POS: ({}, {})", camera.cursor.x, camera.cursor.y));
-    stats.next_line();
-
-    let chunk_pos = world::world_to_chunk(&camera.cursor);
-    stats.add_raw(format!("CHUNK POS: ({}, {})", chunk_pos.x, chunk_pos.y));
-    stats.next_line();
-    
-    let rel_pos = world::world_to_relative(&camera.cursor);
-    stats.add_raw(format!("CHUNK RELATIVE POS: ({}, {})", rel_pos.x, rel_pos.y));
-    stats.next_line();
-
-    stats.next_line();
-    stats.add_raw(format!("TILE TYPE: {}", game_state.get_tile_type(&camera.cursor)));
-    stats.next_line();
-    
-    match game_state.world.get_tile(&camera.cursor) {
-        Tile::Ground => {
-
-            if let Some(items) = game_state.world.chunks.items.get(&camera.cursor) {
-                stats.add_raw("Items:");
-                stats.next_line();
-
-                for stack in &items.items {
-                    let Ok(item) = game_state.registry.item(&stack.id) else { continue };
-
-                    stats.add_raw(format!("{}: {}", item.name, stack.count));
-                    stats.next_line();
-                }
-            }
-
-        }
-        _ => {}
-    }
-
-    stats.next_line();
-    stats.add_styled("NAMES:", Style::default().white().on_yellow());
-    stats.next_line();
-
-    // for (name, expr) in &game_state.named_inputs {
-    //     stats.add_color(format!("{}: {}", name, expr), Color::Yellow);
-    //     stats.next_line();
-    // }
-
-    if let Some(drones) = game_state.pos_to_drone.get(&camera.cursor) {
-        stats.next_line();
-        stats.add_raw("Drones:");
-        stats.next_line();  
-
-        for id in drones {
-            let Ok(drone) = game_state.get_drone(*id) else { continue };
-            // let order_message = match &drone.order {
-            //     DroneOrder::None => format!("No order"),
-            //     DroneOrder::Order(order) => {
-            //         format!("Order: {}", order)
-            //     }
-            //     DroneOrder::Routine{routine, line} => {
-            //         let order = game_state.get_order(*routine, *line, drone.is_cancer()).unwrap();
-            //         format!("Order: {}", order)
-            //     }
-            // };
-            // stats.add_raw(format!("Drone {}: {}", id, order_message));
-            // stats.next_line();  
-
-            if let Some(item) = &drone.held_item {
-                let item_name = &game_state.registry.item(&item.id).unwrap().name;
-
-                stats.add_raw(format!("\tHolding {}: {}", item_name, item.count));
-                stats.next_line();  
-            }
-        }
-    }
-
-    if let Some(signals) = game_state.signals.get(&camera.cursor) {
-        stats.next_line();  
-        stats.add_styled("Signals:", Style::default().white().on_cyan());
-        stats.next_line();  
-
-        for signal in signals {
-            let color = if matches!(signal.id, SignalId::Cancer) {
-                Color::Red
-            } else {
-                Color::Cyan
-            };
-
-            stats.add_color(format!("{}: {}", signal.id, signal.end - game_state.tick), color);
-            stats.next_line();  
-        }
-    }
-    
-    stats.next_line();  
-    stats.add_styled("ERRORS:", Style::default().black().on_red());
-    stats.next_line();  
-
-    for err in &game_state.errors {
-        stats.add_styled(format!("Drone {}: {}", err.id, err.error), Style::default().red());
-        stats.next_line();  
-    }
-
-    stats
-}
-
-fn get_routine_string(
-    routine: &Routine,
-) -> Lines<'_> {
-    let mut string = Lines::new();
-
-    // for (index, order) in routine.orders.iter().enumerate() {
-    //     if let Some(label) = routine.get_line_label(&index) {
-    //         string.add_color(format!("{}:", label), Color::Yellow);
-    //         string.next_line();
-    //     }
-
-    //     string.add_raw(format!("{}: ", index));
-    //     string.add_all(order.get_span());
-    //     string.next_line();
-    // }
-
-    string.add(Span::raw("\nCommands: Finish, Add [order], Replace [index] [order], Remove [index?], Insert [index?] [order]\n"));
-
-    string
-}
-
-fn get_drone_order_string<'a>(
-    game_state: &'a GameState,
-    drone: &'a Drone,
-) -> Lines<'a> {
-    let mut string = Lines::new();
-
-    let DroneOrder::Routine{routine, line} = drone.order else {
-        return string
-    };
-
-    let routine = if drone.is_cancer() {
-        game_state.cancer_routines.get(&routine).unwrap()
-    } else {
-        game_state.get_routine(routine).unwrap()
-    };
-
-    // for (index, order) in routine.orders.iter().enumerate() {
-    //     if let Some(label) = routine.get_line_label(&index) {
-    //         string.add_color(format!("{}:", label), Color::Yellow);
-    //         string.next_line();
-    //     }
-
-    //     if index == line {
-    //         string.add(Span::raw(">"))
-    //     } else {
-    //         string.add(Span::raw(" "))
-    //     }
-
-    //     string.add_raw(format!("{}: ", index));
-    //     string.add_all(order.get_span());
-    //     string.next_line();
-    // }
-
-    string
-}
-
-// fn draw_sidebar(
-//     frame: &mut Frame,
-//     area: Rect,
-//     game_state: &GameState,
-//     camera: &Camera,
-//     ui: &mut UiState,
-// ) {
-//     // let (title, string) = match ui.view_panel {
-//     //     ViewCommand::Default => ("Data".into(), get_stats(game_state, camera)),
-//     //     ViewCommand::Routine(id) => {
-//     //         let routine = game_state.get_routine(id).ok().unwrap();
-//     //         (format!("Routine {}", id), get_routine_string(routine))
-//     //     }
-//     //     ViewCommand::DroneOrder(id) => {
-//     //         let drone = game_state.get_drone(id).ok().unwrap();
-//     //         (format!("Drone {}", id), get_drone_order_string(game_state, drone))
-//     //     }
-//     //     ViewCommand::Help => ("Help".into(), game_state.get_help().unwrap()),
-//     // };
-
-//     //let width = area.width as usize;
-//     //let height = area.height as i32;
-
-//     //let lines: usize = string.split('\n').map(|s| s.chars().count() / width + 1).sum();
-//     //let max_scroll = ((lines as i32) - height).max(0);
-
-//     //string += format!("scroll:{}", ui.sidebar_scroll).as_str();
-//     // Max sidebar scroll with line count
-//     //ui.sidebar_scroll = ui.sidebar_scroll.min(max_scroll as u16);
-
-//     let color = if matches!(ui.side, SelectedSide::Right) {
-//         Color::White
-//     } else {
-//         Color::Green
-//     };
-
-//     frame.render_widget(
-//         Paragraph::new(string.into_text())
-//         .wrap(Wrap { trim: false })
-//         .scroll((ui.sidebar_scroll, 0))
-//         .block(
-//             Block::default()
-//                 .title(title)
-//                 .fg(color)
-//                 .borders(Borders::ALL)
-//         ),
-//         area,
-//     );
-// }
-
 fn draw_message(
     frame: &mut Frame,
     area: Rect,
@@ -852,16 +646,26 @@ fn draw_command(
     );
 }
 
+pub fn render_vertical_scrollbar(frame: &mut Frame, area: Rect, vertical: &mut ScrollbarState) {
+    let scrollbar = Scrollbar::new(ScrollbarOrientation::VerticalRight);
+    frame.render_stateful_widget(
+        scrollbar,
+        area.inner(Margin {
+            vertical: 1,
+            horizontal: 0,
+        }),
+        vertical,
+    );
+}
+
 fn draw_sidebar(
     frame: &mut Frame,
     area: Rect,
     game_state: &GameState,
-    ui: &UiState,
+    ui: &mut UiState,
     camera: &Camera,
     screen: &Screen,
 ) {
-    let title = screen.title.clone();
-
     let color = if matches!(ui.side, SelectedSide::Right) {
         Color::White
     } else {
@@ -869,16 +673,21 @@ fn draw_sidebar(
     };
 
     let lines = screen.to_lines(ui.sidebar.cursor);
-
-    frame.render_widget(
-        Paragraph::new(lines.into_text())
+    let paragraph = Paragraph::new(lines.into_text())
         .wrap(Wrap { trim: false })
-        .block(
-            Block::default()
-                .title(title)
-                .fg(color)
-                .borders(Borders::ALL)
-        ),
-        area,
-    );
+        .block(Block::default().title(screen.title.clone()).fg(color).borders(Borders::ALL));
+
+    let inner_w = area.width.saturating_sub(2);
+    let viewport = area.height.saturating_sub(2) as usize;
+    let content = paragraph.line_count(inner_w);
+    let max_scroll = content.saturating_sub(viewport);
+
+    let pos = ui.sidebar.scroll.get_position().min(max_scroll);
+    ui.sidebar.scroll = ui.sidebar.scroll
+        .content_length(max_scroll + 1)
+        .viewport_content_length(viewport)
+        .position(pos);
+
+    frame.render_widget(paragraph.scroll((pos as u16, 0)), area);
+    render_vertical_scrollbar(frame, area, &mut ui.sidebar.scroll);
 }

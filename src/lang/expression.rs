@@ -153,6 +153,7 @@ impl Expr {
             (Expr::Recv(_), ExprKind::Number) => true,
             (Expr::Recv(_), ExprKind::Bool) => true,
             (Expr::Drone(_), ExprKind::Drone) => true,
+            (Expr::Wall, ExprKind::Bool) => true,
 
             (Expr::Position(_), ExprKind::Position) => true,
             
