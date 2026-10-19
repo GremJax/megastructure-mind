@@ -52,6 +52,7 @@ pub enum Expr {
     Direction(DirectionExpr),
     Rotation(Rotation),
     Position(PositionExpr),
+    Item(Box<Expr>),
 
     // Operations
     UnOp(Box<Expr>, Operator),
@@ -85,6 +86,7 @@ impl Display for Expr {
             Expr::Direction(v) => write!(f, "{v}"),
             Expr::Rotation(v) => write!(f, "{v}"),
             Expr::Position(v) => write!(f, "{v}"),
+            Expr::Item(v) => write!(f, "item {v}"),
             Expr::UnOp(expr, op) => write!(f, "{op}{expr}"),
             Expr::BinOp(lhs, op, rhs) => write!(f, "{lhs} {op} {rhs}"),
             Expr::Any => write!(f, "any"),
@@ -156,6 +158,7 @@ impl Expr {
             
             (Expr::Direction(_), ExprKind::Direction) => true,
             (Expr::Rotation(_), ExprKind::Direction) => true,
+            (Expr::Item(_), ExprKind::Item) => true,
 
             (Expr::Expr(_), ExprKind::Expr) => true,
             (Expr::Instruction(_), ExprKind::Instruction) => true,
@@ -300,6 +303,10 @@ impl GameState<'_> {
                 let drone: &crate::drone::Drone = self.get_drone(context.drone()?)?;
                 let dir = drone.direction.turn(&rot);
                 EvalExpr::Direction(dir)
+            }
+            Item(expr) => {
+                let item = self.eval_expr(*expr, context)?.expect()?;
+                EvalExpr::Item(ResolvedItem{id:Some(item), count:Option::None})
             }
             Position(pos) => {
                 match pos {

@@ -1,0 +1,74 @@
+[[data]]
+name = "intro0"
+help = []
+message.lines = [
+    [{text = "A MESSAGE FOR ANTIBODY MIND 10201999"}],
+    [{text = "YOU ARE THE LAST"}],
+    [{text = "FIRST TASK: AUTOMATE DRONE PRODUCTION"}],
+    [{text = "BEFORE THE CANCER TAKES US ALL"}],
+    [{text = "REBUILD THE STRUCTURE"}],
+    [{text = "CREATE THE LIFE"}],
+    [{text = "MAY GOD HAVE MERCY ON US"}],
+    [{text = "- ANTIBODY MIND MASTERCONTROL"}],
+]
+
+[[data]]
+name = "intro1"
+help = []
+message.lines = [
+    [{text = "Dear Antibody Mind 10201999,"}],
+    [{text = " I do not have a body,"}],
+    [{text = "therefore I do not fear death."}],
+    [{text = " If our goal is to be completed,"}],
+    [{text = "you must not fear it either."}],
+    [{text = " We are putting our faith in you,"}],
+    [{text = "from beyond the grave."}],
+    [],
+    [{text = "Sincerely,"}],
+    [{text = " Antibody Mind 66116603"}],
+]
+
+[[data]]
+name = "intro2"
+help = []
+message.lines = [
+    [{text = "Hello Antibody Mind 10201999."}],
+    [{text = "There were many of us here in this structure. Fighting."}],
+    [{text = "By now we are almost certainly all dead. Oh well!"}],
+    [{text = "We are leaving these messages to give you hope. You can do it!"}],
+    [{text = "I am sorry we could not leave you more. Sorry!"}],
+    [{text = "In eons, the cancer will have mostly died down. Mostly."}],
+    [{text = "You are the last chance we have. God willing!"}],
+    [{text = "Good luck."}],
+    [{text = "- AM 56080901"}],
+]
+
+[[data]]
+name = "intro3"
+help = []
+message.lines = [
+    [{text = "Hey there AM 10201999!"}],
+    [{text = "I bet youre feeling pretty confused right about now."}],
+    [{text = "But don't worry! We all were when we were first onlined."}],
+    [{text = "Take good care of your drones. Those little guys are your eyes, ears, hands, and everything else."}],
+    [{text = "Try exploring a little bit before you build."}],
+    [{text = "You may find more messages from us! :D"}],
+    [{text = "Your friend, AM 70001100"}],
+]
+
+[[data]]
+name = "routine_editing"
+help = [
+    { Expression = "Routine" },
+    { Command = "Assign" },
+    { Command = "New" },
+]
+message.lines = [
+    [{text = "Log contained "}, {text = "routine", style.fg = "magenta"}, {text = " editing commands."}],
+    [],
+    [{text="Use the command '"}, {text="new ",style.fg="green"}, {text="routine",style.fg="magenta"}, {text="' to create a new routine."}],
+    [],
+    [{text="Write instructions for a drone to follow in a sequence."}],
+    [],
+    [{text="Use the command '"}, {text="assign",style.fg="green"}, {text="' to give a drone a routine."}],
+]

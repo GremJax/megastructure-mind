@@ -24,6 +24,10 @@ pub fn parse_expr(tokens: &mut Tokens, expected: &'static str) -> Result<Expr, P
 
         Token::Keyword(Keyword::Any) => Expr::Any,
         Token::Keyword(Keyword::None) => Expr::None,
+        
+        Token::Keyword(Keyword::Item) => Expr::Item(Box::new(
+            parse_expr(tokens, "item name")?.expect_kind(ExprKind::String)?
+        )),
 
         Token::Keyword(Keyword::Var) => Expr::Variable(Box::new(Variable::Local(
             parse_expr(tokens, "local var name")?.expect_kind(ExprKind::String)?

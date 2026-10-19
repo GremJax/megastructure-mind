@@ -5,7 +5,7 @@ use rand::{RngExt, SeedableRng, rngs::SmallRng};
 use ratatui::style::{Color, Style};
 use serde::{Deserialize, Serialize};
 
-use crate::{drone::DroneId, error::Error, event::{EventKind, MessageLines}, gamestate::{GameState, Registry, RegistryError}, item, lang::help::HelpId, recipe::RecipeId, serialize::{self, SaveError}, world::Position};
+use crate::{drone::DroneId, error::Error, event::{EventKind, MessageLines}, gamestate::{GameState, Registry, RegistryError}, item, lang::help::{DataLogId, HelpId}, recipe::RecipeId, serialize::{self, SaveError}, world::Position};
 
 pub enum ItemError {
     NoSuchItem(ItemId),
@@ -42,10 +42,7 @@ pub struct ResolvedItem {
 
 #[derive(Debug, Clone, Eq, PartialEq, Hash, Serialize, Deserialize)]
 pub enum ItemAttributeInstance {
-    DataLog{
-        commands: Vec<HelpId>,
-        message: MessageLines,
-    },
+    DataLog(DataLogId),
     Temperature(u32),
     Crafting{
         recipe: RecipeId,
@@ -247,13 +244,16 @@ pub fn use_data_log(game_state: &mut GameState, context: &ItemUseContext) -> Res
 
     for attribute in &context.item_stack.attributes {
         match attribute {
-            ItemAttributeInstance::DataLog { commands, message } => {
+            ItemAttributeInstance::DataLog (id) => {
+                let log = game_state.registry.log(id)?;
+                game_state.known_help.push(HelpId::Log(id.clone()));
 
-                for command in commands {
-                    game_state.known_help.push(command.clone())
+                for help in &log.help {
+                    game_state.known_help.push(help.clone())
                 }
 
-                game_state.queue_event(EventKind::ShowMessage(message.clone()), 0);
+                let message = log.message.clone();
+                game_state.queue_event(EventKind::ShowMessage(message), 0);
 
                 // Consume
                 let drone = game_state.get_drone_mut(context.drone_id)?;

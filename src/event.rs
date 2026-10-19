@@ -6,6 +6,7 @@ use crate::{error::Error, gamestate::{GameState, Tick}, lang::instruction::ExecS
 #[derive(Debug, Clone, Default, Eq, PartialEq, Hash, Serialize, Deserialize)]
 pub struct MessageSpan {
     pub text: String,
+    #[serde(default = "Style::new")]
     pub style: Style,
 }
 impl MessageSpan {

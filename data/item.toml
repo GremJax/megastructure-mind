@@ -16,9 +16,20 @@ name = "junk"
 [[data]]
 name = "data_log"
 rarity = 2
+color = "light_yellow"
 default_attributes = [ "DataLog" ]
 
 [[data]]
 name = "hammer"
 rarity = 1
+color = "light_red"
+default_attributes = [ 
+    {Tool = {charge = 1}}, 
+    # {Weapon = {range = 1, damage = 5, charge = 1}} 
+]
+
+[[data]]
+name = "snips"
+rarity = 1
+color = "light_red"
 default_attributes = [ {Tool = {charge = 1}} ]

@@ -259,8 +259,13 @@ pub struct NewGameConfig {
 }
 
 fn intro_sequence(game_state: &mut GameState) {
+    let nines = "9\0\0\0".repeat(30);
+    game_state.queue_event(EventKind::ShowMessage(vec![
+        vec![MessageSpan::raw("SECONDS SINCE PREVIOUS ACTIVATION... ".into())],
+        vec![MessageSpan::raw(nines.into())],
+    ].into()), 0);
     game_state.queue_event(EventKind::ShowMessage(
-        "ACTIVATING RESTORATION SEQUENCE...".into()
+        "ACTIVATING ANTIBODY RESTORATION SEQUENCE...".into()
     ), 50);
     game_state.queue_event(EventKind::ShowMessage(vec![
         vec![MessageSpan::raw("DRONE COMMANDS...     ".into()),MessageSpan::color("ONLINE".into(), Color::Cyan)],
@@ -274,11 +279,13 @@ fn intro_sequence(game_state: &mut GameState) {
         "SCANNING LOCAL AREA...".into()
     ), 250);
     game_state.queue_event(EventKind::RevealMap(ChunkPos{x:0,y:0}), 250);
-    game_state.queue_event(EventKind::ShowMessage(
-        "LOCAL AREA SCANNING COMPLETE".into()
-    ), 500);
     game_state.queue_event(EventKind::ShowMessage(vec![
-        vec![MessageSpan::raw("VIRTUAL KEY INTERACTIONS:".into())],
+        vec![MessageSpan::raw("LOCAL AREA SCANNING COMPLETE".into())],
+        vec![],
+        vec![MessageSpan::raw("NO CANCER DETECTED".into())],
+    ].into()), 500);
+    game_state.queue_event(EventKind::ShowMessage(vec![
+        vec![MessageSpan::raw("KEY INTERACTIONS:".into())],
         vec![MessageSpan::raw("- ARROWS: move cursor".into())],
         vec![MessageSpan::raw("- TAB: switch interface".into())],
         vec![],
@@ -305,7 +312,7 @@ fn new_state(config: &NewGameConfig) -> Result<GameState<'_>, Error> {
     game_state.spawn_drone(pos!(1,1));
     game_state.spawn_drone(pos!(1,2));
 
-    if true || config.skip_intro {
+    if config.skip_intro {
         game_state.world.known_chunks.insert(ChunkPos{x:0,y:0}, world::KnownChunk::Full);
     } else {
         intro_sequence(&mut game_state);
@@ -329,21 +336,60 @@ fn new_state(config: &NewGameConfig) -> Result<GameState<'_>, Error> {
             ..Default::default()
         }
     );
+    game_state.put_item_on_ground(
+        &pos!(8,12), 
+        &ItemStack{
+            id: "junk".into(), 
+            count:5,
+            ..Default::default()
+        }
+    );
+    game_state.put_item_on_ground(
+        &pos!(8,12), 
+        &ItemStack{
+            id: "snips".into(), 
+            count:1,
+            ..Default::default()
+        }
+    );
 
     game_state.put_item_on_ground(
-        &pos!(13,13), 
+        &pos!(10,5), 
         &ItemStack{
             id: "data_log".into(), 
             count:1,
             attributes: vec![
-                ItemAttributeInstance::DataLog{
-                    message: "Log contained routine editing commands".into(),
-                    commands: vec![
-                        HelpId::Command(Keyword::New),
-                        HelpId::Command(Keyword::Assign),
-                        HelpId::Expression(Keyword::Routine),
-                    ],
-                }
+                ItemAttributeInstance::DataLog("intro0".into())
+            ]
+        }
+    );
+    game_state.put_item_on_ground(
+        &pos!(11,7), 
+        &ItemStack{
+            id: "data_log".into(), 
+            count:1,
+            attributes: vec![
+                ItemAttributeInstance::DataLog("intro1".into())
+            ]
+        }
+    );
+    game_state.put_item_on_ground(
+        &pos!(9,1), 
+        &ItemStack{
+            id: "data_log".into(), 
+            count:1,
+            attributes: vec![
+                ItemAttributeInstance::DataLog("intro2".into())
+            ]
+        }
+    );
+    game_state.put_item_on_ground(
+        &pos!(3,12), 
+        &ItemStack{
+            id: "data_log".into(), 
+            count:1,
+            attributes: vec![
+                ItemAttributeInstance::DataLog("intro3".into())
             ]
         }
     );

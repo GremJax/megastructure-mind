@@ -9,3 +9,15 @@ inputs = [
 result.outputs = [
     { id = "metal_plate", count = 1 }
 ]
+
+[[data]]
+name = "metal_plate_to_spring"
+[[data.steps]]
+type = "inputs"
+inputs = [
+    { type = "item", id = "metal_plate", count = 2 },
+    { type = "tool", id = "snips" }
+]
+result.outputs = [
+    { id = "spring", count = 3 }
+]

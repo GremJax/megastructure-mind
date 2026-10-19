@@ -1,6 +1,6 @@
 use ratatui::{style::Style, text::Span};
 
-use crate::{display::{self, *}, drone::{Drone, DroneId, DroneOrder}, gamestate::{ErrorAlert, GameState}, item::ItemId, lang::{expression::{Expr, PositionExpr}, help::{HelpEntry, HelpId}, lexer::{self, STYLE_COMMAND, STYLE_ERROR, STYLE_ITEM, STYLE_JUMP, STYLE_OPERATOR, STYLE_PRIMITIVE, STYLE_VAR, STYLE_WORLD}, parser, routine::{Routine, RoutineId}}, terminal::Camera, world::Tile};
+use crate::{display::{self, *}, drone::{Drone, DroneId, DroneOrder}, gamestate::{ErrorAlert, GameState}, item::ItemId, lang::{expression::{Expr, PositionExpr}, help::{DataLogId, HelpEntry, HelpId}, lexer::{self, STYLE_COMMAND, STYLE_ERROR, STYLE_ITEM, STYLE_JUMP, STYLE_OPERATOR, STYLE_PRIMITIVE, STYLE_VAR, STYLE_WORLD}, parser, routine::{Routine, RoutineId}}, terminal::Camera, world::Tile};
 
 macro_rules! span {
     ($content:expr) => {
@@ -378,6 +378,40 @@ pub fn help_recipes() -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen {
         Screen { title: format!("Recipes Help"), lines }
     }
 }
+pub fn help_logs() -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen {
+    move |_,gs,_| {
+        let mut lines = Vec::new();
+        lines.push(vec![data_back()]);
+
+        for help in &gs.known_help {
+            let HelpId::Log(id) = help else { continue };
+            let id = id.clone();
+            let indent = span!(format!("- "));
+            let entry = span!(select format!("{id}"), STYLE_VAR, set_screen!(self::log(id.clone())));
+            lines.push(vec![indent, entry]);
+        }
+
+        Screen { title: format!("Found Logs"), lines }
+    }
+}
+pub fn log(id: DataLogId) -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen {
+    move |_,gs,_| {
+        let mut lines = Vec::new();
+        lines.push(vec![data_back()]);
+        lines.push(vec![]);
+        
+        let log = gs.registry.log(&id).unwrap();
+        for raw_line in &log.message.lines {
+            let mut line = Vec::new();
+            for span in raw_line {
+                line.push(span!(span.text.clone(), span.style))
+            }
+            lines.push(line);
+        }
+
+        Screen { title: format!("Data Log '{id}'"), lines }
+    }
+}
 
 pub fn help() -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen {
     move |_,gs,_| {
@@ -390,6 +424,7 @@ pub fn help() -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen {
         lines.push(vec![span![select format!("Operators"), STYLE_OPERATOR, set_screen!(self::help_operators())]]);
         lines.push(vec![span![select format!("Items"), STYLE_ITEM, set_screen!(self::help_items())]]);
         lines.push(vec![span![select format!("Recipes"), STYLE_ITEM, set_screen!(self::help_recipes())]]);
+        lines.push(vec![span![select format!("Logs"), STYLE_VAR, set_screen!(self::help_logs())]]);
 
         Screen { title: format!("Help"), lines }
     }
