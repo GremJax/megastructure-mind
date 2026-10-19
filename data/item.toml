@@ -16,9 +16,9 @@ name = "junk"
 [[data]]
 name = "data_log"
 rarity = 2
-attributes = [ "DataLog" ]
+default_attributes = [ "DataLog" ]
 
 [[data]]
 name = "hammer"
 rarity = 1
-attributes = [ {Tool = {charge = 1}} ]
+default_attributes = [ {Tool = {charge = 1}} ]

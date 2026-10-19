@@ -6,4 +6,6 @@ inputs = [
     { type = "item", id = "junk", count = 5 },
     { type = "tool", id = "hammer" }
 ]
-result.output = { id = "metal_plate", count = 1 }
+result.outputs = [
+    { id = "metal_plate", count = 1 }
+]

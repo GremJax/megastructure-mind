@@ -64,7 +64,7 @@ fn boot_loop(config: &mut BootConfig, terminal: &mut terminal::TerminalInst) -> 
 
         // draw menu
         terminal.draw(|frame| {
-            render(frame, config);
+            render(frame, config).unwrap();
         })?;
 
         thread::sleep(terminal::FRAME_RATE);
@@ -305,7 +305,7 @@ fn new_state(config: &NewGameConfig) -> Result<GameState<'_>, Error> {
     game_state.spawn_drone(pos!(1,1));
     game_state.spawn_drone(pos!(1,2));
 
-    if config.skip_intro {
+    if true || config.skip_intro {
         game_state.world.known_chunks.insert(ChunkPos{x:0,y:0}, world::KnownChunk::Full);
     } else {
         intro_sequence(&mut game_state);
@@ -320,6 +320,7 @@ fn new_state(config: &NewGameConfig) -> Result<GameState<'_>, Error> {
         }
     );
     
+    game_state.world.chunks.items.remove(&pos!(7,4));
     game_state.put_item_on_ground(
         &pos!(7,4), 
         &ItemStack{

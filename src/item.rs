@@ -278,7 +278,9 @@ impl GameState<'_> {
                     use_data_log(self, &context)?;
                 },
                 ItemAttribute::Tool{ charge } => {
-                    let inv = self.used_tools.entry(context.position.clone()).or_default();
+                    let drone = self.get_drone(context.drone_id)?;
+                    let pos = context.position.forward(&drone.direction, 1);
+                    let inv = self.used_tools.entry(pos).or_default();
                     inv.add(&context.item_stack);
                     let drone = self.get_drone_mut(context.drone_id)?;
                     drone.battery -= charge;
@@ -343,11 +345,15 @@ impl GameState<'_> {
 
         // Check recipes
         for (pos, tools) in &self.used_tools {
-            let Some(inv) = self.world.chunks.items.get(pos) else { continue };
-
             for recipe in self.registry.recipes.values() {
-                if !recipe.check_start(tools, inv) { continue }
-                panic!("DO RECIPE ACHIEVED")
+                let can_start = match self.world.chunks.items.get(pos) {
+                    Some(inv) => recipe.check_start(tools, inv),
+                    None => false,
+                };
+                if !can_start { continue }
+                
+                let inv = self.world.chunks.items.get_mut(pos).unwrap();
+                recipe.execute(inv)?;
             }
         }
         self.used_tools.clear();

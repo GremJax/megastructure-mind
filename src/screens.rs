@@ -185,7 +185,14 @@ pub fn drone(id: DroneId) -> impl Fn(&SidebarState, &GameState, &Camera) -> Scre
         lines.push(vec![ span!(format!("Facing: {}", drone.direction)) ]);
         lines.push(vec![ span!(format!("Battery: {}", drone.battery)) ]);
         lines.push(vec![ span!(format!("Health: {}", drone.health)) ]);
-        lines.push(vec![ span!(format!("Holding: {:?}", drone.held_item)) ]);
+
+        if let Some(item) = &drone.held_item {
+            let id = item.id.clone();
+            let holding = format!("Holding: {} ", item.count);
+            let item = span!(select id.clone(), STYLE_ITEM, set_screen!(self::item(id.clone())));
+            lines.push(vec![ span!(holding), item ]);
+        }
+
         lines.push(vec![]);
 
         // Memory
@@ -260,6 +267,10 @@ pub fn item(id: ItemId) -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen
         lines.push(vec![data_back()]);
 
         let item = gs.registry.item(&id).unwrap();
+
+        for attribute in &item.default_attributes {
+            lines.push(vec![span!(format!("{attribute:?}"))]);
+        }
 
         Screen { title: format!("Item '{}'", item.name), lines }
     }

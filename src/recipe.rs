@@ -10,7 +10,7 @@ pub type RecipeId = String;
 #[serde(rename_all = "snake_case")]
 pub enum RecipeStepResult {
     NextStep,
-    Output(RecipeOutput),
+    Outputs(Vec<RecipeOutput>),
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -99,8 +99,38 @@ impl Recipe {
             RecipeStep::WithinTime{inputs,..} => inputs,
             _ => return false,
         };
-        
+
         fits_item_requirements(items, inputs) && fits_tool_requirements(tools, inputs)
+    }
+
+    pub fn execute(&self, items: &mut Inventory) -> Result<(), Error> {
+        let (inputs, result) = match self.steps.first().unwrap() {
+            RecipeStep::Inputs{inputs, result} | 
+            RecipeStep::WithinTime{inputs, result, ..} => (inputs,result),
+            _ => return Ok(()),
+        };
+        
+        // Remove inputs
+        for input in inputs {
+            let RecipeInput::Item{id, count, min_attributes} = input else { continue };
+            let itemstack = ItemStack{id:id.clone(), count:count.clone(), attributes:min_attributes.clone()};
+            items.remove(&itemstack);
+        }
+
+        // Handle result
+        match result {
+            RecipeStepResult::NextStep => {
+                items.add(&ItemStack{id: "crafting".into(), count:1, attributes:Vec::new()});
+            }
+            RecipeStepResult::Outputs(outputs) => {
+                for RecipeOutput{id, count, attributes} in outputs {
+                    let itemstack = ItemStack{id:id.clone(), count:count.clone(), attributes:attributes.clone()};
+                    items.add(&itemstack);
+                }
+            }
+        }
+
+        Ok(())
     }
 }
 
