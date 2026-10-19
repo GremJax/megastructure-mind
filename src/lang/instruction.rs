@@ -225,7 +225,19 @@ impl GameState<'_> {
             },
 
             Move{ pos } => {
-                let target: Position = self.eval_expr(pos, context)?.expect()?;
+                let origin = if let Some(origin) = drone.origin { 
+                    origin 
+                } else {
+                    let origin = context.origin()?;
+                    let drone = self.get_drone_mut(context.drone()?)?;
+                    drone.origin = Some(origin.clone());
+                    origin.clone()
+                };
+                
+                let target: Position = {
+                    let context = EvalContext{ origin:Some(&origin), ..context.clone() };
+                    self.eval_expr(pos, &context)?.expect()?
+                };
 
                 // Move x
                 let res_x = if target.x > drone.pos.x {
@@ -254,7 +266,7 @@ impl GameState<'_> {
                 let drone_pos = self.get_drone(id)?.pos.clone();
                 if target == drone_pos {
                     let drone = self.get_drone_mut(id)?;
-                    drone.target_pos = None;
+                    drone.origin = None;
 
                     ExecStatus::Done
                 } else {

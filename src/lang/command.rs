@@ -2,7 +2,7 @@ use std::{fs::File, io::Read};
 
 use serde::{Serialize, Deserialize};
 
-use crate::{drone::{DroneId, DroneOrder, SignalId}, error::Error, gamestate::{GameState, Registry, RegistryError}, lang::{error::{ParseError, RuntimeError}, expression::{EvalContext, EvalExpr, Expect, Expr, ExprKind}, instruction::Instruction, lexer::{self, Token}, parser, routine::JumpDest}, screens, serialize::{self, SaveError, SerializeKind}, terminal::{Camera, UiState}};
+use crate::{drone::{DroneId, DroneOrder, SignalId}, error::Error, gamestate::{GameState, Registry, RegistryError}, lang::{error::{ParseError, RuntimeError}, expression::{EvalContext, EvalExpr, Expect, Expr, ExprKind}, help::HelpId, instruction::Instruction, lexer::{self, Token}, parser, routine::JumpDest}, screens, serialize::{self, SaveError, SerializeKind}, terminal::{Camera, SelectedSide, UiState}};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Command {
@@ -177,8 +177,30 @@ pub fn execute(command: Command, game_state:&mut GameState, ui_state:&mut UiStat
             format!("Confirmed routine edits")
         }
         Command::Help{ kw } => {
+            ui_state.side = SelectedSide::Right;
+            for help in &game_state.known_help {
+                match (help, &kw) {
+                    (HelpId::Instruction(h), Token::Keyword(kw)) if *h == *kw => {
+                        ui_state.sidebar.set_screen_builder(Box::new(screens::help_commands()));
+                        return Ok(format!("Displaying help for instruction '{h:?}'"))
+                    }
+                    (HelpId::Expression(h), Token::Keyword(kw)) if *h == *kw => {
+                        ui_state.sidebar.set_screen_builder(Box::new(screens::help_expressions()));
+                        return Ok(format!("Displaying help for expression '{h:?}'"))
+                    }
+                    (HelpId::Command(h), Token::Keyword(kw)) if *h == *kw => {
+                        ui_state.sidebar.set_screen_builder(Box::new(screens::help_instructions()));
+                        return Ok(format!("Displaying help for command '{h:?}'"))
+                    }
+                    (HelpId::Operator(h), Token::Operator(kw)) if *h == *kw => {
+                        ui_state.sidebar.set_screen_builder(Box::new(screens::help_operators()));
+                        return Ok(format!("Displaying help for operator '{h:?}'"))
+                    }
+                    _ => {}
+                }
+            }
             ui_state.sidebar.set_screen_builder(Box::new(screens::help()));
-            format!("Helping")
+            format!("Input is unknown; navigate help menu with arrow keys")
         }
     };
     Ok(res)

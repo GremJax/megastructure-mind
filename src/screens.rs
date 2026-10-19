@@ -183,7 +183,7 @@ pub fn drone(id: DroneId) -> impl Fn(&SidebarState, &GameState, &Camera) -> Scre
         let drone = gs.get_drone(id).unwrap();
 
         lines.push(vec![ span!(format!("Position: {}", drone.pos)) ]);
-        lines.push(vec![ span!(format!("Target pos: {}", drone.target_pos.as_ref().unwrap_or(&drone.pos))) ]);
+        // lines.push(vec![ span!(format!("Origin: {}", drone.origin.as_ref().unwrap_or(&drone.pos))) ]);
         lines.push(vec![ span!(format!("Facing: {}", drone.direction)) ]);
         lines.push(vec![ span!(format!("Battery: {}", drone.battery)) ]);
         lines.push(vec![ span!(format!("Health: {}", drone.health)) ]);

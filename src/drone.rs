@@ -140,7 +140,7 @@ impl std::fmt::Display for DroneOrder {
 pub struct Drone {
     pub id: DroneId,
     pub pos: Position, 
-    pub target_pos: Option<Position>,
+    pub origin: Option<Position>,
     pub direction: Direction,
 
     pub flags: Flag,
