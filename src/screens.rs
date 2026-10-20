@@ -1,6 +1,6 @@
 use ratatui::{style::Style, text::Span};
 
-use crate::{display::{self, *}, drone::{Drone, DroneId, DroneOrder}, gamestate::{ErrorAlert, GameState}, item::ItemId, lang::{expression::{Expr, PositionExpr}, help::{DataLogId, HelpEntry, HelpId}, lexer::{self, STYLE_COMMAND, STYLE_ERROR, STYLE_ITEM, STYLE_JUMP, STYLE_OPERATOR, STYLE_PRIMITIVE, STYLE_RECIPE, STYLE_VAR, STYLE_WORLD}, parser, routine::{Routine, RoutineId}}, recipe::RecipeId, terminal::Camera, world::Tile};
+use crate::{display::{self, *}, drone::{Drone, DroneId, DroneOrder}, error::Error, gamestate::{ErrorAlert, GameState}, item::ItemId, lang::{expression::{Expr, PositionExpr}, help::{DataLogId, HelpEntry, HelpId}, lexer::{self, STYLE_COMMAND, STYLE_ERROR, STYLE_ITEM, STYLE_JUMP, STYLE_OPERATOR, STYLE_PRIMITIVE, STYLE_RECIPE, STYLE_VAR, STYLE_WORLD}, parser, routine::{Routine, RoutineId}}, recipe::RecipeId, terminal::Camera, world::Tile};
 
 macro_rules! span {
     ($content:expr) => {
@@ -16,15 +16,21 @@ macro_rules! span {
 
 macro_rules! set_screen {
     ($builder:expr) => {
-        move |_,_,sb| sb.set_screen_builder(Box::new($builder))
+        move |_,_,sb| { 
+            sb.set_screen_builder(Box::new($builder));
+            Ok(())
+        }
     }
 }
 
-pub fn data_back() -> ScreenComponent {
+pub fn back_button() -> ScreenComponent {
     span!(
         select format!("Back"), 
         Style::new(),
-        set_screen!(data())
+        move |_,_,sb| {
+            sb.screen.pop();
+            Ok(())
+        }
     )
 }
 
@@ -32,19 +38,26 @@ pub fn spans_to_components<'a>(spans: Vec<Span<'a>>) -> Vec<ScreenComponent> {
     spans.into_iter().map(|s| s.into()).collect()
 }
 
-pub fn routine_edit(id: RoutineId) -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen {
-    move |_,gs,_| {
+pub struct RoutineEditBuilder {
+    id: RoutineId
+}
+impl ScreenBuilder for RoutineEditBuilder {
+    fn build(&self, gs: &GameState, sb: &SidebarState, cam: &Camera) -> Result<Screen, crate::error::Error> {
         let mut lines = Vec::new();
-        let id = id;
+        let id = self.id;
 
         lines.push(vec![span!(select format!{"Confirm"}, STYLE_COMMAND, move |_,gs,sb| {
-            gs.confirm_editing_routine().unwrap();
+            gs.confirm_editing_routine()?;
+            sb.screen.pop();
             sb.set_screen_builder(Box::new(routine(id)));
+            Ok(())
         }),
         span!(format!(" ")),
         span!(select format!{"Cancel"}, STYLE_ERROR, move |_,gs,sb| {
             gs.finish_editing_routine();
+            sb.screen.pop();
             sb.set_screen_builder(Box::new(routine(id)));
+            Ok(())
         })]);
         lines.push(vec![]);
 
@@ -104,24 +117,33 @@ pub fn routine_edit(id: RoutineId) -> impl Fn(&SidebarState, &GameState, &Camera
             }
         }
 
-        Screen { title: format!("Edit routine {id}"), lines }
+        let screen = Screen { title: format!("Edit routine {id}"), lines };
+        Ok(screen)
     }
 }
+pub fn routine_edit(id: RoutineId) -> impl ScreenBuilder {
+    RoutineEditBuilder{ id }
+}
 
-pub fn routine(id: RoutineId) -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen {
-    move |_,gs,_| {
+pub struct RoutineBuilder {
+    id: RoutineId
+}
+impl ScreenBuilder for RoutineBuilder {
+    fn build(&self, gs: &GameState, sb: &SidebarState, cam: &Camera) -> Result<Screen, Error> {
         let mut lines = Vec::new();
-        let id = id;
+        let id = self.id;
 
-        lines.push(vec![data_back(),
+        lines.push(vec![back_button(),
         span!(format!(" ")),
         span!(select format!{"Edit"}, STYLE_COMMAND, move |_,gs,sb| {
-            gs.start_editing_routine(id).unwrap();
+            gs.start_editing_routine(id)?;
+            sb.screen.pop();
             sb.set_screen_builder(Box::new(routine_edit(id)));
+            Ok(())
         })]);
         lines.push(vec![]);
 
-        let routine = gs.get_routine(id).unwrap();
+        let routine = gs.get_routine(id)?;
         let plaintext = &routine.plaintext;
 
         if plaintext.is_empty() {
@@ -171,16 +193,23 @@ pub fn routine(id: RoutineId) -> impl Fn(&SidebarState, &GameState, &Camera) -> 
             }
         }
 
-        Screen { title: format!("Routine {id}"), lines }
+        let screen = Screen { title: format!("Routine {id}"), lines };
+        Ok(screen)
     }
 }
+pub fn routine(id: RoutineId) -> impl ScreenBuilder {
+    RoutineBuilder{ id }
+}
 
-pub fn drone(id: DroneId) -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen {
-    move |_,gs,_| {
+pub struct DroneBuilder {
+    id: DroneId
+}
+impl ScreenBuilder for DroneBuilder {
+    fn build(&self, gs: &GameState, sb: &SidebarState, cam: &Camera) -> Result<Screen, Error> {
         let mut lines = Vec::new();
-        lines.push(vec![data_back()]);
+        lines.push(vec![back_button()]);
 
-        let drone = gs.get_drone(id).unwrap();
+        let drone = gs.get_drone(self.id)?;
 
         lines.push(vec![ span!(format!("Position: {}", drone.pos)) ]);
         // lines.push(vec![ span!(format!("Origin: {}", drone.origin.as_ref().unwrap_or(&drone.pos))) ]);
@@ -207,7 +236,7 @@ pub fn drone(id: DroneId) -> impl Fn(&SidebarState, &GameState, &Camera) -> Scre
         lines.push(vec![]);
         
         // Error
-        if let Some(error) = gs.errors.iter().find(|e| e.id == id) {
+        if let Some(error) = gs.errors.iter().find(|e| e.id == self.id) {
             lines.push(vec![ span!(format!("Error:"), STYLE_ERROR) ]);
             lines.push(vec![ span!(format!("{}", error.error), STYLE_ERROR) ]);
             lines.push(vec![]);
@@ -223,7 +252,7 @@ pub fn drone(id: DroneId) -> impl Fn(&SidebarState, &GameState, &Camera) -> Scre
                 lines.push(vec![ span!(format!("{inst}")) ]);
             }
             DroneOrder::Routine{routine, line} => {
-                let rtn = gs.get_routine(*routine).unwrap();
+                let rtn = gs.get_routine(*routine)?;
                 let mut i = 0usize;
                 for line_txt in &rtn.plaintext {
                     let cursor = if i == *line { ">" } else { " " };
@@ -258,25 +287,39 @@ pub fn drone(id: DroneId) -> impl Fn(&SidebarState, &GameState, &Camera) -> Scre
         }
         
 
-        Screen { title: format!("Drone {id}"), lines }
+        let screen = Screen { title: format!("Drone {}", self.id), lines };
+        Ok(screen)
     }
 }
-
-pub fn recipe(id: RecipeId) -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen {
-    move |_,gs,_| {
-        let mut lines = Vec::new();
-        lines.push(vec![data_back()]);
-        Screen { title: format!("Recipe '{}'", id), lines }
-    }
+pub fn drone(id: DroneId) -> impl ScreenBuilder {
+    DroneBuilder{ id }
 }
 
-pub fn item(id: ItemId) -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen {
-    move |_,gs,_| {
+pub struct RecipeBuilder {
+    id: RecipeId
+}
+impl ScreenBuilder for RecipeBuilder {
+    fn build(&self, gs: &GameState, sb: &SidebarState, cam: &Camera) -> Result<Screen, Error> {
+        let mut lines = Vec::new();
+        lines.push(vec![back_button()]);
+        let screen = Screen { title: format!("Recipe '{}'", self.id), lines };
+        Ok(screen)
+    }
+}
+pub fn recipe(id: RecipeId) -> impl ScreenBuilder {
+    RecipeBuilder{ id }
+}
+
+pub struct ItemBuilder {
+    id: ItemId
+}
+impl ScreenBuilder for ItemBuilder {
+    fn build(&self, gs: &GameState, sb: &SidebarState, cam: &Camera) -> Result<Screen, Error> {
         let mut lines = Vec::new();
 
-        lines.push(vec![data_back()]);
+        lines.push(vec![back_button()]);
 
-        let item = gs.registry.item(&id).unwrap();
+        let item = gs.registry.item(&self.id)?;
 
         let (icon, color) = item.icon();
         lines.push(vec![span!(format!("{icon}"), color)]);
@@ -285,23 +328,36 @@ pub fn item(id: ItemId) -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen
             lines.push(vec![span!(format!("{attribute:?}"))]);
         }
 
-        if gs.known_help.iter().find(|h| matches!(h, HelpId::Item(item) if *item == id)).is_some() {
+        if gs.known_help.iter().find(|h| matches!(h, HelpId::Item(item) if *item == self.id)).is_some() {
             // Help
-            let help = gs.registry.get_help(&HelpId::Item(item.name.clone())).unwrap();
+            let help = gs.registry.get_help(&HelpId::Item(item.name.clone()))?;
             lines.push(vec![span!(help.help.clone())]);
 
             // Recipes
-            let mut recipes = Vec::new();
+            let mut uses = Vec::new();
+            let mut outputs = Vec::new();
             for help in &gs.known_help {
                 let HelpId::Recipe(recipe) = help else { continue };
-                let recipe = gs.registry.recipe(recipe).unwrap();
-                if !recipe.uses(&item.name) { continue }
-                recipes.push(recipe.name.clone());
+                let recipe = gs.registry.recipe(recipe)?;
+                if recipe.uses(&item.name) { 
+                    uses.push(recipe.name.clone());
+                }
+                if recipe.outputs(&item.name) { 
+                    outputs.push(recipe.name.clone());
+                }
             }
             
-            if !recipes.is_empty() {
-                lines.push(vec![span!(format!("Used in recipes: "), STYLE_RECIPE)]);
-                for recipe in recipes {
+            if !uses.is_empty() {
+                lines.push(vec![span!(format!("Used in: "), STYLE_RECIPE)]);
+                for recipe in uses {
+                    let indent = span!(format!("- "));
+                    let recipe = span!(select recipe.clone(), STYLE_RECIPE, set_screen!(self::recipe(recipe.clone())));
+                    lines.push(vec![indent, recipe]);
+                }
+            }
+            if !outputs.is_empty() {
+                lines.push(vec![span!(format!("Created by: "), STYLE_RECIPE)]);
+                for recipe in outputs {
                     let indent = span!(format!("- "));
                     let recipe = span!(select recipe.clone(), STYLE_RECIPE, set_screen!(self::recipe(recipe.clone())));
                     lines.push(vec![indent, recipe]);
@@ -312,112 +368,115 @@ pub fn item(id: ItemId) -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen
             lines.push(vec![span!(format!("You don't know much about this item."))]);
         }
 
-        Screen { title: format!("Item '{}'", item.name), lines }
+        let screen = Screen { title: format!("Item '{}'", item.name), lines };
+        Ok(screen)
     }
 }
+pub fn item(id: ItemId) -> impl ScreenBuilder {
+    ItemBuilder{ id }
+}
 
-pub fn help_commands() -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen {
-    move |_,gs,_| {
+pub struct HelpCommandsBuilder;
+impl ScreenBuilder for HelpCommandsBuilder {
+    fn build(&self, gs: &GameState, sb: &SidebarState, cam: &Camera) -> Result<Screen, Error> {
         let mut lines = Vec::new();
-        lines.push(vec![data_back()]);
+        lines.push(vec![back_button()]);
 
         for help in &gs.known_help {
             let HelpId::Command(kw) = help else { continue };
-            let HelpEntry{ usage, help, .. } = gs.registry.get_help(help).unwrap();
+            let HelpEntry{ usage, help, .. } = gs.registry.get_help(help)?;
             let entry = format!("- {usage}: {help}");
             lines.push(vec![span!(entry, kw.color())]);
         }
 
-        Screen { title: format!("Commands Help"), lines }
+        let screen = Screen { title: format!("Commands Help"), lines };
+        Ok(screen)
     }
 }
-pub fn help_instructions() -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen {
-    move |_,gs,_| {
+
+pub struct HelpInstructionsBuilder;
+impl ScreenBuilder for HelpInstructionsBuilder {
+    fn build(&self, gs: &GameState, sb: &SidebarState, cam: &Camera) -> Result<Screen, Error> {
         let mut lines = Vec::new();
-        lines.push(vec![data_back()]);
+        lines.push(vec![back_button()]);
 
         for help in &gs.known_help {
             let HelpId::Instruction(kw) = help else { continue };
-            let HelpEntry{ usage, help, .. } = gs.registry.get_help(help).unwrap();
+            let HelpEntry{ usage, help, .. } = gs.registry.get_help(help)?;
             let entry = format!("- {usage}: {help}");
             lines.push(vec![span!(entry, kw.color())]);
         }
 
-        Screen { title: format!("Instructions Help"), lines }
+        let screen = Screen { title: format!("Instructions Help"), lines };
+        Ok(screen)
     }
 }
-pub fn help_expressions() -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen {
-    move |_,gs,_| {
+
+pub struct HelpExpressionsBuilder;
+impl ScreenBuilder for HelpExpressionsBuilder {
+    fn build(&self, gs: &GameState, sb: &SidebarState, cam: &Camera) -> Result<Screen, Error> {
         let mut lines = Vec::new();
-        lines.push(vec![data_back()]);
+        lines.push(vec![back_button()]);
 
         for help in &gs.known_help {
             let HelpId::Expression(kw) = help else { continue };
-            let HelpEntry{ usage, help, .. } = gs.registry.get_help(help).unwrap();
+            let HelpEntry{ usage, help, .. } = gs.registry.get_help(help)?;
             let entry = format!("- {usage}: {help}");
             lines.push(vec![span!(entry, kw.color())]);
         }
 
-        Screen { title: format!("Expressions Help"), lines }
+        let screen = Screen { title: format!("Expressions Help"), lines };
+        Ok(screen)
     }
 }
-pub fn help_operators() -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen {
-    move |_,gs,_| {
-        let mut lines = Vec::new();
-        lines.push(vec![data_back()]);
 
-        for help in &gs.known_help {
-            if !matches!(help, HelpId::Operator(_)) {
-                continue
-            }
-            let HelpEntry{ usage, help, .. } = gs.registry.get_help(help).unwrap();
-            let entry = format!("- {usage}: {help}");
-            lines.push(vec![span!(entry)]);
-        }
-
-        Screen { title: format!("Operators Help"), lines }
-    }
-}
-pub fn help_items() -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen {
-    move |_,gs,_| {
+pub struct HelpItemsBuilder;
+impl ScreenBuilder for HelpItemsBuilder {
+    fn build(&self, gs: &GameState, sb: &SidebarState, cam: &Camera) -> Result<Screen, Error> {
         let mut lines = Vec::new();
-        lines.push(vec![data_back()]);
+        lines.push(vec![back_button()]);
 
         for help in &gs.known_help {
             let HelpId::Item(item) = help else { continue };
-            let item = gs.registry.item(item).unwrap();
+            let item = gs.registry.item(item)?;
             let (icon, color) = item.icon();
             let id = item.name.clone();
             let indent = span!(format!("- "));
-            let icon = span!(format!("{icon} "), color);
-            let entry = span!(select format!("{id}"), STYLE_VAR, set_screen!(self::item(id.clone())));
+            let icon = span!(format!("{icon} "), color.clone());
+            let entry = span!(select format!("{id}"), color, set_screen!(self::item(id.clone())));
             lines.push(vec![indent, icon, entry]);
         }
 
-        Screen { title: format!("Known Items"), lines }
+        let screen = Screen { title: format!("Known Items"), lines };
+        Ok(screen)
     }
 }
-pub fn help_recipes() -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen {
-    move |_,gs,_| {
+
+pub struct HelpRecipesBuilder;
+impl ScreenBuilder for HelpRecipesBuilder {
+    fn build(&self, gs: &GameState, sb: &SidebarState, cam: &Camera) -> Result<Screen, Error> {
         let mut lines = Vec::new();
-        lines.push(vec![data_back()]);
+        lines.push(vec![back_button()]);
 
         for help in &gs.known_help {
             let HelpId::Recipe(recipe) = help else { continue };
-            let recipe = gs.registry.recipe(recipe).unwrap();
+            let recipe = gs.registry.recipe(recipe)?;
             let id = recipe.name.clone();
             let indent = span!(format!("- "));
-            let entry = span!(select format!("{id}"), STYLE_VAR, set_screen!(self::recipe(id.clone())));
+            let entry = span!(select format!("{id}"), STYLE_RECIPE, set_screen!(self::recipe(id.clone())));
             lines.push(vec![indent, entry]);
         }
 
-        Screen { title: format!("Recipes Help"), lines }
+        let screen = Screen { title: format!("Recipes Help"), lines };
+        Ok(screen)
     }
 }
-pub fn help_logs() -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen {
-    move |_,gs,_| {
+
+pub struct HelpLogsBuilder;
+impl ScreenBuilder for HelpLogsBuilder {
+    fn build(&self, gs: &GameState, sb: &SidebarState, cam: &Camera) -> Result<Screen, Error> {
         let mut lines = Vec::new();
-        lines.push(vec![data_back()]);
+        lines.push(vec![back_button()]);
 
         for help in &gs.known_help {
             let HelpId::Log(id) = help else { continue };
@@ -427,16 +486,42 @@ pub fn help_logs() -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen {
             lines.push(vec![indent, entry]);
         }
 
-        Screen { title: format!("Found Logs"), lines }
+        let screen = Screen { title: format!("Found Logs"), lines };
+        Ok(screen)
     }
 }
-pub fn log(id: DataLogId) -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen {
-    move |_,gs,_| {
+
+pub struct HelpBuilder;
+impl ScreenBuilder for HelpBuilder {
+    fn build(&self, gs: &GameState, sb: &SidebarState, cam: &Camera) -> Result<Screen, Error> {
         let mut lines = Vec::new();
-        lines.push(vec![data_back()]);
+        lines.push(vec![back_button()]);
+
+        lines.push(vec![span![select format!("Commands"), STYLE_COMMAND, set_screen!(HelpCommandsBuilder)]]);
+        lines.push(vec![span![select format!("Instructions"), STYLE_JUMP, set_screen!(HelpInstructionsBuilder)]]);
+        lines.push(vec![span![select format!("Expressions"), STYLE_WORLD, set_screen!(HelpExpressionsBuilder)]]);
+        lines.push(vec![span![select format!("Items"), STYLE_ITEM, set_screen!(HelpItemsBuilder)]]);
+        lines.push(vec![span![select format!("Recipes"), STYLE_RECIPE, set_screen!(HelpRecipesBuilder)]]);
+        lines.push(vec![span![select format!("Logs"), STYLE_VAR, set_screen!(HelpLogsBuilder)]]);
+
+        let screen = Screen { title: format!("Help"), lines };
+        Ok(screen)
+    }
+}
+pub fn help() -> impl ScreenBuilder {
+    HelpBuilder
+}
+
+pub struct LogBuilder {
+    id: DataLogId
+}
+impl ScreenBuilder for LogBuilder {
+    fn build(&self, gs: &GameState, sb: &SidebarState, cam: &Camera) -> Result<Screen, Error> {
+        let mut lines = Vec::new();
+        lines.push(vec![back_button()]);
         lines.push(vec![]);
         
-        let log = gs.registry.log(&id).unwrap();
+        let log = gs.registry.log(&self.id)?;
         for raw_line in &log.message.lines {
             let mut line = Vec::new();
             for span in raw_line {
@@ -445,32 +530,20 @@ pub fn log(id: DataLogId) -> impl Fn(&SidebarState, &GameState, &Camera) -> Scre
             lines.push(line);
         }
 
-        Screen { title: format!("Data Log '{id}'"), lines }
+        let screen = Screen { title: format!("Data Log '{}'", self.id), lines };
+        Ok(screen)
     }
 }
-
-pub fn help() -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen {
-    move |_,gs,_| {
-        let mut lines = Vec::new();
-        lines.push(vec![data_back()]);
-
-        lines.push(vec![span![select format!("Commands"), STYLE_COMMAND, set_screen!(self::help_commands())]]);
-        lines.push(vec![span![select format!("Instructions"), STYLE_JUMP, set_screen!(self::help_instructions())]]);
-        lines.push(vec![span![select format!("Expressions"), STYLE_WORLD, set_screen!(self::help_expressions())]]);
-        lines.push(vec![span![select format!("Operators"), STYLE_OPERATOR, set_screen!(self::help_operators())]]);
-        lines.push(vec![span![select format!("Items"), STYLE_ITEM, set_screen!(self::help_items())]]);
-        lines.push(vec![span![select format!("Recipes"), STYLE_RECIPE, set_screen!(self::help_recipes())]]);
-        lines.push(vec![span![select format!("Logs"), STYLE_VAR, set_screen!(self::help_logs())]]);
-
-        Screen { title: format!("Help"), lines }
-    }
+pub fn log(id: DataLogId) -> impl ScreenBuilder {
+    LogBuilder{ id }
 }
 
-pub fn globals() -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen {
-    |_,gs,_| {
+pub struct GlobalsBuilder;
+impl ScreenBuilder for GlobalsBuilder {
+    fn build(&self, gs: &GameState, sb: &SidebarState, cam: &Camera) -> Result<Screen, Error> {
         let mut lines = Vec::new();
 
-        lines.push(vec![data_back()]);
+        lines.push(vec![back_button()]);
 
         for stack in &gs.globals.stacks {
             
@@ -491,15 +564,20 @@ pub fn globals() -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen {
             ]);
         }
 
-        Screen { title: format!("Globals"), lines }
+        let screen = Screen { title: format!("Globals"), lines };
+        Ok(screen)
     }
 }
+pub fn globals() -> impl ScreenBuilder {
+    GlobalsBuilder
+}
 
-pub fn routines() -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen {
-    |_,gs,_| {
+pub struct RoutinesBuilder;
+impl ScreenBuilder for RoutinesBuilder {
+    fn build(&self, gs: &GameState, sb: &SidebarState, cam: &Camera) -> Result<Screen, Error> {
         let mut lines = Vec::new();
 
-        lines.push(vec![data_back()]);
+        lines.push(vec![back_button()]);
 
         let mut routines: Vec<&Routine> = gs.routines.values().collect();
         routines.sort_by(|d1, d2| d1.id.cmp(&d2.id));
@@ -525,15 +603,20 @@ pub fn routines() -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen {
             lines.push(vec![ span!(indent, STYLE_JUMP), selectable, span!(entry, STYLE_JUMP) ]);
         }
 
-        Screen { title: format!("Routines"), lines }
+        let screen = Screen { title: format!("Routines"), lines };
+        Ok(screen)
     }
 }
+pub fn routines() -> impl ScreenBuilder {
+    RoutinesBuilder
+}
 
-pub fn drones() -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen {
-    |_,gs,_| {
+pub struct DronesBuilder;
+impl ScreenBuilder for DronesBuilder {
+    fn build(&self, gs: &GameState, sb: &SidebarState, cam: &Camera) -> Result<Screen, Error> {
         let mut lines = Vec::new();
 
-        lines.push(vec![data_back()]);
+        lines.push(vec![back_button()]);
 
         let mut drones: Vec<&Drone> = gs.drones.values().collect();
         drones.sort_by(|d1, d2| d1.id.cmp(&d2.id));
@@ -552,12 +635,17 @@ pub fn drones() -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen {
             lines.push(vec![ span!(indent, STYLE_WORLD), selectable, span!(entry, STYLE_WORLD) ]);
         }
 
-        Screen { title: format!("Drones"), lines }
+        let screen = Screen { title: format!("Drones"), lines };
+        Ok(screen)
     }
 }
+pub fn drones() -> impl ScreenBuilder {
+    DronesBuilder
+}
 
-pub fn data() -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen {
-    |sb, gs, cam| { 
+pub struct DataBuilder;
+impl ScreenBuilder for DataBuilder {
+    fn build(&self, gs: &GameState, sb: &SidebarState, cam: &Camera) -> Result<Screen, Error> {
         let mut lines = Vec::new();
 
         // Coordinate data
@@ -607,7 +695,7 @@ pub fn data() -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen {
             drones.sort();
 
             for id in drones {
-                let drone = gs.get_drone(*id).unwrap();
+                let drone = gs.get_drone(*id)?;
                 let drone_id = *id;
 
                 let indent = format!("- ");
@@ -616,7 +704,8 @@ pub fn data() -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen {
 
                 let selectable = span!(select name, STYLE_WORLD, move |_,gs,sb| {
                     gs.cursor_target = Expr::Position(PositionExpr::Target(Box::new(Expr::Drone(Box::new(Expr::Number(drone_id as i32))))));
-                    sb.set_screen_builder(Box::new(self::drone(drone_id)))
+                    sb.set_screen_builder(Box::new(self::drone(drone_id)));
+                    Ok(())
                 });
 
                 lines.push(vec![ span!(indent, STYLE_WORLD), selectable, span!(entry, STYLE_WORLD) ]);
@@ -655,7 +744,8 @@ pub fn data() -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen {
                 
                 let selectable = span!(select id_str, STYLE_ERROR, move |_,gs,sb| {
                     gs.cursor_target = Expr::Position(PositionExpr::Target(Box::new(Expr::Drone(Box::new(Expr::Number(id as i32))))));
-                    sb.set_screen_builder(Box::new(self::drone(id)))
+                    sb.set_screen_builder(Box::new(self::drone(id)));
+                    Ok(())
                 });
 
                 lines.push(vec![ span!(indent, STYLE_ERROR), selectable, span!(entry, STYLE_ERROR) ]);
@@ -663,6 +753,10 @@ pub fn data() -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen {
             lines.push(vec![]);
         }
 
-        Screen { title: format!("Data"), lines }
+        let screen = Screen { title: format!("Data"), lines };
+        Ok(screen)
     }
+}
+pub fn data() -> impl ScreenBuilder {
+    DataBuilder
 }

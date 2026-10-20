@@ -110,6 +110,25 @@ impl Recipe {
         }
         false
     }
+    pub fn outputs(&self, item: &ItemId) -> bool {
+        for step in &self.steps {
+            match step {
+                RecipeStep::Inputs { result, .. } | 
+                RecipeStep::WithinTime { result, .. } => {
+                    match result {
+                        RecipeStepResult::Outputs(outputs) => {
+                            if outputs.iter().any(|i| i.id == *item) {
+                                return true
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                _ => {}
+            }
+        }
+        false
+    }
 
     pub fn check_start(&self, tools: &Inventory, items: &Inventory) -> bool {
         let Some(first) = self.steps.first() else { 

@@ -7,7 +7,6 @@ pub enum HelpId {
     Command(Keyword),
     Instruction(Keyword),
     Expression(Keyword),
-    Operator(Operator),
     Recipe(RecipeId),
     Item(ItemId),
     Log(DataLogId),

@@ -66,7 +66,7 @@ pub fn game_loop(game_state:&mut GameState, terminal: &mut TerminalInst) -> std:
         }
 
         // Build screen
-        let screen = ui_state.sidebar.build_screen(game_state, &camera);
+        let screen = ui_state.sidebar.build_screen(game_state, &camera).unwrap();
 
         // input handling
         handle_input(
@@ -169,7 +169,7 @@ fn edit_routine_keys(key: KeyEvent, ui: &mut UiState, game_state: &mut GameState
             ui.sidebar.scroll.prev()
         }
         KeyCode::Enter if shift => {
-            ui.sidebar.select(game_state, screen)
+            ui.sidebar.select(game_state, screen).unwrap();
         }
         
         KeyCode::Tab => {
@@ -213,7 +213,7 @@ fn right_side_keys(key: KeyEvent, camera: &mut Camera, ui: &mut UiState, game_st
         }
 
         KeyCode::Enter => {
-            ui.sidebar.select(game_state, screen)
+            ui.sidebar.select(game_state, screen).unwrap();
         }
 
         _ => {}

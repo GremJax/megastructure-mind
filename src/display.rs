@@ -2,7 +2,7 @@ use std::borrow::Cow;
 
 use ratatui::{style::{Color, Style}, text::{Line, Span, Text}, widgets::ScrollbarState};
 
-use crate::{gamestate::GameState, screens, terminal::Camera};
+use crate::{error::Error, gamestate::GameState, screens, terminal::Camera};
 
 pub fn insert_cursor<'a>(line: &mut Vec<Span<'a>>, cursor: usize) {
     let mut remaining = cursor;
@@ -104,33 +104,38 @@ impl<'a> Lines<'a> {
     }
 }
 
-pub type ScreenBuilder = dyn Fn(&SidebarState, &GameState, &Camera) -> Screen;
+pub trait ScreenBuilder {
+    fn build(&self, gs: &GameState, sb: &SidebarState, cam: &Camera) -> Result<Screen, Error>;
+}
 
 pub struct SidebarState {
-    screen: Box<ScreenBuilder>,
+    pub screen: Vec<Box<dyn ScreenBuilder>>,
     pub cursor: usize,
     pub scroll: ScrollbarState,
 }
 impl Default for SidebarState {
     fn default() -> Self {
         Self { 
-            screen: Box::new(screens::data()), 
+            screen: vec![], 
             cursor: 0, 
             scroll: Default::default(),
         }
     }
 }
 impl SidebarState {
-    pub fn set_screen_builder(&mut self, screen: Box<ScreenBuilder>) {
-        self.screen = screen;
+    pub fn set_screen_builder(&mut self, screen: Box<dyn ScreenBuilder>) {
         self.cursor = 0;
+        self.screen.push(screen);
     }
 
-    pub fn build_screen(&self, game_state: &GameState, camera: &Camera) -> Screen {
-        (self.screen)(self, game_state, camera)
+    pub fn build_screen(&self, game_state: &GameState, camera: &Camera) -> Result<Screen, Error> {
+        let Some(builder) = self.screen.last() else {
+            return screens::data().build(game_state, self, camera)
+        };
+        builder.build(game_state, self, camera)
     }
 
-    pub fn select(&mut self, game_state: &mut GameState, screen: &Screen) {
+    pub fn select(&mut self, game_state: &mut GameState, screen: &Screen) -> Result<(), Error> {
         let selectable = screen.selectable_at(self.cursor);
         (selectable.select_fn)(&selectable.content, game_state, self)
     }
@@ -144,7 +149,7 @@ impl SidebarState {
     }
 }
 
-pub type SelectFn = dyn Fn(&String, &mut GameState, &mut SidebarState);
+pub type SelectFn = dyn Fn(&String, &mut GameState, &mut SidebarState) -> Result<(), Error>;
 
 pub struct SelectableSpan {
     pub content: String,

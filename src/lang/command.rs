@@ -182,20 +182,16 @@ pub fn execute(command: Command, game_state:&mut GameState, ui_state:&mut UiStat
             for help in &game_state.known_help {
                 match (help, &kw) {
                     (HelpId::Instruction(h), Token::Keyword(kw)) if *h == *kw => {
-                        ui_state.sidebar.set_screen_builder(Box::new(screens::help_instructions()));
+                        ui_state.sidebar.set_screen_builder(Box::new(screens::HelpInstructionsBuilder));
                         return Ok(format!("Displaying help for instruction '{h:?}'"))
                     }
                     (HelpId::Expression(h), Token::Keyword(kw)) if *h == *kw => {
-                        ui_state.sidebar.set_screen_builder(Box::new(screens::help_expressions()));
+                        ui_state.sidebar.set_screen_builder(Box::new(screens::HelpExpressionsBuilder));
                         return Ok(format!("Displaying help for expression '{h:?}'"))
                     }
                     (HelpId::Command(h), Token::Keyword(kw)) if *h == *kw => {
-                        ui_state.sidebar.set_screen_builder(Box::new(screens::help_commands()));
+                        ui_state.sidebar.set_screen_builder(Box::new(screens::HelpCommandsBuilder));
                         return Ok(format!("Displaying help for command '{h:?}'"))
-                    }
-                    (HelpId::Operator(h), Token::Operator(kw)) if *h == *kw => {
-                        ui_state.sidebar.set_screen_builder(Box::new(screens::help_operators()));
-                        return Ok(format!("Displaying help for operator '{h:?}'"))
                     }
                     _ => {}
                 }
