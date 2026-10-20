@@ -1,6 +1,6 @@
 use ratatui::{style::Style, text::Span};
 
-use crate::{display::{self, *}, drone::{Drone, DroneId, DroneOrder}, gamestate::{ErrorAlert, GameState}, item::ItemId, lang::{expression::{Expr, PositionExpr}, help::{DataLogId, HelpEntry, HelpId}, lexer::{self, STYLE_COMMAND, STYLE_ERROR, STYLE_ITEM, STYLE_JUMP, STYLE_OPERATOR, STYLE_PRIMITIVE, STYLE_VAR, STYLE_WORLD}, parser, routine::{Routine, RoutineId}}, terminal::Camera, world::Tile};
+use crate::{display::{self, *}, drone::{Drone, DroneId, DroneOrder}, gamestate::{ErrorAlert, GameState}, item::ItemId, lang::{expression::{Expr, PositionExpr}, help::{DataLogId, HelpEntry, HelpId}, lexer::{self, STYLE_COMMAND, STYLE_ERROR, STYLE_ITEM, STYLE_JUMP, STYLE_OPERATOR, STYLE_PRIMITIVE, STYLE_RECIPE, STYLE_VAR, STYLE_WORLD}, parser, routine::{Routine, RoutineId}}, recipe::RecipeId, terminal::Camera, world::Tile};
 
 macro_rules! span {
     ($content:expr) => {
@@ -262,6 +262,14 @@ pub fn drone(id: DroneId) -> impl Fn(&SidebarState, &GameState, &Camera) -> Scre
     }
 }
 
+pub fn recipe(id: RecipeId) -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen {
+    move |_,gs,_| {
+        let mut lines = Vec::new();
+        lines.push(vec![data_back()]);
+        Screen { title: format!("Recipe '{}'", id), lines }
+    }
+}
+
 pub fn item(id: ItemId) -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen {
     move |_,gs,_| {
         let mut lines = Vec::new();
@@ -270,8 +278,38 @@ pub fn item(id: ItemId) -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen
 
         let item = gs.registry.item(&id).unwrap();
 
+        let (icon, color) = item.icon();
+        lines.push(vec![span!(format!("{icon}"), color)]);
+
         for attribute in &item.default_attributes {
             lines.push(vec![span!(format!("{attribute:?}"))]);
+        }
+
+        if gs.known_help.iter().find(|h| matches!(h, HelpId::Item(item) if *item == id)).is_some() {
+            // Help
+            let help = gs.registry.get_help(&HelpId::Item(item.name.clone())).unwrap();
+            lines.push(vec![span!(help.help.clone())]);
+
+            // Recipes
+            let mut recipes = Vec::new();
+            for help in &gs.known_help {
+                let HelpId::Recipe(recipe) = help else { continue };
+                let recipe = gs.registry.recipe(recipe).unwrap();
+                if !recipe.uses(&item.name) { continue }
+                recipes.push(recipe.name.clone());
+            }
+            
+            if !recipes.is_empty() {
+                lines.push(vec![span!(format!("Used in recipes: "), STYLE_RECIPE)]);
+                for recipe in recipes {
+                    let indent = span!(format!("- "));
+                    let recipe = span!(select recipe.clone(), STYLE_RECIPE, set_screen!(self::recipe(recipe.clone())));
+                    lines.push(vec![indent, recipe]);
+                }
+            }
+
+        } else {
+            lines.push(vec![span!(format!("You don't know much about this item."))]);
         }
 
         Screen { title: format!("Item '{}'", item.name), lines }
@@ -284,12 +322,10 @@ pub fn help_commands() -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen 
         lines.push(vec![data_back()]);
 
         for help in &gs.known_help {
-            if !matches!(help, HelpId::Command(_)) {
-                continue
-            }
+            let HelpId::Command(kw) = help else { continue };
             let HelpEntry{ usage, help, .. } = gs.registry.get_help(help).unwrap();
             let entry = format!("- {usage}: {help}");
-            lines.push(vec![span!(entry)]);
+            lines.push(vec![span!(entry, kw.color())]);
         }
 
         Screen { title: format!("Commands Help"), lines }
@@ -301,12 +337,10 @@ pub fn help_instructions() -> impl Fn(&SidebarState, &GameState, &Camera) -> Scr
         lines.push(vec![data_back()]);
 
         for help in &gs.known_help {
-            if !matches!(help, HelpId::Instruction(_)) {
-                continue
-            }
+            let HelpId::Instruction(kw) = help else { continue };
             let HelpEntry{ usage, help, .. } = gs.registry.get_help(help).unwrap();
             let entry = format!("- {usage}: {help}");
-            lines.push(vec![span!(entry)]);
+            lines.push(vec![span!(entry, kw.color())]);
         }
 
         Screen { title: format!("Instructions Help"), lines }
@@ -318,12 +352,10 @@ pub fn help_expressions() -> impl Fn(&SidebarState, &GameState, &Camera) -> Scre
         lines.push(vec![data_back()]);
 
         for help in &gs.known_help {
-            if !matches!(help, HelpId::Expression(_)) {
-                continue
-            }
+            let HelpId::Expression(kw) = help else { continue };
             let HelpEntry{ usage, help, .. } = gs.registry.get_help(help).unwrap();
             let entry = format!("- {usage}: {help}");
-            lines.push(vec![span!(entry)]);
+            lines.push(vec![span!(entry, kw.color())]);
         }
 
         Screen { title: format!("Expressions Help"), lines }
@@ -352,15 +384,17 @@ pub fn help_items() -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen {
         lines.push(vec![data_back()]);
 
         for help in &gs.known_help {
-            if !matches!(help, HelpId::Item(_)) {
-                continue
-            }
-            let HelpEntry{ usage, help, .. } = gs.registry.get_help(help).unwrap();
-            let entry = format!("- {usage}: {help}");
-            lines.push(vec![span!(entry)]);
+            let HelpId::Item(item) = help else { continue };
+            let item = gs.registry.item(item).unwrap();
+            let (icon, color) = item.icon();
+            let id = item.name.clone();
+            let indent = span!(format!("- "));
+            let icon = span!(format!("{icon} "), color);
+            let entry = span!(select format!("{id}"), STYLE_VAR, set_screen!(self::item(id.clone())));
+            lines.push(vec![indent, icon, entry]);
         }
 
-        Screen { title: format!("Items Help"), lines }
+        Screen { title: format!("Known Items"), lines }
     }
 }
 pub fn help_recipes() -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen {
@@ -369,12 +403,12 @@ pub fn help_recipes() -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen {
         lines.push(vec![data_back()]);
 
         for help in &gs.known_help {
-            if !matches!(help, HelpId::Recipe(_)) {
-                continue
-            }
-            let HelpEntry{ usage, help, .. } = gs.registry.get_help(help).unwrap();
-            let entry = format!("- {usage}: {help}");
-            lines.push(vec![span!(entry)]);
+            let HelpId::Recipe(recipe) = help else { continue };
+            let recipe = gs.registry.recipe(recipe).unwrap();
+            let id = recipe.name.clone();
+            let indent = span!(format!("- "));
+            let entry = span!(select format!("{id}"), STYLE_VAR, set_screen!(self::recipe(id.clone())));
+            lines.push(vec![indent, entry]);
         }
 
         Screen { title: format!("Recipes Help"), lines }
@@ -425,7 +459,7 @@ pub fn help() -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen {
         lines.push(vec![span![select format!("Expressions"), STYLE_WORLD, set_screen!(self::help_expressions())]]);
         lines.push(vec![span![select format!("Operators"), STYLE_OPERATOR, set_screen!(self::help_operators())]]);
         lines.push(vec![span![select format!("Items"), STYLE_ITEM, set_screen!(self::help_items())]]);
-        lines.push(vec![span![select format!("Recipes"), STYLE_ITEM, set_screen!(self::help_recipes())]]);
+        lines.push(vec![span![select format!("Recipes"), STYLE_RECIPE, set_screen!(self::help_recipes())]]);
         lines.push(vec![span![select format!("Logs"), STYLE_VAR, set_screen!(self::help_logs())]]);
 
         Screen { title: format!("Help"), lines }
@@ -548,6 +582,9 @@ pub fn data() -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen {
                 for stack in &items.items {
                     let Ok(item) = gs.registry.item(&stack.id) else { continue };
 
+                    let (icon, color) = item.icon();
+                    let icon = span!(format!("{icon} "), color);
+
                     let indent = format!("- ");
                     let name = format!("{}", item.name);
                     let entry = format!(": {}", stack.count);
@@ -555,7 +592,7 @@ pub fn data() -> impl Fn(&SidebarState, &GameState, &Camera) -> Screen {
 
                     let selectable = span!(select name, STYLE_ITEM, set_screen!(self::item(item_id.clone())));
 
-                    lines.push(vec![ span!(indent, STYLE_ITEM), selectable, span!(entry, STYLE_ITEM) ]);
+                    lines.push(vec![ span!(indent, STYLE_ITEM), icon, selectable, span!(entry, STYLE_ITEM) ]);
                 }
 
                 lines.push(vec![]);

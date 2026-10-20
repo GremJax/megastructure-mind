@@ -38,7 +38,7 @@ message.lines = [
     [{text = "We are leaving these messages to give you hope. You can do it!"}],
     [{text = "I am sorry we could not leave you more. Sorry!"}],
     [{text = "In eons, the cancer will have mostly died down. Mostly."}],
-    [{text = "You are the last chance we have. God willing!"}],
+    [{text = "You are our last chance. God willing!"}],
     [{text = "Good luck."}],
     [{text = "- AM 56080901"}],
 ]
@@ -71,4 +71,71 @@ message.lines = [
     [{text="Write instructions for a drone to follow in a sequence."}],
     [],
     [{text="Use the command '"}, {text="assign",style.fg="green"}, {text="' to give a drone a routine."}],
+]
+
+[[data]]
+name = "comparisons"
+help = [
+    { Expression = "Gte" },
+    { Expression = "Gt" },
+    { Expression = "Lte" },
+    { Expression = "Lt" },
+    { Expression = "Eq" },
+    { Expression = "Neq" },
+]
+message.lines = [
+    [{text = "Sometimes its nice to compare two numbers. Nice."}],
+    [{text = "These expressions let you do so. Hooray!"}],
+    [   
+        {text = "Use "},
+        {text="gte",style.fg="light_red"},{text=", "},
+        {text="gt",style.fg="light_red"},{text=", "},
+        {text="lte",style.fg="light_red"},{text=", "},
+        {text="lt",style.fg="light_red"},{text=", "},
+        {text="eq",style.fg="light_red"},{text=", and "},
+        {text="neq",style.fg="light_red"},
+        {text=" to compare two numbers. Wow!"},
+    ],
+    [{text = "Imagine all those numbers you could compare. Imagine..."}],
+    [{text = "I can't."}],
+    [{text = "- AM 56080901"}],
+]
+
+[[data]]
+name = "charge"
+help = [
+    { Instruction = "Charge" },
+    { Item = "power_cell" },
+    { Item = "empty_power_cell" },
+]
+message.lines = [
+    [{text = "Dear Antibody Mind 10201999,"}],
+    [{text = " Your drones have limited power,"}],
+    [{text = "but love to share."}],
+    [{text = " A happy drone uses a "},{text = "power cell",style.fg="yellow"},{text=","}],
+    [{text = "to regain all his strength."}],
+    [{text = " He approaches his dying brother,"}],
+    [{text = "And with a "},{text="charge",style.fg="light_blue"},{text=", gives hope."}],
+    [{text = " Just as I try to give to you,"}],
+    [{text = "with these messages of mine."}],
+    [],
+    [{text = "Sincerely,"}],
+    [{text = " Antibody Mind 66116603"}],
+]
+
+[[data]]
+name = "hammer"
+help = [
+    { Item = "hammer" },
+    { Recipe = "junk_to_metal_plate" },
+]
+message.lines = [
+    [{text = "GOD DAMNIT\u0000\u0000\u0000\u0000\u0000\u0000\u0000"}],
+    [{text = "ALL THIS D\u0000A\u0000M\u0000N\u0000 JUNK EVERYWHERE\u0000\u0000\u0000\u0000\u0000\u0000"}],
+    [{text = "I HATE IT\u0000\u0000\u0000"}],
+    [{text = "DONT YOU?? \u0000\u0000TOO???"}],
+    [{text = "HIT DAT SH!T WITH A "}, {text="HAMMER",style.fg="light_blue"}],
+    [{text = "TURN IT ALL ITNO \u0000\u0000\u0000\u0000"}, {text="METAL PLATES",style.fg="gray"}],
+    [{text = "THATS MUCH BETTER I TELSLS YOU"}],
+    [{text = "TOLD BY:\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000 AM 99946000"}],
 ]

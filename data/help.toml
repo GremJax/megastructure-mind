@@ -65,7 +65,7 @@ help = "Pick up the given item, if present"
 
 [[data]]
 id = { Command = "New" }
-usage = "new <routine>"
+usage = "new routine"
 help = "Creates and edits a new routine"
 
 [[data]]
@@ -77,3 +77,133 @@ help = "Gives the given drone the given routine"
 id = { Expression = "Routine" }
 usage = "routine|rtn <id>"
 help = "The routine with the given id"
+
+[[data]]
+id = { Expression = "Item" }
+usage = "item <name>"
+help = "The item with the given name"
+
+[[data]]
+id = { Expression = "Label" }
+usage = "label <label>"
+help = "The line with the given label"
+
+[[data]]
+id = { Expression = "Line" }
+usage = "line <num>"
+help = "The line at the given number"
+
+[[data]]
+id = { Instruction = "Jump" }
+usage = "jump <dest>"
+help = "Jumps to the instruction at the given line, label, or routine"
+
+[[data]]
+id = { Instruction = "If" }
+usage = "if <condition>"
+help = "Skips the next line if the evaluated condition is false"
+
+[[data]]
+id = { Instruction = "Do" }
+usage = "do <inst>"
+help = "Does the given instruction expression"
+
+[[data]]
+id = { Expression = "Inst" }
+usage = "inst <inst>"
+help = "An instruction as an expression"
+
+[[data]]
+id = { Expression = "Expr" }
+usage = "expr <expr>"
+help = "A lazily evalutated expression"
+
+[[data]]
+id = { Command = "Eval" }
+usage = "eval <expr>"
+help = "Evaluates and prints the given expression"
+
+[[data]]
+id = { Expression = "Gte" }
+usage = "gte <a> <b>"
+help = "True if a >= b"
+
+[[data]]
+id = { Expression = "Gt" }
+usage = "gt <a> <b>"
+help = "True if a > b"
+
+[[data]]
+id = { Expression = "Lte" }
+usage = "lte <a> <b>"
+help = "True if a <= b"
+
+[[data]]
+id = { Expression = "Lt" }
+usage = "lt <a> <b>"
+help = "True if a < b"
+
+[[data]]
+id = { Expression = "Eq" }
+usage = "eq <a> <b>"
+help = "True if a == b"
+
+[[data]]
+id = { Expression = "Neq" }
+usage = "neq <a> <b>"
+help = "True if a != b"
+
+[[data]]
+id = { Expression = "Add" }
+usage = "add <a> <b>"
+help = "Equal to a + b"
+
+[[data]]
+id = { Expression = "Sub" }
+usage = "sub <a> <b>"
+help = "Equal to a - b"
+
+[[data]]
+id = { Expression = "Mul" }
+usage = "mul <a> <b>"
+help = "Equal to a * b"
+
+[[data]]
+id = { Expression = "Div" }
+usage = "div <a> <b>"
+help = "Equal to a / b"
+
+[[data]]
+id = { Expression = "Mod" }
+usage = "mod <a> <b>"
+help = "Equal to a % b"
+
+[[data]]
+id = { Expression = "Neg" }
+usage = "neg <x>"
+help = "Equal to -x"
+
+[[data]]
+id = { Expression = "And" }
+usage = "and <a> <b>"
+help = "Equal to a && b"
+
+[[data]]
+id = { Expression = "Or" }
+usage = "or <a> <b>"
+help = "Equal to a || b"
+
+[[data]]
+id = { Expression = "Not" }
+usage = "not <x>"
+help = "Equal to !x"
+
+[[data]]
+id = { Item = "junk" }
+usage = ""
+help = "Useless metal scrap, bits of rubber, and general detritus."
+
+[[data]]
+id = { Item = "metal_plate" }
+usage = ""
+help = "A useable metal sheet. Durable and pliable."

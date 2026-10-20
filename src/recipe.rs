@@ -90,6 +90,27 @@ pub struct Recipe {
     pub fail_result: Option<RecipeOutput>,
 }
 impl Recipe {
+    pub fn uses(&self, item: &ItemId) -> bool {
+        for step in &self.steps {
+            match step {
+                RecipeStep::Inputs { inputs, .. } | 
+                RecipeStep::WithinTime { inputs, .. } => {
+                    for input in inputs {
+                        let found = match input {
+                            RecipeInput::Item { id, .. } => id == item,
+                            RecipeInput::Tool { id } => id == item,
+                        };
+                        if found { 
+                            return true 
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        false
+    }
+
     pub fn check_start(&self, tools: &Inventory, items: &Inventory) -> bool {
         let Some(first) = self.steps.first() else { 
             return false 

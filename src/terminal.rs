@@ -476,7 +476,7 @@ fn get_symbol(game_state: &GameState, position: &Position) -> (char, Style) {
     // Item
     if game_state.world.chunks.items.contains_key(position) {
         let inv = game_state.world.chunks.items.get(position).unwrap();
-        return inv.ground_icon(&game_state.registry);
+        return inv.icon(&game_state.registry);
     }
 
     // Tile

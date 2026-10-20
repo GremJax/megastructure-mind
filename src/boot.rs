@@ -393,6 +393,47 @@ fn new_state(config: &NewGameConfig) -> Result<GameState<'_>, Error> {
             ]
         }
     );
+    
+    game_state.put_item_on_ground(
+        &pos!(13,14), 
+        &ItemStack{
+            id: "data_log".into(), 
+            count:1,
+            attributes: vec![
+                ItemAttributeInstance::DataLog("routine_editing".into())
+            ]
+        }
+    );
+    game_state.put_item_on_ground(
+        &pos!(14,14), 
+        &ItemStack{
+            id: "data_log".into(), 
+            count:1,
+            attributes: vec![
+                ItemAttributeInstance::DataLog("comparisons".into())
+            ]
+        }
+    );
+    game_state.put_item_on_ground(
+        &pos!(12,14), 
+        &ItemStack{
+            id: "data_log".into(), 
+            count:1,
+            attributes: vec![
+                ItemAttributeInstance::DataLog("charge".into())
+            ]
+        }
+    );
+    game_state.put_item_on_ground(
+        &pos!(12,12), 
+        &ItemStack{
+            id: "data_log".into(), 
+            count:1,
+            attributes: vec![
+                ItemAttributeInstance::DataLog("hammer".into())
+            ]
+        }
+    );
 
     game_state.known_help.extend([
         HelpId::Command(Keyword::Help),
@@ -405,6 +446,8 @@ fn new_state(config: &NewGameConfig) -> Result<GameState<'_>, Error> {
         HelpId::Instruction(Keyword::PickUp),
         HelpId::Instruction(Keyword::Drop),
         HelpId::Instruction(Keyword::Use),
+        HelpId::Item("junk".into()),
+        HelpId::Item("metal_plate".into()),
     ]);
 
     // let cancer_routine = game_state.generate_cancer_routine(&mut SmallRng::seed_from_u64(seed));

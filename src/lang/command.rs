@@ -49,6 +49,7 @@ pub fn execute(command: Command, game_state:&mut GameState, ui_state:&mut UiStat
         camera: Some(camera),
         origin: Some(&origin),
         drone: None,
+        routine: None,
         variables,
     };
     
@@ -181,7 +182,7 @@ pub fn execute(command: Command, game_state:&mut GameState, ui_state:&mut UiStat
             for help in &game_state.known_help {
                 match (help, &kw) {
                     (HelpId::Instruction(h), Token::Keyword(kw)) if *h == *kw => {
-                        ui_state.sidebar.set_screen_builder(Box::new(screens::help_commands()));
+                        ui_state.sidebar.set_screen_builder(Box::new(screens::help_instructions()));
                         return Ok(format!("Displaying help for instruction '{h:?}'"))
                     }
                     (HelpId::Expression(h), Token::Keyword(kw)) if *h == *kw => {
@@ -189,7 +190,7 @@ pub fn execute(command: Command, game_state:&mut GameState, ui_state:&mut UiStat
                         return Ok(format!("Displaying help for expression '{h:?}'"))
                     }
                     (HelpId::Command(h), Token::Keyword(kw)) if *h == *kw => {
-                        ui_state.sidebar.set_screen_builder(Box::new(screens::help_instructions()));
+                        ui_state.sidebar.set_screen_builder(Box::new(screens::help_commands()));
                         return Ok(format!("Displaying help for command '{h:?}'"))
                     }
                     (HelpId::Operator(h), Token::Operator(kw)) if *h == *kw => {
@@ -200,7 +201,7 @@ pub fn execute(command: Command, game_state:&mut GameState, ui_state:&mut UiStat
                 }
             }
             ui_state.sidebar.set_screen_builder(Box::new(screens::help()));
-            format!("Input is unknown; navigate help menu with arrow keys")
+            format!("Unknown input; navigate help menu with arrow keys")
         }
     };
     Ok(res)

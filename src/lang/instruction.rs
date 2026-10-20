@@ -79,6 +79,7 @@ impl GameState<'_> {
             camera: Some(camera),
             origin: Some(&drone.pos.clone()),
             drone: Some(id),
+            routine: drone.routine().ok(),
             variables: drone.variables.clone(),
         };
 
@@ -129,12 +130,10 @@ impl GameState<'_> {
     pub fn jump_drone(&mut self, id: DroneId, dest: JumpDest) -> Result<(), Error> {
         let drone = self.get_drone_mut(id)?;
         match dest {
-            JumpDest::Line(line) => {
-                let routine = drone.routine()?;
+            JumpDest::Line(line, routine) => {
                 drone.order = DroneOrder::Routine{ routine, line };
             },
-            JumpDest::Label(label) => {
-                let routine = drone.routine()?;
+            JumpDest::Label(label, routine) => {
                 let line = self.get_routine(routine)?.line_of(label)?;
                 let drone = self.get_drone_mut(id)?;
                 drone.order = DroneOrder::Routine{ routine, line };

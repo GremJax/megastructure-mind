@@ -59,8 +59,8 @@ add "jump var ret"
 finish
 name routine 3 ack
 
-new routine
 name routine 4 find_room
+new routine
 add "# Width"
 add "set room_x 1"
 add "turn east"
@@ -68,7 +68,7 @@ add "label x_loop"
 add "move toward east 1"
 add "if wall"
 add "jump label y_loop"
-add "set room_x 1 add var room_x 1"
+add "set room_x add var room_x 1"
 add "jump label x_loop"
 add ""
 add "# Height"
@@ -78,12 +78,12 @@ add "label y_loop"
 add "move toward south 1"
 add "if wall"
 add "halt"
-add "set room_y 1 add var room_y 1"
+add "set room_y add var room_y 1"
 add "jump label y_loop"
 finish
 
-new routine
 name routine 5 gather
+new routine
 add "set my_y 0"
 add "label y_loop"
 add "set my_x 0"

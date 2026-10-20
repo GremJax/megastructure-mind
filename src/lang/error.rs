@@ -20,12 +20,12 @@ impl Display for ParseError {
         match self {
             Empty => write!(f, "Awaiting input..."),
             InvalidType(got, expected) => write!(f, "'{got}' can never be type: {expected}"),
-            UnexpectedInstruction(got) => write!(f, "Unexpected instruction: {got}"),
-            UnexpectedExpression(got) => write!(f, "Unexpected expression: {got}"),
-            UnexpectedCommand(got) => write!(f, "Unexpected command: {got}"),
-            UnexpectedLabel(got) => write!(f, "Unexpected label: {got}"),
-            Eof(expected) => write!(f, "No more tokens while parsing {expected}"),
-            ExtraTokens(got) => write!(f, "Unexpected extra tokens: {got:?}"),
+            UnexpectedInstruction(got) => write!(f, "'{got}' is not an instruction"),
+            UnexpectedExpression(got) => write!(f, "'{got}' is not an expression"),
+            UnexpectedCommand(got) => write!(f, "'{got}' is not a command"),
+            UnexpectedLabel(got) => write!(f, "'{got}' is not a label"),
+            Eof(expected) => write!(f, "Missing '{expected}'"),
+            ExtraTokens(got) => write!(f, "Leftover tokens: '{got:?}'"),
             Menu => write!(f, "Can not evaluate in boot menu")
         }
     }
@@ -75,6 +75,7 @@ pub enum ContextError {
     Drone, 
     Camera,
     Origin,
+    Routine,
 }
 impl Display for ContextError {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
@@ -83,6 +84,7 @@ impl Display for ContextError {
             Drone => write!(f, "No source drone"),
             Camera => write!(f, "No source camera"),
             Origin => write!(f, "No source position"),
+            Routine => write!(f, "No source routine"),
         }
     }
 }

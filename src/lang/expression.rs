@@ -2,7 +2,7 @@ use std::fmt::Display;
 
 use serde::{Serialize, Deserialize};
 
-use crate::{drone::{Direction, DroneId, Rotation, SignalId}, gamestate::GameState, item::ResolvedItem, lang::{error::{ContextError, ParseError, RuntimeError}, instruction::Instruction, lexer::Operator, routine::JumpDest, variable::{self, VarMemory, Variable}}, terminal::Camera, world::{Position, Tile}};
+use crate::{drone::{Direction, DroneId, Rotation, SignalId}, gamestate::GameState, item::ResolvedItem, lang::{error::{ContextError, ParseError, RuntimeError}, instruction::Instruction, lexer::Operator, routine::{JumpDest, RoutineId}, variable::{self, VarMemory, Variable}}, terminal::Camera, world::{Position, Tile}};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum DirectionExpr {
@@ -246,6 +246,7 @@ pub struct EvalContext<'a> {
     pub camera: Option<&'a Camera>,
     pub origin: Option<&'a Position>,
     pub drone: Option<DroneId>,
+    pub routine: Option<RoutineId>,
     pub variables: VarMemory,
 }
 impl<'a> EvalContext<'a> {
@@ -257,6 +258,9 @@ impl<'a> EvalContext<'a> {
     }
     pub fn drone(&self) -> Result<DroneId, RuntimeError> {
         self.drone.ok_or(RuntimeError::Context(ContextError::Drone))
+    }
+    pub fn routine(&self) -> Result<RoutineId, RuntimeError> {
+        self.routine.ok_or(RuntimeError::Context(ContextError::Routine))
     }
 }
 
@@ -444,8 +448,8 @@ impl GameState<'_> {
                 value.clone()
             }
 
-            Line(expr) => EvalExpr::JumpDest(JumpDest::Line(Expect::<i32>::expect(self.eval_expr(*expr, context)?)? as usize)),
-            Label(expr) => EvalExpr::JumpDest(JumpDest::Label(self.eval_expr(*expr, context)?.expect()?)),
+            Line(expr) => EvalExpr::JumpDest(JumpDest::Line(Expect::<i32>::expect(self.eval_expr(*expr, context)?)? as usize, context.routine()?)),
+            Label(expr) => EvalExpr::JumpDest(JumpDest::Label(self.eval_expr(*expr, context)?.expect()?, context.routine()?)),
             Routine(expr, line_expr) => {
                 let rtn = Expect::<i32>::expect(self.eval_expr(*expr, context)?)? as usize;
                 let ln = if let Some(expr) = line_expr {

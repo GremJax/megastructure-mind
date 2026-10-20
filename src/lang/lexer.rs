@@ -121,6 +121,7 @@ pub const STYLE_PRIMITIVE: Style = Style::new().blue();
 pub const STYLE_OPERATOR: Style = Style::new().light_red();
 pub const STYLE_SIGNAL: Style = Style::new().light_cyan();
 pub const STYLE_ITEM: Style = Style::new().light_magenta();
+pub const STYLE_RECIPE: Style = Style::new().light_magenta();
 pub const STYLE_WORLD: Style = Style::new().light_blue();
 pub const STYLE_ERROR: Style = Style::new().red();
 pub const STYLE_COMMAND: Style = Style::new().light_green();

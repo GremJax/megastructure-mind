@@ -61,7 +61,7 @@ pub enum ItemAttribute {
         range: u32,
         charge: u32,
     },
-    Charge(u32),
+    PowerCell(u32),
 }
 
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
@@ -133,38 +133,13 @@ impl Inventory {
         }
     }
 
-    pub fn highest_rarity(&self, registry: &Registry) -> u8 {
-        self.items.iter()
-            .map(|i|&i.id)
-            .map(|i| registry.item(i).unwrap().rarity)
-            .max()
-            .unwrap_or(0)
-    }
-
-    pub fn highest_color(&self, registry: &Registry) -> Color {
+    pub fn icon(&self, registry: &Registry) -> (char, Style) {
         self.items.iter()
             .map(|i| &i.id)
-            .map(|i| {
-                let item = registry.item(i).unwrap();
-                (&item.name, item.color)
-            }).max_by(|(n1, _), (n2, _)| n1.cmp(n2))
-            .map(|(_,c)|c)
-            .unwrap_or(Color::Gray)
-    }
-
-    pub fn ground_icon(&self, registry: &Registry) -> (char, Style) {
-        let rarity = self.highest_rarity(registry);
-        let color = self.highest_color(registry);
-
-        let icon = if rarity >= 2 {
-            '$'
-        } else if rarity >= 1 {
-            '%'
-        } else {
-            '჻'
-        };
-
-        (icon, Style::default().fg(color))
+            .map(|i| registry.item(i).unwrap())
+            .max_by(|a,b| a.rarity.cmp(&b.rarity))
+            .map(|c| c.icon())
+            .unwrap_or((DEFAULT_ICON, Style::default().fg(DEFAULT_COLOR)))
     }
 }
 
@@ -208,9 +183,21 @@ pub struct Item {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub default_attributes: Vec<ItemAttribute>,
 }
+impl Item {
+    pub fn icon(&self) -> (char, Style) {
+        let icon = match self.rarity {
+            0 => DEFAULT_ICON,
+            1 => '%',
+            _ => '$'
+        };
+        (icon, Style::default().fg(self.color))
+    }
+}
 
 const DEFAULT_RARITY: u8 = 0;
 const DEFAULT_STACK_SIZE: u32 = 128;
+const DEFAULT_ICON: char = '჻';
+const DEFAULT_COLOR: Color = Color::DarkGray;
 
 pub fn is_default_stack_size(size: &u32) -> bool {
     *size == DEFAULT_STACK_SIZE
@@ -219,7 +206,7 @@ pub fn is_default_rarity(rarity: &u8) -> bool {
     *rarity == DEFAULT_RARITY
 }
 pub fn is_default_color(color: &Color) -> bool {
-    *color == Color::DarkGray
+    *color == DEFAULT_COLOR
 }
 
 impl Default for Item {
@@ -284,6 +271,12 @@ impl GameState<'_> {
                     inv.add(&context.item_stack);
                     let drone = self.get_drone_mut(context.drone_id)?;
                     drone.battery -= charge;
+                }
+                ItemAttribute::PowerCell(charge) => {
+                    let charge = context.item_stack.count * charge;
+                    let drone = self.get_drone_mut(context.drone_id)?;
+                    drone.battery += charge;
+                    drone.held_item = Some(ItemStack{id:"empty_power_cell".into(), ..context.item_stack.clone()});
                 }
                 _ => todo!()
             }

@@ -44,7 +44,7 @@ pub fn parse_expr(tokens: &mut Tokens, expected: &'static str) -> Result<Expr, P
         )),
         Token::Keyword(Keyword::Routine) => {
             let rtn = parse_expr(tokens, "routine id")?.expect_kind(ExprKind::Number)?;
-            let line = if let Some(Token::Keyword(Keyword::Line)) = tokens.next() {
+            let line = if let Some(Token::Keyword(Keyword::Line)) = tokens.peek() {
                 // Get line
                 tokens.next();
                 Some(Box::new(parse_expr(tokens, "line number")?.expect_kind(ExprKind::Number)?))
