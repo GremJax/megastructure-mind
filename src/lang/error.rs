@@ -40,6 +40,7 @@ pub enum RuntimeError {
     InvalidUnOp(EvalExpr, Operator),
     InvalidBinOp(EvalExpr, Operator, EvalExpr),
     NoSuchVariable(String),
+    ExpectedUnsigned(i32),
     DivideByZero,
     Throw(String),
 }
@@ -53,6 +54,7 @@ impl Display for RuntimeError {
             InvalidUnOp(expr, op) => write!(f, "Operator '{op:?}' can not execute on '{expr:?}'"),
             InvalidBinOp(lhs, op, rhs) => write!(f, "Operator '{op:?}' can not execute on '{lhs:?}' and '{rhs:?}'"),
             NoSuchVariable(var) => write!(f, "Variable not found: {var}"),
+            ExpectedUnsigned(num) => write!(f, "Got '{num}' where an unsigned number was expected"),
             DivideByZero => write!(f, "Attempted to divide by 0"),
             Throw(e) => write!(f, "Threw: {e}"),
         }
@@ -78,6 +80,7 @@ pub enum ContextError {
     Camera,
     Origin,
     Routine,
+    Arg(usize),
 }
 impl Display for ContextError {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
@@ -87,6 +90,7 @@ impl Display for ContextError {
             Camera => write!(f, "No source camera"),
             Origin => write!(f, "No source position"),
             Routine => write!(f, "No source routine"),
+            Arg(idx) => write!(f, "No arg {idx}"),
         }
     }
 }

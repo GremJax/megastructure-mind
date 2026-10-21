@@ -127,7 +127,7 @@ pub const STYLE_ERROR: Style = Style::new().red();
 pub const STYLE_COMMAND: Style = Style::new().light_green();
 pub const STYLE_WHITESPACE: Style = Style::new().dark_gray();
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Token {
     Number(i32),
     Keyword(Keyword),
@@ -187,10 +187,12 @@ pub enum Keyword {
     Any, None,
     Name, Myself, Of,
     Wall,
-    
+
     // Variables
     Var, Rawvar, Global,
     Set, Push, Pop, Free,
+    Macro, Arg,
+    MakeMacro,
 
     // Control flow
     NoOp, Halt, Throw,
@@ -222,13 +224,10 @@ pub enum Keyword {
     Add, Sub, Mul, Div, Mod, Neg,
     Gt, Gte, Lt, Lte, Eq, Neq, 
     And, Or, Not,
-    
-    // Other
-    Help,
 
     // Command
     Order, Assign,
-    Eval, 
+    Eval, Help,
     New, Edit, Finish,
     Remove, Replace, Insert,
     Pause, Unpause, Cam,
@@ -259,6 +258,9 @@ impl Keyword {
             "push" => Push,
             "pop" => Pop,
             "free" => Free,
+            
+            "macro" => Macro,
+            "arg" => Arg,
 
             "wait" => Wait,
             "until" => Until,
@@ -340,6 +342,8 @@ impl Keyword {
             "cursor" => Cursor,
             "cam" | "camera" => Cam,
 
+            "macro" => Macro,
+            "makemacro" => MakeMacro,
             "order" => Order,
             "assign" => Assign,
             "load" => Load,
@@ -387,7 +391,7 @@ impl Keyword {
             Cam | Cursor => STYLE_COMMAND,
             Order | Assign | Eval | Pause | Unpause => STYLE_COMMAND,
             New | Edit | Finish | Remove | Insert | Replace => STYLE_COMMAND,
-            Start | Load | Config | Save => STYLE_COMMAND,
+            Start | Load | Config | Save | Macro | Arg => STYLE_COMMAND,
             Add|Sub|Mul|Div|Mod|Neg|Lt|Lte|Gt|Gte|Eq|Neq|And|Or|Not => STYLE_OPERATOR,
             _ => Style::new()
         }

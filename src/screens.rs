@@ -575,6 +575,35 @@ pub fn globals() -> impl ScreenBuilder {
     GlobalsBuilder
 }
 
+
+pub struct MacrosBuilder;
+impl ScreenBuilder for MacrosBuilder {
+    fn build(&self, gs: &GameState, sb: &SidebarState, cam: &Camera) -> Result<Screen, Error> {
+        let mut lines = Vec::new();
+
+        lines.push(vec![back_button()]);
+
+        for (name, cmd) in &gs.macros {
+
+            let indent = format!("- ");
+            let colon = format!(": ");
+
+            //let editable_name = span!(edit name, STYLE_VAR, STYLE_VAR.reversed(), );
+            //let value_editable = span!(edit value, STYLE_COMMAND, STYLE_COMMAND.reversed(), );
+
+            lines.push(vec![ 
+                span!(indent, STYLE_VAR), 
+                span!(format!("{name}"), STYLE_VAR), 
+                span!(colon, STYLE_VAR), 
+                span!(format!("{cmd}"), STYLE_PRIMITIVE) 
+            ]);
+        }
+
+        let screen = Screen { title: format!("Globals"), lines };
+        Ok(screen)
+    }
+}
+
 pub struct RoutinesBuilder;
 impl ScreenBuilder for RoutinesBuilder {
     fn build(&self, gs: &GameState, sb: &SidebarState, cam: &Camera) -> Result<Screen, Error> {
@@ -720,6 +749,13 @@ impl ScreenBuilder for DataBuilder {
         if !gs.globals.stacks.is_empty() {
             lines.push(vec![ 
                 span!(select format!("Globals"), STYLE_VAR, set_screen!(globals()))
+            ]);
+            lines.push(vec![]);
+        }
+        
+        if !gs.macros.is_empty() {
+            lines.push(vec![ 
+                span!(select format!("Macros"), STYLE_COMMAND, set_screen!(MacrosBuilder))
             ]);
             lines.push(vec![]);
         }

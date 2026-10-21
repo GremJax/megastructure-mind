@@ -104,6 +104,7 @@ pub enum LookupError {
     NoSuchGroup(DroneGroupId),
     NoSuchLabel(String),
     NoSuchGlobal(String),
+    NoSuchMacro(String),
 }
 impl std::fmt::Display for LookupError {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
@@ -114,6 +115,7 @@ impl std::fmt::Display for LookupError {
             NoSuchGroup(id) => write!(f, "Group '{id}' does not exist"),
             NoSuchLabel(label) => write!(f, "Label '{label}' does not exist"),
             NoSuchGlobal(var) =>write!(f, "Global '{var}' does not exist"),
+            NoSuchMacro(var) =>write!(f, "Macro '{var}' does not exist"),
         }
     }
 }

@@ -5,7 +5,7 @@ use ratatui_textarea::TextArea;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    drone::{Drone, DroneGroup, DroneGroupId, DroneId, DroneOrder, FLAG_PAUSED, SignalId}, error::{Error, LookupError}, event::{Event, EventKind}, item::{Inventory, Item, ItemId, ItemStack}, lang::{expression::{EvalExpr, Expr, PositionExpr}, help::{DataLogEntry, DataLogId, HelpEntry, HelpId}, routine::{Routine, RoutineId}, variable::VarMemory}, pos, recipe::{Recipe, RecipeId}, serialize::{map_as_values, map_as_vec}, terminal::{Camera, UiState}, world::{self, ChunkPos, Position, Tile, World},
+    drone::{Drone, DroneGroup, DroneGroupId, DroneId, DroneOrder, FLAG_PAUSED, SignalId}, error::{Error, LookupError}, event::{Event, EventKind}, item::{Inventory, Item, ItemId, ItemStack}, lang::{command::Command, expression::{EvalExpr, Expr, PositionExpr}, help::{DataLogEntry, DataLogId, HelpEntry, HelpId}, routine::{Routine, RoutineId}, variable::VarMemory}, pos, recipe::{Recipe, RecipeId}, serialize::{map_as_values, map_as_vec}, terminal::{Camera, UiState}, world::{self, ChunkPos, Position, Tile, World},
 };
 
 #[derive(Debug, Clone)]
@@ -100,6 +100,7 @@ pub struct GameState<'a> {
     pub edit_routine_lines: TextArea<'a>,
 
     pub globals: VarMemory,
+    pub macros: Vec<(String, Command)>,
     pub known_help: Vec<HelpId>,
     
     #[serde(skip)]

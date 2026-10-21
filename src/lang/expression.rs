@@ -62,6 +62,8 @@ pub enum Expr {
     Any,
     #[default] None,
     Variable(Box<Variable>),
+    Arg(Box<Expr>),
+    Macro(Box<Variable>, Vec<Expr>),
 
     // Control flow
     Line(Box<Expr>),
@@ -93,6 +95,7 @@ impl Display for Expr {
             Expr::Any => write!(f, "any"),
             Expr::None => write!(f, "none"),
             Expr::Wall => write!(f, "wall"),
+            Expr::Arg(idx) => write!(f, "arg {idx}"),
             Expr::Variable(var) => write!(f, "{var}"),
             Expr::Line(expr) => write!(f, "line {expr}"),
             Expr::Label(expr) => write!(f, "label {expr}"),
@@ -102,6 +105,13 @@ impl Display for Expr {
             Expr::Drone(v) => write!(f, "drone {v}"),
             Expr::Expr(v) => write!(f, "expr {v}"),
             Expr::Instruction(v) => write!(f, "inst {v}"),
+            Expr::Macro(var, args) => {
+                let mut str = format!("macro {var}");
+                for arg in args {
+                    str += &format!(" {arg}");
+                }
+                write!(f, "{str}")
+            }
         }
     }
 }
@@ -144,6 +154,8 @@ impl Expr {
             (Expr::BinOp(_, op, _), kind) => op.can_be(kind),
 
             (Expr::Variable(_), _) => true,
+            (Expr::Macro(_,_), _) => true,
+            (Expr::Arg(_), _) => true,
 
             (Expr::Line(_), ExprKind::JumpDest) => true, 
             (Expr::Label(_), ExprKind::JumpDest) => true,
@@ -184,6 +196,35 @@ pub enum EvalExpr {
     JumpDest(JumpDest),
     Drone(DroneId),
     Item(ResolvedItem),
+}
+impl EvalExpr {
+    pub fn to_expr(self) -> Expr {
+        match self {
+            EvalExpr::None => Expr::None,
+            EvalExpr::Any => Expr::Any,
+            EvalExpr::Bool(v) => Expr::Bool(v),
+            EvalExpr::Number(v) => Expr::Number(v),
+            EvalExpr::String(v) => Expr::String(v),
+            EvalExpr::Expr(expr) => Expr::Expr(Box::new(expr)),
+            EvalExpr::Instruction(inst) => Expr::Instruction(Box::new(inst)),
+            EvalExpr::Position(pos) => Expr::Position(PositionExpr::Coord(pos)),
+            EvalExpr::Direction(dir) => Expr::Direction(DirectionExpr::World(dir)),
+            EvalExpr::JumpDest(dest) => {
+                match dest {
+                    JumpDest::Line(line, rtn) => todo!(),
+                    JumpDest::Label(label, rtn) => todo!(),
+                    JumpDest::Routine(rtn, line) => todo!(),
+                }
+            },
+            EvalExpr::Drone(v) => Expr::Drone(Box::new(Expr::Number(v as i32))),
+            EvalExpr::Item(v) => {
+                match v.id {
+                    Some(id) => Expr::Item(Box::new(Expr::String(id))),
+                    None => Expr::Any,
+                }
+            },
+        }
+    }
 }
 impl Display for EvalExpr {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -250,6 +291,7 @@ pub struct EvalContext<'a> {
     pub drone: Option<DroneId>,
     pub routine: Option<RoutineId>,
     pub variables: VarMemory,
+    pub args: Vec<EvalExpr>,
 }
 impl<'a> EvalContext<'a> {
     pub fn camera(&self) -> Result<&Camera, RuntimeError> {
@@ -263,6 +305,9 @@ impl<'a> EvalContext<'a> {
     }
     pub fn routine(&self) -> Result<RoutineId, RuntimeError> {
         self.routine.ok_or(RuntimeError::Context(ContextError::Routine))
+    }
+    pub fn arg(&self, idx: usize) -> Result<&EvalExpr, RuntimeError> {
+        self.args.get(idx).ok_or(RuntimeError::Context(ContextError::Arg(idx)))
     }
 }
 
@@ -445,6 +490,36 @@ impl GameState<'_> {
 
             Any => EvalExpr::Any,
             None => EvalExpr::None,
+
+            Arg(idx) => {
+                let idx: i32 = self.eval_expr(*idx, context)?.expect()?;
+                if idx < 0 {
+                    return Err(RuntimeError::ExpectedUnsigned(idx));
+                }
+                let value = context.arg(idx as usize)?;
+                value.clone()
+            }
+            Macro(var, args) => {
+                let (is_global, var) = match *var {
+                    variable::Variable::Global(expr) => (true, self.eval_expr(expr, context)?.expect()?),
+                    variable::Variable::Local(expr) => (false, self.eval_expr(expr, context)?.expect()?),
+                };
+                let var = if is_global {
+                    self.globals.get(&var).ok_or(RuntimeError::NoSuchVariable(var))?
+                } else {
+                    context.variables.get(&var).ok_or(RuntimeError::NoSuchVariable(var))?
+                };
+                let var = var.clone().to_expr();
+
+                let mut eval_args = Vec::new();
+                for arg in args {
+                    let eval = self.eval_expr_raw(arg, context)?;
+                    eval_args.push(eval);
+                }
+
+                let context = EvalContext{ args:eval_args, ..context.clone() };
+                self.eval_expr(var, &context)?
+            }
 
             Variable(var) => {
                 let (is_global, var) = match *var {

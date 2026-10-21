@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::{drone::{Drone, DroneId, DroneOrder, SignalId}, error::Error, gamestate::GameState, item::{ItemStack, ItemUseContext, ResolvedItem}, lang::{error::RuntimeError, expression::{EvalContext, Expect, Expr}, routine::{JumpDest, RoutineId, RoutineLine}}, pos, world::{Position, Tile}};
+use crate::{drone::{Drone, DroneId, DroneOrder, SignalId}, error::Error, gamestate::GameState, item::{ItemStack, ItemUseContext, ResolvedItem}, lang::{error::RuntimeError, expression::{EvalContext, Expect, Expr}, routine::{JumpDest, RoutineId, RoutineLine}, variable::{self, Variable}}, pos, world::{Position, Tile}};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Instruction {
@@ -11,6 +11,7 @@ pub enum Instruction {
     If{cond: Expr},
 
     Do{inst: Expr},
+    Macro{var: Variable, args:Vec<Expr>},
 
     Set{var: Expr, value: Expr},
     Push{var: Expr, value: Expr},
@@ -52,6 +53,13 @@ impl std::fmt::Display for Instruction {
             Turn { dir } => write!(f, "turn {dir}"),
             Step { pos } => write!(f, "step {pos}"),
             Move { pos } => write!(f, "move {pos}"),
+            Macro{ var, args } => {
+                let mut str = format!("macro {var}");
+                for arg in args {
+                    str += &format!(" {arg}");
+                }
+                write!(f, "{str}")
+            }
         }
     }
 }
@@ -83,6 +91,7 @@ impl GameState<'_> {
             drone: Some(id),
             routine: drone.routine().ok(),
             variables: drone.variables.clone(),
+            args: vec![],
         };
 
         let result = self.execute_inst(inst.clone(), &context);
@@ -234,6 +243,28 @@ impl GameState<'_> {
             Do { inst } => {
                 let inst = self.eval_expr(inst, context)?.expect()?;
                 self.execute_inst(inst, context)?
+            }
+            Macro{ var, args } => {
+                let (is_global, var) = match var {
+                    variable::Variable::Global(expr) => (true, self.eval_expr(expr, context)?.expect()?),
+                    variable::Variable::Local(expr) => (false, self.eval_expr(expr, context)?.expect()?),
+                };
+                let var = if is_global {
+                    self.globals.get(&var).ok_or(RuntimeError::NoSuchVariable(var))?
+                } else {
+                    context.variables.get(&var).ok_or(RuntimeError::NoSuchVariable(var))?
+                };
+                let var = var.clone().to_expr();
+
+                let mut eval_args = Vec::new();
+                for arg in args {
+                    let eval = self.eval_expr_raw(arg, context)?;
+                    eval_args.push(eval);
+                }
+
+                let context = EvalContext{ args:eval_args, ..context.clone() };
+                let inst = self.eval_expr(var, &context)?.expect()?;
+                self.execute_inst(inst, &context)?
             }
             
             Send { signal } => {

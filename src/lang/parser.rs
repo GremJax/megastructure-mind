@@ -35,6 +35,20 @@ pub fn parse_expr(tokens: &mut Tokens, expected: &'static str) -> Result<Expr, P
         Token::Keyword(Keyword::Global) => Expr::Variable(Box::new(Variable::Global(
             parse_expr(tokens, "global var name")?.expect_kind(ExprKind::String)?
         ))),
+        
+        Token::Keyword(Keyword::Arg) => Expr::Arg(Box::new(
+            parse_expr(tokens, "arg idx")?.expect_kind(ExprKind::Number)?
+        )),
+        Token::Keyword(Keyword::Macro) => {
+            let name = Box::new(Variable::Global(parse_expr(tokens, "var name")?.expect_kind(ExprKind::String)?));
+            
+            let mut args = Vec::new();
+            while tokens.peek().is_some() {
+                args.push(parse_expr(tokens, "arg")?)
+            }
+
+            Expr::Macro(name, args)
+        },
 
         Token::Keyword(Keyword::Label) => Expr::Label(Box::new(
             parse_expr(tokens, "label")?.expect_kind(ExprKind::String)?
@@ -215,6 +229,16 @@ pub fn parse_instruction(tokens: &mut Tokens) -> Result<Instruction, ParseError>
         Token::Keyword(Do) => Instruction::Do {
             inst: parse_expr(tokens, "instruction")?.expect_kind(ExprKind::Instruction)?
         },
+        Token::Keyword(Keyword::Macro) => {
+            let var = Variable::Global(parse_expr(tokens, "var name")?.expect_kind(ExprKind::String)?);
+            
+            let mut args = Vec::new();
+            while tokens.peek().is_some() {
+                args.push(parse_expr(tokens, "arg")?)
+            }
+
+            Instruction::Macro{var, args}
+        },
 
         Token::Keyword(Jump) => Instruction::Jump {
             dest: parse_expr(tokens, "jump destination")?.expect_kind(ExprKind::JumpDest)?
@@ -309,6 +333,20 @@ pub fn parse_command(tokens: &mut Tokens) -> Result<Command, ParseError> {
         Token::Keyword(Finish) => Command::Finish,
         Token::Keyword(Add) => Command::Add {
             line: parse_expr(tokens, "line")?.expect_kind(ExprKind::String)?
+        },
+        Token::Keyword(Keyword::Macro) => {
+            let var = parse_expr(tokens, "var name")?.expect_kind(ExprKind::String)?;
+            
+            let mut args = Vec::new();
+            while tokens.peek().is_some() {
+                args.push(parse_expr(tokens, "arg")?)
+            }
+
+            Command::Macro{var, args}
+        },
+        Token::Keyword(Keyword::MakeMacro) => Command::MakeMacro {
+            name: parse_expr(tokens, "name")?.expect_kind(ExprKind::String)?,
+            cmd: Box::new(parse_command(tokens)?)
         },
         other => return Err(ParseError::UnexpectedCommand(other)),
     };

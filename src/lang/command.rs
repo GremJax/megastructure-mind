@@ -2,9 +2,9 @@ use std::{fs::File, io::Read};
 
 use serde::{Serialize, Deserialize};
 
-use crate::{drone::{DroneId, DroneOrder, SignalId}, error::Error, gamestate::{GameState, Registry, RegistryError}, lang::{error::{ParseError, RuntimeError}, expression::{EvalContext, EvalExpr, Expect, Expr, ExprKind}, help::HelpId, instruction::Instruction, lexer::{self, Token}, parser, routine::JumpDest}, screens, serialize::{self, SaveError, SerializeKind}, terminal::{Camera, SelectedSide, UiState}};
+use crate::{drone::{DroneId, DroneOrder, SignalId}, error::{Error, LookupError}, gamestate::{GameState, Registry, RegistryError}, lang::{error::{ParseError, RuntimeError}, expression::{EvalContext, EvalExpr, Expect, Expr, ExprKind}, help::HelpId, instruction::Instruction, lexer::{self, Token}, parser, routine::JumpDest}, screens, serialize::{self, SaveError, SerializeKind}, terminal::{Camera, SelectedSide, UiState}};
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Command {
     OrderDrone{drone: Expr, inst: Instruction},
     AssignDrone{drone: Expr, dest: Expr},
@@ -14,6 +14,9 @@ pub enum Command {
     Send{signal: Expr},
     Pause{drone: Expr},
     Unpause{drone: Expr},
+
+    MakeMacro{name: Expr, cmd: Box<Command>},
+    Macro{var: Expr, args:Vec<Expr>},
 
     Cursor{pos: Expr},
     Cam{pos: Expr},
@@ -25,6 +28,37 @@ pub enum Command {
     Add{line: Expr},
     Help{kw: Token},
 }
+impl std::fmt::Display for Command {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        use Command::*;
+        match self {
+            OrderDrone { drone, inst } => write!(f, "order {drone} {inst}"),
+            AssignDrone { drone, dest } => write!(f, "assign {drone} {dest}"),
+            Eval { expr } => write!(f, "eval {expr}"),
+            Name { expr, name } => write!(f, "name {expr} {name}"),
+            Set { var, value } => write!(f, "set {var} {value}"),
+            Send { signal } => write!(f, "send {signal}"),
+            Pause { drone } => write!(f, "pause {drone}"),
+            Unpause { drone } => write!(f, "unpause {drone}"),
+            MakeMacro { name, cmd } => write!(f, "makemacro {name} {cmd}"),
+            Cursor { pos } => write!(f, "cursor {pos}"),
+            Cam { pos } => write!(f, "cam {pos}"),
+            Load { file } => write!(f, "load {file}"),
+            Save { file } => write!(f, "save {file}"),
+            NewRoutine => write!(f, "new routine"),
+            Finish => write!(f, "finish"),
+            Add { line } => write!(f, "add {line}"),
+            Help { kw } => write!(f, "help {kw:?}"),
+            Macro{var, args} => {
+                let mut str = format!("macro {var}");
+                for arg in args {
+                    str += &format!(" {arg}");
+                }
+                write!(f, "{str}")
+            }
+        }
+    }
+}
 
 pub fn execute_command(command: String, game_state:&mut GameState, ui_state:&mut UiState, camera:&mut Camera) -> String {
     let tokens = lexer::tokenize(command, lexer::TokenSpace::Command);
@@ -35,13 +69,6 @@ pub fn execute_command(command: String, game_state:&mut GameState, ui_state:&mut
         Err(e) => return format!("Parse error: {e}")
     };
 
-    match execute(parsed, game_state, ui_state, camera) {
-        Ok(res) => res,
-        Err(e) => format!("Command error: {e}")
-    }
-}
-
-pub fn execute(command: Command, game_state:&mut GameState, ui_state:&mut UiState, camera:&mut Camera) -> Result<String, Error> {
     let origin = camera.cursor.clone();
     let variables = game_state.globals.clone();
 
@@ -51,8 +78,16 @@ pub fn execute(command: Command, game_state:&mut GameState, ui_state:&mut UiStat
         drone: None,
         routine: None,
         variables,
+        args: vec![],
     };
-    
+
+    match execute(parsed, game_state, ui_state, &context) {
+        Ok(res) => res,
+        Err(e) => format!("Command error: {e}")
+    }
+}
+
+pub fn execute(command: Command, game_state:&mut GameState, ui_state:&mut UiState, context: &EvalContext<'_>) -> Result<String, Error> {
     let res = match command {
         Command::OrderDrone { drone, inst } => {
             let res = format!("Ordered '{drone}' to '{inst}'");
@@ -143,7 +178,7 @@ pub fn execute(command: Command, game_state:&mut GameState, ui_state:&mut UiStat
                     }
                 };
 
-                match execute(parsed, game_state, ui_state, camera) {
+                match execute(parsed, game_state, ui_state, &context) {
                     Ok(_) => {},
                     Err(e) => {
                         num_errors += 1;
@@ -200,6 +235,28 @@ pub fn execute(command: Command, game_state:&mut GameState, ui_state:&mut UiStat
             }
             ui_state.sidebar.set_screen_builder(Box::new(screens::help()));
             format!("Unknown input; navigate help menu with arrow keys")
+        }
+        Command::Macro{ var, args } => {
+            let name: String = game_state.eval_expr(var, &context)?.expect()?;
+            let cmd = game_state.macros.iter()
+                .find(|(n, _)| *n == name)
+                .map(|(_, cmd)| cmd.clone())
+                .ok_or(Error::Lookup(LookupError::NoSuchMacro(name)))?;
+            
+            let mut eval_args = Vec::new();
+            for arg in args {
+                let eval = game_state.eval_expr_raw(arg, &context)?;
+                eval_args.push(eval);
+            }
+
+            let context = EvalContext{ args:eval_args, ..context.clone() };
+            execute(cmd, game_state, ui_state, &context)?
+        }
+        Command::MakeMacro{ name, cmd } => {
+            let name: String = game_state.eval_expr(name, &context)?.expect()?;
+            let res = format!("Created macro {name}");
+            game_state.macros.push((name, *cmd));
+            res
         }
     };
     Ok(res)

@@ -64,7 +64,7 @@ usage = "pop <name>"
 help = "Pop a value from a stack"
 
 [[data]]
-id = { Expression = "toward" }
+id = { Expression = "Toward" }
 usage = "toward <direction> <distance>"
 help = "The position a distance away in a direction"
 
