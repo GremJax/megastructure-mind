@@ -163,10 +163,10 @@ fn edit_routine_keys(key: KeyEvent, ui: &mut UiState, game_state: &mut GameState
             ui.sidebar.move_cursor(true, screen)
         }
         KeyCode::Up if shift => {
-            ui.sidebar.scroll.next()
+            ui.sidebar.scroll.prev()
         }
         KeyCode::Down if shift => {
-            ui.sidebar.scroll.prev()
+            ui.sidebar.scroll.next()
         }
         KeyCode::Enter if shift => {
             ui.sidebar.select(game_state, screen).unwrap();

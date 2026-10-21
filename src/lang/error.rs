@@ -40,6 +40,7 @@ pub enum RuntimeError {
     InvalidUnOp(EvalExpr, Operator),
     InvalidBinOp(EvalExpr, Operator, EvalExpr),
     NoSuchVariable(String),
+    DivideByZero,
     Throw(String),
 }
 impl Display for RuntimeError {
@@ -52,6 +53,7 @@ impl Display for RuntimeError {
             InvalidUnOp(expr, op) => write!(f, "Operator '{op:?}' can not execute on '{expr:?}'"),
             InvalidBinOp(lhs, op, rhs) => write!(f, "Operator '{op:?}' can not execute on '{lhs:?}' and '{rhs:?}'"),
             NoSuchVariable(var) => write!(f, "Variable not found: {var}"),
+            DivideByZero => write!(f, "Attempted to divide by 0"),
             Throw(e) => write!(f, "Threw: {e}"),
         }
     }

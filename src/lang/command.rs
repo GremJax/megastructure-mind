@@ -168,7 +168,9 @@ pub fn execute(command: Command, game_state:&mut GameState, ui_state:&mut UiStat
         }
         Command::Add { line } => {
             let line: String = game_state.eval_expr(line, &context)?.expect()?;
-            game_state.edit_routine_lines.insert_newline();
+            if !game_state.edit_routine_lines.is_empty() {
+                game_state.edit_routine_lines.insert_newline();
+            }
             game_state.edit_routine_lines.insert_str(line);
             format!("Added line to routine")
         }

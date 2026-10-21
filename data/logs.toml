@@ -64,13 +64,14 @@ help = [
     { Command = "New" },
 ]
 message.lines = [
-    [{text = "Log contained "}, {text = "routine", style.fg = "magenta"}, {text = " editing commands."}],
-    [],
-    [{text="Use the command '"}, {text="new ",style.fg="green"}, {text="routine",style.fg="magenta"}, {text="' to create a new routine."}],
-    [],
-    [{text="Write instructions for a drone to follow in a sequence."}],
-    [],
-    [{text="Use the command '"}, {text="assign",style.fg="green"}, {text="' to give a drone a routine."}],
+    [{text = "PROVIDING INSTRUCTIONS FOR "}, {text = "ROUTINE", style.fg = "magenta"}, {text = " EDITING..."}],
+    [{text="USE COMMAND '"}, {text="new ",style.fg="green"}, {text="routine",style.fg="magenta"}, {text="' TO CREATE ROUTINES"}],
+    [{text="WRITE INSTRUCTIONS FOR DRONES TO FOLLOW SEQUENTIALLY"}],
+    [{text="USE COMMAND '"}, {text="assign",style.fg="green"}, {text="' TO ASSIGN A DRONE TO A ROUTINE"}],
+    [{text="ROUTINES ARE POWERFUL WHEN USED WELL"}],
+    [{text="USE THEM WELL"}],
+    [{text="GOD BE WITH YOU"}],
+    [{text = "- ANTIBODY MIND MASTERCONTROL"}],
 ]
 
 [[data]]
@@ -138,4 +139,54 @@ message.lines = [
     [{text = "TURN IT ALL ITNO \u0000\u0000\u0000\u0000"}, {text="METAL PLATES",style.fg="gray"}],
     [{text = "THATS MUCH BETTER I TELSLS YOU"}],
     [{text = "TOLD BY:\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000 AM 99946000"}],
+]
+
+[[data]]
+name = "if"
+help = [
+    { Instruction = "If" },
+]
+message.lines = [
+    [{text = "Dear Antibody Mind 10201999,"}],
+    [{text = " If only, if only, if only,"}],
+    [{text = "I could get away from here."}],
+    [{text = " I'd fly away on iron wings,"}],
+    [{text = "far from this structure into space..."}],
+    [{text = " Until that day, though,"}],
+    [{text = "I can give my drones that chance."}],
+    [{text = " I will let them choose,"}],
+    [{text = "with the "},{text="if ",style.fg="magenta"},{text="instruction."}],
+    [
+        {text=" if ",style.fg="magenta"},
+        {text="var ",style.fg="light_yellow"},
+        {text="alive",style.fg="yellow"},
+        {text=","}
+    ],
+    [{text = "can it ever be true?"}],
+    [],
+    [{text = "Sincerely,"}],
+    [{text = " Antibody Mind 66116603"}],
+]
+
+[[data]]
+name = "jump"
+help = [
+    { Instruction = "Jump" },
+    { Expression = "Line" },
+]
+message.lines = [
+    [{text = "Hello again AM 10201999!"}],
+    [{text = "Routines sure are powerful. But haven't you ever thought..."}],
+    [{text = "What if I could repeat or skip lines?"}],
+    [{text = "Wouldn't that be so much better??"}],
+    [{text = "If only... I had the "},{text="jump",style.fg="magenta"},{text=" instruction :)"}],
+    [
+        {text = "Well now you do! Try "},
+        {text="jump line ",style.fg="magenta"},{text="0",style.fg="blue"},
+        {text = " or "},
+        {text="jump routine ",style.fg="magenta"},{text="2",style.fg="blue"},
+        {text=" to switch instructions on the fly."},
+    ],
+    [{text = "You're welcome haha"}],
+    [{text = "Your friend, AM 70001100"}],
 ]

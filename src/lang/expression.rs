@@ -407,11 +407,11 @@ impl GameState<'_> {
                         let erhs: i32 = rhs.clone().expect()?;
 
                         match op {
-                            Operator::Add => EvalExpr::Number(elhs + erhs),
-                            Operator::Sub => EvalExpr::Number(elhs - erhs),
-                            Operator::Mul => EvalExpr::Number(elhs * erhs),
-                            Operator::Div => EvalExpr::Number(elhs / erhs),
-                            Operator::Mod => EvalExpr::Number(elhs % erhs),
+                            Operator::Add => EvalExpr::Number(elhs.wrapping_add(erhs)),
+                            Operator::Sub => EvalExpr::Number(elhs.wrapping_sub(erhs)),
+                            Operator::Mul => EvalExpr::Number(elhs.wrapping_mul(erhs)),
+                            Operator::Div => EvalExpr::Number(elhs.checked_div(erhs).ok_or(RuntimeError::DivideByZero)?),
+                            Operator::Mod => EvalExpr::Number(elhs.wrapping_rem(erhs)),
                             
                             Operator::Eq => EvalExpr::Bool(*elhs == erhs),
                             Operator::Neq => EvalExpr::Bool(*elhs != erhs),
@@ -423,7 +423,6 @@ impl GameState<'_> {
                             other => return Err(RuntimeError::InvalidBinOp(lhs, other, rhs))
                         }
                     }
-
                     _ => {
                         let rhs = self.eval_expr(*rhs, context)?;
                         return Err(RuntimeError::InvalidBinOp(lhs, op, rhs))

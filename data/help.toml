@@ -14,6 +14,11 @@ usage = "move <pos>"
 help = "Move to the given position in a straight line"
 
 [[data]]
+id = { Instruction = "Charge" }
+usage = "charge"
+help = "Shares battery charge with nearby drones"
+
+[[data]]
 id = { Expression = "Wall" }
 usage = "wall"
 help = "True if the tile directly in front of the drone is a wall"
@@ -207,3 +212,18 @@ help = "Useless metal scrap, bits of rubber, and general detritus."
 id = { Item = "metal_plate" }
 usage = ""
 help = "A useable metal sheet. Durable and pliable."
+
+[[data]]
+id = { Item = "power_cell" }
+usage = ""
+help = "A dwindling fusion cell. Used by drones to regain charge."
+
+[[data]]
+id = { Item = "empty_power_cell" }
+usage = ""
+help = "An expended power cell. It is a wonder they aren't all like this."
+
+[[data]]
+id = { Item = "hammer" }
+usage = ""
+help = "A durable hammer for shaping metal."

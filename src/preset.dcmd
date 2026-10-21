@@ -4,12 +4,15 @@ order drone 2 turn widdershins
 set jimmy false
 
 new routine
+name routine 0 follow
+add "# Follow"
 add "move cursor"
 add "jump line 0"
 finish
-name routine 0 follow
 
 new routine
+name routine 1 explore
+add "# Explore"
 add "label loop"
 add "if wall:"
 add "turn clockwise"
@@ -18,33 +21,17 @@ add "turn clockwise"
 add "move toward forward 1"
 add "jump line 0"
 finish
-name routine 1 explore
 
-name 0 ping
-name 1 ack
+name 0 ping_sig
+name 1 ack_sig
 
 new routine
-add "set timeout 0"
-add "label ping_loop"
-add "send global ping"
-add "if recv global ack:"
-add "jump label break"
-add "set timeout 1 + var timeout"
-add "if timeout > 100:"
-add "jump label err_timeout"
-add "jump label ping_loop"
-add "label err_timeout"
-add "throw timeout"
-add "label break"
-add "free timeout"
-add "jump var ret"
-finish
 name routine 2 ping
-
-new routine
+add "# Ping"
 add "set timeout 0"
 add "label ping_loop"
-add "if recv global ping:"
+add "send global ping_sig"
+add "if recv global ack_sig:"
 add "jump label break"
 add "set timeout 1 + var timeout"
 add "if timeout > 100:"
@@ -53,14 +40,32 @@ add "jump label ping_loop"
 add "label err_timeout"
 add "throw timeout"
 add "label break"
-add "send global ack"
 add "free timeout"
 add "jump var ret"
 finish
-name routine 3 ack
 
-name routine 4 find_room
 new routine
+name routine 3 ack
+add "# Ack"
+add "set timeout 0"
+add "label ping_loop"
+add "if recv global ping_sig:"
+add "jump label break"
+add "set timeout 1 + var timeout"
+add "if timeout > 100:"
+add "jump label err_timeout"
+add "jump label ping_loop"
+add "label err_timeout"
+add "throw timeout"
+add "label break"
+add "send global ack_sig"
+add "free timeout"
+add "jump var ret"
+finish
+
+new routine
+name routine 4 find_room
+add "# Find Room"
 add "# Width"
 add "set room_x 1"
 add "turn east"
@@ -82,8 +87,9 @@ add "set room_y add var room_y 1"
 add "jump label y_loop"
 finish
 
-name routine 5 gather
 new routine
+name routine 5 gather
+add "# Gather"
 add "set my_y 0"
 add "label y_loop"
 add "set my_x 0"
@@ -100,4 +106,13 @@ add "move toward south 1"
 add "label y_loop_break"
 add "move var gather_dest"
 add "drop any"
+finish
+
+new routine
+name routine 6 follow_dl
+add "# Follow + Data Logs"
+add "move cursor"
+add "pickup item data_log"
+add "use any"
+add "jump line 0"
 finish

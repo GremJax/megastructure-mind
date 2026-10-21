@@ -434,6 +434,26 @@ fn new_state(config: &NewGameConfig) -> Result<GameState<'_>, Error> {
             ]
         }
     );
+    game_state.put_item_on_ground(
+        &pos!(11,12), 
+        &ItemStack{
+            id: "data_log".into(), 
+            count:1,
+            attributes: vec![
+                ItemAttributeInstance::DataLog("if".into())
+            ]
+        }
+    );
+    game_state.put_item_on_ground(
+        &pos!(10,12), 
+        &ItemStack{
+            id: "data_log".into(), 
+            count:1,
+            attributes: vec![
+                ItemAttributeInstance::DataLog("jump".into())
+            ]
+        }
+    );
 
     game_state.known_help.extend([
         HelpId::Command(Keyword::Help),

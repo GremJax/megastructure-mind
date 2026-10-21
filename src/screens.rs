@@ -252,7 +252,10 @@ impl ScreenBuilder for DroneBuilder {
                 lines.push(vec![ span!(format!("{inst}")) ]);
             }
             DroneOrder::Routine{routine, line} => {
-                let rtn = gs.get_routine(*routine)?;
+                let routine = routine.clone();
+                lines.push(vec![span!(select format!("Routine {routine}"), STYLE_JUMP, set_screen!(self::routine(routine.clone())))]);
+
+                let rtn = gs.get_routine(routine)?;
                 let mut i = 0usize;
                 for line_txt in &rtn.plaintext {
                     let cursor = if i == *line { ">" } else { " " };
