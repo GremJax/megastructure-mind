@@ -204,8 +204,8 @@ pub enum Keyword {
 
     // Drones
     Drone,
-    Send, Recv,
-    Move, Turn,
+    Send, Recv, Signal, Broadcast,
+    Move, Step, Turn,
     Pos, Toward,
     Charge, PickUp, Drop, Use,
 
@@ -275,7 +275,9 @@ impl Keyword {
 
             "drone" | "drn" => Drone,
             "send" => Send,
+            "broadcast" | "bcast" => Broadcast,
             "recv" | "receive" => Recv,
+            "signal" | "sig" => Signal,
 
             "charge" => Charge,
             "pickup" => PickUp,
@@ -283,6 +285,7 @@ impl Keyword {
             "use" => Use,
 
             "move" => Move,
+            "step" => Step,
             "turn" => Turn, 
             "toward" | "twrd" => Toward,
             "pos" | "position" => Pos,

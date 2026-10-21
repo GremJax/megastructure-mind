@@ -293,7 +293,7 @@ fn intro_sequence(game_state: &mut GameState) {
         vec![MessageSpan::raw("HARDCODED COMMANDS:".into())],
         vec![MessageSpan::color("- help [keyword]".into(), Color::LightGreen)],
         vec![MessageSpan::color("- order drone <id> move cursor".into(), Color::LightCyan)],
-        vec![MessageSpan::color("- order drone <id> pickup any".into(), Color::LightMagenta)],
+        vec![MessageSpan::color("- order drone <id> pickup item <name>".into(), Color::LightMagenta)],
         vec![MessageSpan::color("- order drone <id> use any".into(), Color::LightMagenta)],
         vec![],
         
@@ -463,11 +463,13 @@ fn new_state(config: &NewGameConfig) -> Result<GameState<'_>, Error> {
         HelpId::Expression(Keyword::Cursor),
         HelpId::Expression(Keyword::Drone),
         HelpId::Expression(Keyword::Any),
+        HelpId::Expression(Keyword::Item),
         HelpId::Instruction(Keyword::PickUp),
         HelpId::Instruction(Keyword::Drop),
         HelpId::Instruction(Keyword::Use),
         HelpId::Item("junk".into()),
         HelpId::Item("metal_plate".into()),
+        HelpId::Item("data_log".into()),
     ]);
 
     // let cancer_routine = game_state.generate_cancer_routine(&mut SmallRng::seed_from_u64(seed));

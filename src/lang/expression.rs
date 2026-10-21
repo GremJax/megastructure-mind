@@ -70,6 +70,7 @@ pub enum Expr {
 
     // World
     Recv(Box<Expr>),
+    Signal,
     Drone(Box<Expr>),
     Wall,
 
@@ -97,6 +98,7 @@ impl Display for Expr {
             Expr::Label(expr) => write!(f, "label {expr}"),
             Expr::Routine(rtn, _) => write!(f, "routine {rtn}"),
             Expr::Recv(v) => write!(f, "recv {v}"),
+            Expr::Signal => write!(f, "signal"),
             Expr::Drone(v) => write!(f, "drone {v}"),
             Expr::Expr(v) => write!(f, "expr {v}"),
             Expr::Instruction(v) => write!(f, "inst {v}"),
@@ -423,6 +425,17 @@ impl GameState<'_> {
                             other => return Err(RuntimeError::InvalidBinOp(lhs, other, rhs))
                         }
                     }
+
+                    EvalExpr::None => {
+                        let rhs = self.eval_expr(*rhs, context)?;
+                        match op {
+                            Operator::Eq => EvalExpr::Bool(matches!(rhs, EvalExpr::None)),
+                            Operator::Neq => EvalExpr::Bool(!matches!(rhs, EvalExpr::None)),
+                            
+                            other => return Err(RuntimeError::InvalidBinOp(lhs, other, rhs))
+                        }
+                    }
+
                     _ => {
                         let rhs = self.eval_expr(*rhs, context)?;
                         return Err(RuntimeError::InvalidBinOp(lhs, op, rhs))
@@ -459,11 +472,26 @@ impl GameState<'_> {
                 EvalExpr::JumpDest(JumpDest::Routine(rtn, ln))
             }
             
+            Signal => {
+                let origin = context.origin()?;
+                let Some(signals) = self.signals.get(origin) else {
+                    return Ok(EvalExpr::None);
+                };
+                let strongest = signals.iter()
+                        .max_by(|a,b| a.end.cmp(&b.end))
+                        .map(|s| {
+                            let SignalId::Signal(num) = s.id else { return EvalExpr::None };
+                            EvalExpr::Number(num as i32)
+                        });
+                strongest.unwrap_or(EvalExpr::None)
+            }
             Recv(signal) => {
                 let signal = Expect::<i32>::expect(self.eval_expr(*signal, context)?)?;
                 let signal = SignalId::Signal(signal as u32);
                 let origin = context.origin()?;
-                let found = self.signals.get(origin).map(|p| p.iter().any(|s| s.id == signal)).is_some();
+                let found = self.signals.get(origin)
+                    .map(|p| p.iter().any(|s| s.id == signal))
+                    .is_some();
                 EvalExpr::Bool(found)
             },
 

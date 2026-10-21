@@ -303,8 +303,11 @@ fn handle_input(camera: &mut Camera, ui: &mut UiState, game_state:&mut GameState
 
                 match key.code {
 
-                    KeyCode::Esc => {
+                    KeyCode::Esc if shift => {
                         *should_quit=true;
+                    }
+                    KeyCode::Esc => {
+                        ui.sidebar.screen.clear();
                     }
                     
                     _ => {
@@ -683,11 +686,14 @@ fn draw_sidebar(
     let max_scroll = content.saturating_sub(viewport);
 
     let pos = ui.sidebar.scroll.get_position().min(max_scroll);
-    ui.sidebar.scroll = ui.sidebar.scroll
-        .content_length(max_scroll + 1)
-        .viewport_content_length(viewport)
-        .position(pos);
-
     frame.render_widget(paragraph.scroll((pos as u16, 0)), area);
-    render_vertical_scrollbar(frame, area, &mut ui.sidebar.scroll);
+
+    if max_scroll > 0 {
+        ui.sidebar.scroll = ui.sidebar.scroll
+            .content_length(max_scroll + 1)
+            .viewport_content_length(viewport)
+            .position(pos);
+
+        render_vertical_scrollbar(frame, area, &mut ui.sidebar.scroll);
+    }
 }

@@ -61,6 +61,7 @@ pub fn parse_expr(tokens: &mut Tokens, expected: &'static str) -> Result<Expr, P
         Token::Keyword(Keyword::Recv) => Expr::Recv(Box::new(
             parse_expr(tokens, "signal")?.expect_kind(ExprKind::Number)?
         )),
+        Token::Keyword(Keyword::Signal) => Expr::Signal,
 
         Token::Keyword(Keyword::Pos) => {
             let x = parse_expr(tokens, "x coordinate")?.expect_kind(ExprKind::Number)?;
@@ -204,6 +205,9 @@ pub fn parse_instruction(tokens: &mut Tokens) -> Result<Instruction, ParseError>
             var: parse_expr(tokens, "var name")?.expect_kind(ExprKind::String)?
         },
         
+        Token::Keyword(Broadcast) => Instruction::Broadcast {
+            signal: parse_expr(tokens, "signal")?.expect_kind(ExprKind::Number)?
+        },
         Token::Keyword(Send) => Instruction::Send {
             signal: parse_expr(tokens, "signal")?.expect_kind(ExprKind::Number)?
         },
@@ -231,6 +235,9 @@ pub fn parse_instruction(tokens: &mut Tokens) -> Result<Instruction, ParseError>
         },
 
         Token::Keyword(Move) => Instruction::Move {
+            pos: parse_expr(tokens, "position")?.expect_kind(ExprKind::Position)?
+        },
+        Token::Keyword(Step) => Instruction::Step {
             pos: parse_expr(tokens, "position")?.expect_kind(ExprKind::Position)?
         },
         Token::Keyword(Turn) => Instruction::Turn {

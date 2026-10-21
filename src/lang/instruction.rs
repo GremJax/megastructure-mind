@@ -27,6 +27,7 @@ pub enum Instruction {
 
     Turn{dir: Expr},
     Move{pos: Expr},
+    Step{pos: Expr},
 }
 impl std::fmt::Display for Instruction {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -49,6 +50,7 @@ impl std::fmt::Display for Instruction {
             Use { item } => write!(f, "use {item}"),
             Charge => write!(f, "charge"),
             Turn { dir } => write!(f, "turn {dir}"),
+            Step { pos } => write!(f, "step {pos}"),
             Move { pos } => write!(f, "move {pos}"),
         }
     }
@@ -146,6 +148,35 @@ impl GameState<'_> {
         Ok(())
     }
 
+    pub fn step_drone(&mut self, id: DroneId, target: &Position) -> Result<(), Error> {
+
+        // Move x
+        let drone_pos = self.get_drone(id)?.pos.clone();
+        let res_x = if target.x > drone_pos.x {
+            Some(self.try_move(id, pos!(drone_pos.x + 1, drone_pos.y)))
+        } else if target.x < drone_pos.x {
+            Some(self.try_move(id, pos!(drone_pos.x - 1, drone_pos.y)))
+        } else { None };
+
+        // Move y
+        let drone_pos = self.get_drone(id)?.pos.clone();
+        let res_y = if target.y > drone_pos.y {
+            Some(self.try_move(id, pos!(drone_pos.x, drone_pos.y + 1)))
+        } else if target.y < drone_pos.y {
+            Some(self.try_move(id, pos!(drone_pos.x, drone_pos.y - 1)))
+        } else { None };
+
+        // If both obstructed, cry out in pain
+        match (res_x, res_y) {
+            (None, Some(Err(err))) | (Some(Err(err)), None) |
+            (Some(Err(err)), Some(Err(_))) => {
+                return Err(err)
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
     pub fn execute_inst(&mut self, inst: Instruction, context: &EvalContext) -> Result<ExecStatus, Error> {
         let id = context.drone()?;
         let drone = self.get_drone(id)?.clone();
@@ -238,29 +269,7 @@ impl GameState<'_> {
                     self.eval_expr(pos, &context)?.expect()?
                 };
 
-                // Move x
-                let res_x = if target.x > drone.pos.x {
-                    Some(self.try_move(id, pos!(drone.pos.x + 1, drone.pos.y)))
-                } else if target.x < drone.pos.x {
-                    Some(self.try_move(id, pos!(drone.pos.x - 1, drone.pos.y)))
-                } else { None };
-
-                // Move y
-                let drone_pos = self.get_drone(id)?.pos.clone();
-                let res_y = if target.y > drone_pos.y {
-                    Some(self.try_move(id, pos!(drone_pos.x, drone_pos.y + 1)))
-                } else if target.y < drone.pos.y {
-                    Some(self.try_move(id, pos!(drone_pos.x, drone_pos.y - 1)))
-                } else { None };
-
-                // If both obstructed, cry out in pain
-                match (res_x, res_y) {
-                    (None, Some(Err(err))) | (Some(Err(err)), None) |
-                    (Some(Err(err)), Some(Err(_))) => {
-                        return Err(err)
-                    }
-                    _ => {}
-                }
+                self.step_drone(id, &target)?;
 
                 let drone_pos = self.get_drone(id)?.pos.clone();
                 if target == drone_pos {
@@ -271,6 +280,11 @@ impl GameState<'_> {
                 } else {
                     ExecStatus::Working
                 }
+            }
+            Step{ pos } => {
+                let target = self.eval_expr(pos, &context)?.expect()?;
+                self.step_drone(id, &target)?;
+                ExecStatus::Done
             }
             Turn{ dir } => {
                 let dir = self.eval_expr(dir, context)?.expect()?;

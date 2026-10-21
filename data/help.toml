@@ -14,6 +14,11 @@ usage = "move <pos>"
 help = "Move to the given position in a straight line"
 
 [[data]]
+id = { Instruction = "Step" }
+usage = "step <pos>"
+help = "Take one step towards a given position"
+
+[[data]]
 id = { Instruction = "Charge" }
 usage = "charge"
 help = "Shares battery charge with nearby drones"
@@ -27,6 +32,41 @@ help = "True if the tile directly in front of the drone is a wall"
 id = { Expression = "Pos" }
 usage = "position|pos <x> <y>"
 help = "The coordinate at the given x and y"
+
+[[data]]
+id = { Expression = "Target" }
+usage = "target|tgt <drone>"
+help = "The position of another drone"
+
+[[data]]
+id = { Expression = "Var" }
+usage = "var <name>"
+help = "The value of a variable"
+
+[[data]]
+id = { Instruction = "Set" }
+usage = "set <name> <value>"
+help = "Set a variable to a value"
+
+[[data]]
+id = { Instruction = "Free" }
+usage = "free <name>"
+help = "Free a variable from memory"
+
+[[data]]
+id = { Instruction = "Push" }
+usage = "push <name> <value>"
+help = "Push a value to a stack"
+
+[[data]]
+id = { Instruction = "Pop" }
+usage = "pop <name>"
+help = "Pop a value from a stack"
+
+[[data]]
+id = { Expression = "toward" }
+usage = "toward <direction> <distance>"
+help = "The position a distance away in a direction"
 
 [[data]]
 id = { Expression = "Drone" }
@@ -204,6 +244,61 @@ usage = "not <x>"
 help = "Equal to !x"
 
 [[data]]
+id = { Expression = "North" }
+usage = "north"
+help = "The negative y direction"
+
+[[data]]
+id = { Expression = "South" }
+usage = "south"
+help = "The positive y direction"
+
+[[data]]
+id = { Expression = "East" }
+usage = "east"
+help = "The positive x direction"
+
+[[data]]
+id = { Expression = "West" }
+usage = "west"
+help = "The negative x direction"
+
+[[data]]
+id = { Instruction = "Turn" }
+usage = "turn <direction>"
+help = "Turn to a direction"
+
+[[data]]
+id = { Expression = "Clockwise" }
+usage = "clockwise"
+help = "The direction immediately clockwise"
+
+[[data]]
+id = { Expression = "Widdershins" }
+usage = "widdershins"
+help = "The direction immediately counter-clockwise"
+
+[[data]]
+id = { Expression = "Forward" }
+usage = "forward"
+help = "The currently facing direction"
+
+[[data]]
+id = { Expression = "Backward" }
+usage = "backward"
+help = "Opposite the currently facing direction"
+
+[[data]]
+id = { Expression = "Left" }
+usage = "left"
+help = "Left of the currently facing direction"
+
+[[data]]
+id = { Expression = "Right" }
+usage = "right"
+help = "Right of the currently facing direction"
+
+[[data]]
 id = { Item = "junk" }
 usage = ""
 help = "Useless metal scrap, bits of rubber, and general detritus."
@@ -227,3 +322,8 @@ help = "An expended power cell. It is a wonder they aren't all like this."
 id = { Item = "hammer" }
 usage = ""
 help = "A durable hammer for shaping metal."
+
+[[data]]
+id = { Item = "data_log" }
+usage = ""
+help = "A digital message left by someone long ago. May contain useful instructions."
