@@ -391,7 +391,7 @@ impl Keyword {
             Cam | Cursor => STYLE_COMMAND,
             Order | Assign | Eval | Pause | Unpause => STYLE_COMMAND,
             New | Edit | Finish | Remove | Insert | Replace => STYLE_COMMAND,
-            Start | Load | Config | Save | Macro | Arg => STYLE_COMMAND,
+            Start | Load | Config | Save | Macro | Arg | MakeMacro => STYLE_COMMAND,
             Add|Sub|Mul|Div|Mod|Neg|Lt|Lte|Gt|Gte|Eq|Neq|And|Or|Not => STYLE_OPERATOR,
             _ => Style::new()
         }

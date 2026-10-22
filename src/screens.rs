@@ -230,8 +230,12 @@ impl ScreenBuilder for DroneBuilder {
         lines.push(vec![ span!(format!("Memory ({}/{}):", drone.variables.total_len(), 256), STYLE_VAR) ]);
         for stack in &drone.variables.stacks {
             let name = span!(format!("- {}: ", stack.name), STYLE_VAR);
-            let value = span!(format!("{}", stack.get().unwrap()));
-            lines.push(vec![ name, value ]);
+            let value = lexer::line(format!("{}", stack.get().unwrap()), lexer::TokenSpace::Command);
+            let value = spans_to_components(value);
+
+            let mut line = vec![ name ];
+            line.extend(value);
+            lines.push(line);
         }
         lines.push(vec![]);
         
@@ -558,13 +562,17 @@ impl ScreenBuilder for GlobalsBuilder {
 
             //let editable_name = span!(edit name, STYLE_VAR, STYLE_VAR.reversed(), );
             //let value_editable = span!(edit value, STYLE_COMMAND, STYLE_COMMAND.reversed(), );
+            
+            let value = lexer::line(format!("{value}"), lexer::TokenSpace::Command);
+            let value = spans_to_components(value);
 
-            lines.push(vec![ 
+            let mut line = vec![ 
                 span!(indent, STYLE_VAR), 
                 span!(format!("{name}"), STYLE_VAR), 
-                span!(colon, STYLE_VAR), 
-                span!(format!("{value}"), STYLE_PRIMITIVE) 
-            ]);
+                span!(colon, STYLE_VAR),
+            ];
+            line.extend(value);
+            lines.push(line);
         }
 
         let screen = Screen { title: format!("Globals"), lines };
@@ -590,16 +598,19 @@ impl ScreenBuilder for MacrosBuilder {
 
             //let editable_name = span!(edit name, STYLE_VAR, STYLE_VAR.reversed(), );
             //let value_editable = span!(edit value, STYLE_COMMAND, STYLE_COMMAND.reversed(), );
+            let cmd = lexer::line(format!("{cmd}"), lexer::TokenSpace::Command);
+            let cmd = spans_to_components(cmd);
 
-            lines.push(vec![ 
+            let mut line = vec![ 
                 span!(indent, STYLE_VAR), 
                 span!(format!("{name}"), STYLE_VAR), 
-                span!(colon, STYLE_VAR), 
-                span!(format!("{cmd}"), STYLE_PRIMITIVE) 
-            ]);
+                span!(colon, STYLE_VAR),
+            ];
+            line.extend(cmd);
+            lines.push(line);
         }
 
-        let screen = Screen { title: format!("Globals"), lines };
+        let screen = Screen { title: format!("Macros"), lines };
         Ok(screen)
     }
 }
