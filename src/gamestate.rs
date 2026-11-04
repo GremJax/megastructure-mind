@@ -117,6 +117,7 @@ pub type Routines = HashMap<RoutineId, Routine>;
 impl GameState<'_> {
 
     pub fn init(&mut self) -> Result<(), Error> {
+        self.registry.init()?;
         self.pos_to_drone.clear();
 
         let drones: Vec<(u32, Position)> = self.drones.values()

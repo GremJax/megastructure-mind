@@ -306,6 +306,7 @@ fn new_state(config: &NewGameConfig) -> Result<GameState<'_>, Error> {
 
     let mut game_state = GameState::new(seed)?;
     game_state.try_generate(ChunkPos{x:0,y:0});
+    game_state.world.set_changed(&pos!(0,0));
 
     game_state.spawn_drone(pos!(2,2));
     game_state.spawn_drone(pos!(2,1));

@@ -126,6 +126,7 @@ impl SidebarState {
     pub fn set_screen_builder(&mut self, screen: Box<dyn ScreenBuilder>) {
         self.cursor = 0;
         self.screen.push(screen);
+        self.scroll.first();
     }
 
     pub fn build_screen(&self, game_state: &GameState, camera: &Camera) -> Result<Screen, Error> {

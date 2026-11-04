@@ -67,7 +67,7 @@ impl Routine {
             match parsed {
                 parser::ParsedRoutineLine::Empty => {},
                 parser::ParsedRoutineLine::Label(name) => {
-                    let label = Label { name, line: i + 1 };
+                    let label = Label { name, line: i };
                     self.labels.push(label);
                 }
                 parser::ParsedRoutineLine::Inst(inst) => {
