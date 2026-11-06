@@ -255,6 +255,7 @@ impl GameState<'_> {
     }
 
     pub fn put_item_on_ground(&mut self, pos: &Position, stack: &ItemStack) {
+        *self.world.tile_mut(pos).unwrap() = Tile::Ground;
         self.world.chunks.items
             .entry(pos.clone())
             .or_insert_with(Inventory::new)

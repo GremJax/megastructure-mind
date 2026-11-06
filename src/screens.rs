@@ -1,6 +1,6 @@
 use ratatui::{style::Style, text::Span};
 
-use crate::{display::{self, *}, drone::{Drone, DroneId, DroneOrder}, error::Error, gamestate::{ErrorAlert, GameState}, item::ItemId, lang::{expression::{Expr, PositionExpr}, help::{DataLogId, HelpEntry, HelpId}, lexer::{self, STYLE_COMMAND, STYLE_ERROR, STYLE_ITEM, STYLE_JUMP, STYLE_OPERATOR, STYLE_PRIMITIVE, STYLE_RECIPE, STYLE_VAR, STYLE_WORLD}, parser, routine::{Routine, RoutineId}}, recipe::RecipeId, terminal::Camera, world::Tile};
+use crate::{display::{self, *}, drone::{self, Drone, DroneId, DroneOrder}, error::Error, gamestate::{ErrorAlert, GameState}, item::ItemId, lang::{expression::{Expr, PositionExpr}, help::{DataLogId, HelpEntry, HelpId}, lexer::{self, STYLE_COMMAND, STYLE_ERROR, STYLE_ITEM, STYLE_JUMP, STYLE_OPERATOR, STYLE_PRIMITIVE, STYLE_RECIPE, STYLE_SIGNAL, STYLE_VAR, STYLE_WORLD}, parser, routine::{Routine, RoutineId}}, recipe::{RecipeId, RecipeInput, RecipeOutput, RecipeStep, RecipeStepResult}, terminal::Camera, world::Tile};
 
 macro_rules! span {
     ($content:expr) => {
@@ -216,6 +216,9 @@ impl ScreenBuilder for DroneBuilder {
         lines.push(vec![ span!(format!("Facing: {}", drone.direction)) ]);
         lines.push(vec![ span!(format!("Battery: {}", drone.battery)) ]);
         lines.push(vec![ span!(format!("Health: {}", drone.health)) ]);
+        if drone.check_flag(drone::FLAG_PAUSED) {
+            lines.push(vec![ span!(format!("PAUSED")) ]);
+        }
 
         if let Some(item) = &drone.held_item {
             let id = item.id.clone();
@@ -309,6 +312,51 @@ impl ScreenBuilder for RecipeBuilder {
     fn build(&self, gs: &GameState, sb: &SidebarState, cam: &Camera) -> Result<Screen, Error> {
         let mut lines = Vec::new();
         lines.push(vec![back_button()]);
+
+        let recipe = gs.registry.recipe(&self.id)?;
+        let mut step_num = 0;
+        for step in &recipe.steps {
+            match step {
+                RecipeStep::Inputs{inputs, result} => {
+                    lines.push(vec![span!(format!("Step {step_num}:"))]);
+                    
+                    for input in inputs {
+                        match input {
+                            RecipeInput::Item{id, count, ..} => {
+                                let id = id.clone();
+                                let item = span!(select id.clone(), STYLE_ITEM, set_screen!(self::item(id.clone())));
+                                lines.push(vec![span!(format!("- {count} ")), item]);
+                            },
+                            RecipeInput::Tool{id} => {
+                                let id = id.clone();
+                                let item = span!(select id.clone(), STYLE_ITEM, set_screen!(self::item(id.clone())));
+                                lines.push(vec![span!(format!("- use ")), item]);
+                            },
+                        }
+                    }
+                    lines.push(vec![]);
+
+                    match result {
+                        RecipeStepResult::NextStep => {},
+                        RecipeStepResult::Outputs(outputs) => {
+                            lines.push(vec![span!(format!("Result:"))]);
+                            for RecipeOutput{ id, count, ..} in outputs {
+                                let id = id.clone();
+                                let item = span!(select id.clone(), STYLE_ITEM, set_screen!(self::item(id.clone())));
+                                lines.push(vec![span!(format!("- {count} ")), item]);
+                            }
+                        }
+                        RecipeStepResult::Drone => {
+                            lines.push(vec![span!(format!("Result:"))]);
+                            lines.push(vec![span!(format!("Drone"), STYLE_SIGNAL)]);
+                        },
+                    }
+                }
+                _ => todo!(),
+            }
+            step_num += 1;
+        }
+
         let screen = Screen { title: format!("Recipe '{}'", self.id), lines };
         Ok(screen)
     }
@@ -667,15 +715,22 @@ impl ScreenBuilder for DronesBuilder {
         for drone in drones {
             let id = drone.id;
             let pos = &drone.pos;
-            let order = &drone.order;
 
             let indent = format!("- ");
             let name = format!("Drone {id}");
-            let entry = format!(": {}, Order: '{}'", pos, order);
+            let pos = format!(": {}", pos);
 
             let selectable = span!(select name, STYLE_WORLD, set_screen!(self::drone(id)));
+            let mut line = vec![ span!(indent, STYLE_WORLD), selectable, span!(pos, STYLE_WORLD) ];
 
-            lines.push(vec![ span!(indent, STYLE_WORLD), selectable, span!(entry, STYLE_WORLD) ]);
+            if let Some(item) = &drone.held_item {
+                let entry = format!(", item: ");
+                let id = item.id.clone();
+                let selectable = span!(select format!("{}",id.clone()), STYLE_ITEM, set_screen!(self::item(id.clone())));
+                line.extend([span!(entry, STYLE_WORLD), selectable])
+            }
+
+            lines.push(line);
         }
 
         let screen = Screen { title: format!("Drones"), lines };
@@ -743,7 +798,6 @@ impl ScreenBuilder for DataBuilder {
 
                 let indent = format!("- ");
                 let name = format!("Drone {}", id);
-                let entry = format!(": {}", drone.order);
 
                 let selectable = span!(select name, STYLE_WORLD, move |_,gs,sb| {
                     gs.cursor_target = Expr::Position(PositionExpr::Target(Box::new(Expr::Drone(Box::new(Expr::Number(drone_id as i32))))));
@@ -751,7 +805,16 @@ impl ScreenBuilder for DataBuilder {
                     Ok(())
                 });
 
-                lines.push(vec![ span!(indent, STYLE_WORLD), selectable, span!(entry, STYLE_WORLD) ]);
+                let mut line = vec![ span!(indent, STYLE_WORLD), selectable ];
+
+                if let Some(item) = &drone.held_item {
+                    let entry = format!(", item: ");
+                    let id = item.id.clone();
+                    let selectable = span!(select format!("{}",id.clone()), STYLE_ITEM, set_screen!(self::item(id.clone())));
+                    line.extend([span!(entry, STYLE_WORLD), selectable])
+                }
+
+                lines.push(line);
             }
         }
         lines.push(vec![]);

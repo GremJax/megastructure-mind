@@ -465,6 +465,47 @@ fn new_state(config: &NewGameConfig) -> Result<GameState<'_>, Error> {
             ]
         }
     );
+    
+    game_state.put_item_on_ground(
+        &pos!(15,5), 
+        &ItemStack{
+            id: "data_log".into(), 
+            count:1,
+            attributes: vec![
+                ItemAttributeInstance::DataLog("recipe_drone".into()),
+            ]
+        }
+    );
+    game_state.put_item_on_ground(
+        &pos!(14,5), 
+        &ItemStack{
+            id: "data_log".into(), 
+            count:1,
+            attributes: vec![
+                ItemAttributeInstance::DataLog("welder".into()),
+            ]
+        }
+    );
+    game_state.put_item_on_ground(
+        &pos!(13,5), 
+        &ItemStack{
+            id: "data_log".into(), 
+            count:1,
+            attributes: vec![
+                ItemAttributeInstance::DataLog("circuit".into()),
+            ]
+        }
+    );
+    game_state.put_item_on_ground(
+        &pos!(12,5), 
+        &ItemStack{
+            id: "data_log".into(), 
+            count:1,
+            attributes: vec![
+                ItemAttributeInstance::DataLog("snips".into()),
+            ]
+        }
+    );
 
     game_state.known_help.extend([
         HelpId::Command(Keyword::Help),

@@ -169,6 +169,26 @@ usage = "eval <expr>"
 help = "Evaluates and prints the given expression"
 
 [[data]]
+id = { Command = "Macro" }
+usage = "macro <name> [args]..."
+help = "Executes the macro with the provided args"
+
+[[data]]
+id = { Expression = "Macro" }
+usage = "macro <var> [args]..."
+help = "The variable as a macro with the provided args"
+
+[[data]]
+id = { Instruction = "Macro" }
+usage = "macro <var> [args]..."
+help = "The variable as a macro with the provided args"
+
+[[data]]
+id = { Expression = "Arg" }
+usage = "arg <n>"
+help = "The nth arg from a macro invocation"
+
+[[data]]
 id = { Expression = "Gte" }
 usage = "gte <a> <b>"
 help = "True if a >= b"
@@ -325,6 +345,10 @@ help = "A digital message left by someone long ago. May contain useful instructi
 [[data]]
 id = { Item = "snips" }
 help = "A hinged cutting tool for forming wires"
+
+[[data]]
+id = { Item = "welder" }
+help = "A powered heating tool for fusing metal together"
 
 [[data]]
 id = { Item = "circuit" }

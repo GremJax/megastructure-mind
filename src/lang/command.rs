@@ -192,7 +192,7 @@ pub fn execute(command: Command, game_state:&mut GameState, ui_state:&mut UiStat
         Command::Save { file } => {
             let file_name: String = game_state.eval_expr(file, &context)?.expect()?;
             game_state.save(file_name.as_str())?;
-            format!("File saved as '{file_name}.dsv'")
+            format!("File saved as '{file_name}.ams'")
         }
         Command::NewRoutine => {
             let id = game_state.create_routine();

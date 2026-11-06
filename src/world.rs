@@ -499,6 +499,16 @@ impl World {
         self.chunks.loaded.insert(chunk_pos, chunk);
         self.last_chunk_id += 1;
     }
+    
+    pub fn tile_mut(&mut self, pos:&Position) -> Option<&mut Tile> {
+        let chunk_pos = world_to_chunk(pos);
+        if !self.chunks.generated.contains(&chunk_pos) {
+            return None
+        }
+
+        let chunk = self.chunks.loaded.get_mut(&chunk_pos).unwrap();
+        chunk.tiles.get_mut(pos_to_index(&pos))
+    }
 
     pub fn get_tile(&self, pos:&Position) -> &Tile {
         let chunk_pos = world_to_chunk(pos);

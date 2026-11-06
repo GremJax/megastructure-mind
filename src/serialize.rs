@@ -17,7 +17,7 @@ impl SerializeKind {
     pub fn extension(&self) -> &str {
         match self {
             SerializeKind::TOML => "toml",
-            SerializeKind::Binary => "dsv",
+            SerializeKind::Binary => "ams",
         }
     }
 }

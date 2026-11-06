@@ -213,3 +213,45 @@ message.lines = [
     [{text = "[6] Be careful using macros!"}],
     [{text = "- Automated code service"}],
 ]
+
+[[data]]
+name = "snips"
+help = [
+    { Item = "snips" },
+    { Item = "wires" },
+    { Recipe = "wires" },
+]
+message.lines = [
+    [{text = "USE SNIPTS TO MAKE WIRES"}],
+]
+
+[[data]]
+name = "circuit"
+help = [
+    { Item = "circuit" },
+    { Recipe = "circuit" },
+]
+message.lines = [
+    [{text = "MAKE A CIRCUIT WITH WIRES"}],
+]
+
+[[data]]
+name = "welder"
+help = [
+    { Item = "welder" },
+    { Recipe = "welder" },
+    { Item = "metal_frame" },
+    { Recipe = "metal_frame" },
+]
+message.lines = [
+    [{text = "MAKE A WELDER"}],
+]
+
+[[data]]
+name = "recipe_drone"
+help = [
+    { Recipe = "drone" },
+]
+message.lines = [
+    [{text = "MAKE A DRONE"}],
+]

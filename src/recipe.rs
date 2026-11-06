@@ -77,10 +77,10 @@ pub enum RecipeInput {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RecipeOutput {
-    id: ItemId,
-    count: u32,
+    pub id: ItemId,
+    pub count: u32,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    attributes: Vec<ItemAttributeInstance>,
+    pub attributes: Vec<ItemAttributeInstance>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
