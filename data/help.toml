@@ -300,30 +300,40 @@ help = "Right of the currently facing direction"
 
 [[data]]
 id = { Item = "junk" }
-usage = ""
 help = "Useless metal scrap, bits of rubber, and general detritus."
 
 [[data]]
 id = { Item = "metal_plate" }
-usage = ""
 help = "A useable metal sheet. Durable and pliable."
 
 [[data]]
 id = { Item = "power_cell" }
-usage = ""
 help = "A dwindling fusion cell. Used by drones to regain charge."
 
 [[data]]
-id = { Item = "empty_power_cell" }
-usage = ""
+id = { Item = "empty_power_cell"}
 help = "An expended power cell. It is a wonder they aren't all like this."
 
 [[data]]
 id = { Item = "hammer" }
-usage = ""
 help = "A durable hammer for shaping metal."
 
 [[data]]
 id = { Item = "data_log" }
-usage = ""
 help = "A digital message left by someone long ago. May contain useful instructions."
+
+[[data]]
+id = { Item = "snips" }
+help = "A hinged cutting tool for forming wires"
+
+[[data]]
+id = { Item = "circuit" }
+help = "A buzzing assembly of wires and gates"
+
+[[data]]
+id = { Item = "metal_frame" }
+help = "A rigid structure of formed metal"
+
+[[data]]
+id = { Item = "wires" }
+help = "A bundle of coiled springs and transmission wires"

@@ -8,7 +8,7 @@ name = "test_item"
 name = "metal_plate"
 
 [[data]]
-name = "spring"
+name = "wires"
 
 [[data]]
 name = "junk"
@@ -42,3 +42,18 @@ name = "snips"
 rarity = 1
 color = "light_blue"
 default_attributes = [ {Tool = {charge = 1}} ]
+
+[[data]]
+name = "welder"
+rarity = 1
+color = "light_blue"
+default_attributes = [ {Tool = {charge = 2}} ]
+
+[[data]]
+name = "metal_frame"
+color = "white"
+
+[[data]]
+name = "circuit"
+rarity = 1
+color = "light_green"

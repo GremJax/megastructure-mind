@@ -190,3 +190,26 @@ message.lines = [
     [{text = "You're welcome haha"}],
     [{text = "Your friend, AM 70001100"}],
 ]
+
+[[data]]
+name = "movcrsr"
+help = [
+    { Command = "Macro" },
+]
+code = [
+    { Macro = { name = "movcrsr", cmd = {OrderDrone={ drone={Drone={Arg={Number=0}}}, inst={Move={pos={Position="Cursor"}}}}}}}
+]
+message.lines = [
+    [{text = "[0] Automated message"}],
+    [{text = "[1] Did you know?"}],
+    [{text = "[2] It sucks to constantly type the same commands"}],
+    [{text = "[3] Thankfully, "},{text="macros",style.fg="light_green"},{text=" are here to help."}],
+    [
+        {text = "[4] Use the command "},
+        {text="macro ",style.fg="light_green"},{text="movcrsr ",style.fg="yellow"},{text="id ",style.fg="blue"},
+        {text = "to move the id drone to your cursor"},
+    ],
+    [{text = "[5] Macros can be used with any command, instruction, or expression"}],
+    [{text = "[6] Be careful using macros!"}],
+    [{text = "- Automated code service"}],
+]

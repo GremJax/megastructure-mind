@@ -379,7 +379,7 @@ impl GameState<'_> {
 
         self.drones.insert(id, Drone::new(id, pos.clone()));
 
-        self.pos_to_drone.entry(pos)
+        self.pos_to_drone.entry(pos.clone())
             .or_insert(HashSet::new())
             .insert(id);
 

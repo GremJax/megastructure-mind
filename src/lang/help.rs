@@ -1,6 +1,6 @@
 use serde::{Serialize, Deserialize};
 
-use crate::{error::Error, event::MessageLines, gamestate::{Registry, RegistryError}, item::ItemId, lang::lexer::{Keyword, Operator}, recipe::RecipeId, serialize::{self, SaveError}};
+use crate::{error::Error, event::{EventKind, MessageLines}, gamestate::{GameState, Registry, RegistryError}, item::{ItemAttribute, ItemAttributeInstance, ItemId, ItemUseContext}, lang::{command::Command, lexer::{Keyword, Operator}}, recipe::RecipeId, serialize::{self, SaveError}};
 
 #[derive(Clone, Debug, Eq, PartialEq, Hash, Serialize, Deserialize)]
 pub enum HelpId {
@@ -15,6 +15,7 @@ pub enum HelpId {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct HelpEntry {
     pub id: HelpId,
+    #[serde(default)]
     pub usage: String,
     pub help: String,
 }
@@ -46,10 +47,19 @@ impl Registry {
 pub type DataLogId = String;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
+pub enum DataLogCode {
+    Macro{name: String, cmd: Command},  
+    Rtn(String),    // Load from rtn.toml
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct DataLogEntry {
     pub name: DataLogId,
     pub message: MessageLines,
+    #[serde(default)]
     pub help: Vec<HelpId>,
+    #[serde(default)]
+    pub code: Vec<DataLogCode>,
 }
 
 impl Registry {
@@ -74,4 +84,41 @@ impl Registry {
         self.deserialize_logs()?;
         Ok(())
     }
+}
+
+pub fn use_data_log(game_state: &mut GameState, context: &ItemUseContext) -> Result<(), Error> {
+
+    for attribute in &context.item_stack.attributes {
+        match attribute {
+            ItemAttributeInstance::DataLog (id) => {
+                let log = game_state.registry.log(id)?;
+                game_state.known_help.push(HelpId::Log(id.clone()));
+
+                for help in &log.help {
+                    game_state.known_help.push(help.clone())
+                }
+
+                for code in &log.code {
+                    match code.clone() {
+                        DataLogCode::Rtn(_) => todo!(),
+                        DataLogCode::Macro{name, cmd} => {
+                            game_state.macros.push((name, cmd))
+                        },
+                    }
+                }
+
+                let message = log.message.clone();
+                game_state.queue_event(EventKind::ShowMessage(message), 0);
+
+                // Consume
+                let drone = game_state.get_drone_mut(context.drone_id)?;
+                drone.held_item = None;
+
+                return Ok(());
+            }
+            _ => {}
+        }
+    }
+
+    Err(Error::MissingAttribute(context.item_stack.clone(), ItemAttribute::DataLog))
 }

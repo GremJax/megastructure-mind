@@ -11,7 +11,7 @@ result.outputs = [
 ]
 
 [[data]]
-name = "metal_plate_to_spring"
+name = "wires"
 [[data.steps]]
 type = "inputs"
 inputs = [
@@ -19,5 +19,62 @@ inputs = [
     { type = "tool", id = "snips" }
 ]
 result.outputs = [
-    { id = "spring", count = 3 }
+    { id = "wires", count = 3 }
 ]
+
+[[data]]
+name = "welder"
+[[data.steps]]
+type = "inputs"
+inputs = [
+    { type = "item", id = "metal_plate", count = 2 },
+    { type = "item", id = "wires", count = 2 },
+    { type = "item", id = "power_cell", count = 1 },
+    { type = "tool", id = "hammer" }
+]
+result.outputs = [
+    { id = "welder", count = 1 }
+]
+
+[[data]]
+name = "metal_frame"
+[[data.steps]]
+type = "inputs"
+inputs = [
+    { type = "item", id = "metal_plate", count = 5 },
+    { type = "tool", id = "welder" }
+]
+result.outputs = [
+    { id = "metal_frame", count = 1 }
+]
+
+[[data]]
+name = "circuit"
+[[data.steps]]
+type = "inputs"
+inputs = [
+    { type = "item", id = "wires", count = 3 },
+    { type = "tool", id = "snips" }
+]
+result = "next_step"
+[[data.steps]]
+type = "inputs"
+inputs = [
+    { type = "item", id = "metal_plate", count = 1 },
+    { type = "tool", id = "welder" }
+]
+result.outputs = [
+    { id = "circuit", count = 2 }
+]
+
+[[data]]
+name = "drone"
+[[data.steps]]
+type = "inputs"
+inputs = [
+    { type = "item", id = "metal_frame", count = 2 },
+    { type = "item", id = "circuit", count = 1 },
+    { type = "item", id = "power_cell", count = 1 },
+    { type = "tool", id = "welder" }
+]
+result = "drone"

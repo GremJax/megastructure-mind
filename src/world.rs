@@ -393,8 +393,9 @@ impl World {
             items: vec![
                 ItemPoolEntry{item:"junk".into(), chance:0.5, count:20},
                 ItemPoolEntry{item:"metal_plate".into(), chance:0.25, count:5},
-                ItemPoolEntry{item:"spring".into(), chance:0.1, count:1},
+                ItemPoolEntry{item:"wires".into(), chance:0.1, count:1},
                 ItemPoolEntry{item:"power_cell".into(), chance:0.01, count:2},
+                ItemPoolEntry{item:"circuit".into(), chance:0.001, count:1},
             ]
         };
         

@@ -5,7 +5,7 @@ use rand::{RngExt, SeedableRng, rngs::SmallRng};
 use ratatui::style::{Color, Style};
 use serde::{Deserialize, Serialize};
 
-use crate::{drone::DroneId, error::Error, event::{EventKind, MessageLines}, gamestate::{GameState, Registry, RegistryError}, item, lang::help::{DataLogId, HelpId}, recipe::RecipeId, serialize::{self, SaveError}, world::Position};
+use crate::{drone::DroneId, error::Error, event::{EventKind, MessageLines}, gamestate::{GameState, Registry, RegistryError}, item, lang::help::{self, DataLogId, HelpId}, recipe::RecipeId, serialize::{self, SaveError}, world::Position};
 
 pub enum ItemError {
     NoSuchItem(ItemId),
@@ -227,34 +227,6 @@ pub struct ItemUseContext {
     pub position: Position,
 }
 
-pub fn use_data_log(game_state: &mut GameState, context: &ItemUseContext) -> Result<(), Error> {
-
-    for attribute in &context.item_stack.attributes {
-        match attribute {
-            ItemAttributeInstance::DataLog (id) => {
-                let log = game_state.registry.log(id)?;
-                game_state.known_help.push(HelpId::Log(id.clone()));
-
-                for help in &log.help {
-                    game_state.known_help.push(help.clone())
-                }
-
-                let message = log.message.clone();
-                game_state.queue_event(EventKind::ShowMessage(message), 0);
-
-                // Consume
-                let drone = game_state.get_drone_mut(context.drone_id)?;
-                drone.held_item = None;
-
-                return Ok(());
-            }
-            _ => {}
-        }
-    }
-
-    Err(Error::MissingAttribute(context.item_stack.clone(), ItemAttribute::DataLog))
-}
-
 impl GameState<'_> {
     pub fn use_item(&mut self, context: ItemUseContext) -> Result<(), Error> {
         let item = self.registry.item(&context.item_stack.id)?;
@@ -262,7 +234,7 @@ impl GameState<'_> {
         for attribute in item.default_attributes.clone() {
             match attribute {
                 ItemAttribute::DataLog => {
-                    use_data_log(self, &context)?;
+                    help::use_data_log(self, &context)?;
                 },
                 ItemAttribute::Tool{ charge } => {
                     let drone = self.get_drone(context.drone_id)?;
@@ -337,6 +309,7 @@ impl GameState<'_> {
         }
 
         // Check recipes
+        let mut new_drones = Vec::new();
         for (pos, tools) in &self.used_tools {
             for recipe in self.registry.recipes.values() {
                 let can_start = match self.world.chunks.items.get(pos) {
@@ -346,10 +319,16 @@ impl GameState<'_> {
                 if !can_start { continue }
                 
                 let inv = self.world.chunks.items.get_mut(pos).unwrap();
-                recipe.execute(inv)?;
+                if let Some(()) = recipe.execute(inv) {
+                    new_drones.push(pos.clone())
+                }
             }
         }
         self.used_tools.clear();
+
+        for pos in new_drones {
+            self.spawn_drone(pos);
+        }
 
         Ok(())
     }

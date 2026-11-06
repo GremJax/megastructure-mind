@@ -11,6 +11,7 @@ pub type RecipeId = String;
 pub enum RecipeStepResult {
     NextStep,
     Outputs(Vec<RecipeOutput>),
+    Drone,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -143,11 +144,11 @@ impl Recipe {
         fits_item_requirements(items, inputs) && fits_tool_requirements(tools, inputs)
     }
 
-    pub fn execute(&self, items: &mut Inventory) -> Result<(), Error> {
+    pub fn execute(&self, items: &mut Inventory) -> Option<()> {
         let (inputs, result) = match self.steps.first().unwrap() {
             RecipeStep::Inputs{inputs, result} | 
             RecipeStep::WithinTime{inputs, result, ..} => (inputs,result),
-            _ => return Ok(()),
+            _ => return None,
         };
         
         // Remove inputs
@@ -168,9 +169,12 @@ impl Recipe {
                     items.add(&itemstack);
                 }
             }
+            RecipeStepResult::Drone => {
+                return Some(())
+            }
         }
 
-        Ok(())
+        None
     }
 }
 
