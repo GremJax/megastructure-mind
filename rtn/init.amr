@@ -1,0 +1,22 @@
+# init
+push func label path
+push ret line 4
+jump global makepath
+pop ret
+jump global loop
+
+label pathret
+pop ret
+label path
+set path my_path
+set pathback my_pathback
+push ret label pathbackret
+jump global path
+
+label packbackret
+pop ret
+label pathback
+set path my_pathback
+set pathback my_path
+push ret label pathret
+jump global path

@@ -1,0 +1,9 @@
+# Make path
+set path my_path
+set pathback my_pathback
+
+push my_path pos 1 1
+push my_path cursor
+push my_path pos 2 2
+
+jump var ret

@@ -1,0 +1,21 @@
+# Repeat
+push i 0
+label loop
+
+# if i >= count: break
+if gte var i var count
+jump label break
+
+# call func
+push ret label ret
+jump var func
+label ret
+pop ret
+
+# i += 1
+set i add var i 1
+jump label loop
+
+label break
+pop i
+jump var ret

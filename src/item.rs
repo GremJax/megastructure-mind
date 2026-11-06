@@ -250,6 +250,23 @@ impl GameState<'_> {
                     drone.battery += charge;
                     drone.held_item = Some(ItemStack{id:"empty_power_cell".into(), ..context.item_stack.clone()});
                 }
+                ItemAttribute::Weapon{ damage, range, charge } => {
+                    let drone = self.get_drone_mut(context.drone_id)?;
+                    drone.battery -= charge;
+                    let direction = drone.direction;
+                    let mut check_pos = context.position.direction(direction, 1);
+
+                    for _ in 0..range {
+                        let Some(drones) = self.pos_to_drone.get(&check_pos) else {
+                            check_pos = check_pos.direction(direction, 1);
+                            continue
+                        };
+
+                        let id = drones.iter().find(|_|true).unwrap();
+                        self.damage_drone(*id, damage)?;
+                        break
+                    }
+                }
                 _ => todo!()
             }
         }

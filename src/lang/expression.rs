@@ -57,6 +57,7 @@ pub enum Expr {
     // Operations
     UnOp(Box<Expr>, Operator),
     BinOp(Box<Expr>, Operator, Box<Expr>),
+    Len(Box<Expr>),
 
     // Untyped
     Any,
@@ -90,6 +91,7 @@ impl Display for Expr {
             Expr::Rotation(v) => write!(f, "{v}"),
             Expr::Position(v) => write!(f, "{v}"),
             Expr::Item(v) => write!(f, "item {v}"),
+            Expr::Len(v) => write!(f, "len {v}"),
             Expr::UnOp(expr, op) => write!(f, "{op}{expr}"),
             Expr::BinOp(lhs, op, rhs) => write!(f, "{lhs} {op} {rhs}"),
             Expr::Any => write!(f, "any"),
@@ -397,6 +399,10 @@ impl GameState<'_> {
                 match (operand, op) {
                     (EvalExpr::Bool(val), Operator::Not) => EvalExpr::Bool(!val),
                     (EvalExpr::Number(val), Operator::Sub) => EvalExpr::Number(-val),
+                    (EvalExpr::Number(val), Operator::Sqrt) => EvalExpr::Number((val as f64).sqrt().round() as i32),
+                    (EvalExpr::Number(val), Operator::Sin) => EvalExpr::Number((val as f64).sin().round() as i32),
+                    (EvalExpr::Number(val), Operator::Cos) => EvalExpr::Number((val as f64).cos().round() as i32),
+                    (EvalExpr::Number(val), Operator::Tan) => EvalExpr::Number((val as f64).tan().round() as i32),
 
                     (operand, op) => return Err(RuntimeError::InvalidUnOp(operand, op))
                 }
@@ -490,6 +496,13 @@ impl GameState<'_> {
 
             Any => EvalExpr::Any,
             None => EvalExpr::None,
+
+            Len(var) => {
+                let idx = self.eval_expr(*var, context)?.expect()?;
+                let var = context.variables.get_stack(&idx);
+                let len = var.map_or(0,|s| s.len());
+                EvalExpr::Number(len as i32)
+            }
 
             Arg(idx) => {
                 let idx: i32 = self.eval_expr(*idx, context)?.expect()?;

@@ -148,14 +148,14 @@ pub struct Drone {
     pub variables: VarMemory,
 
     pub battery: u32,
-    pub health: u8,
+    pub health: u32,
 
     pub held_item: Option<ItemStack>,
     pub casting_signal: Option<SignalId>,
 }
 
 pub const MAX_BATTERY: u32 = 1000;
-pub const MAX_HEALTH: u8 = 100;
+pub const MAX_HEALTH: u32 = 100;
 
 impl Drone {
 
@@ -215,6 +215,30 @@ impl Drone {
             Direction::South => '∩',
             Direction::West => '⊃',
         }
+    }
+}
+
+impl GameState<'_> {
+    pub fn damage_drone(&mut self, id: DroneId, damage: u32) -> Result<(), Error> {
+        let drone = self.get_drone_mut(id)?;
+
+        // Kill drone
+        if drone.health <= damage {
+            let drone = drone.clone();
+            if let Some(held) = &drone.held_item {
+                self.put_item_on_ground(&drone.pos, held);
+            }
+            self.put_item_on_ground(&drone.pos, &ItemStack{ id: "junk".into(), count: 5, ..Default::default() });
+
+            self.drones.remove(&id);
+            self.update_pos_to_drones();
+
+            return Ok(())
+        }
+
+        drone.health -= damage;
+        drone.battery = drone.battery.saturating_sub(damage * 10);
+        Ok(())
     }
 }
 

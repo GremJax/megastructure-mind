@@ -1,0 +1,20 @@
+# Path
+push count len var path
+push func label move
+
+# call repeat
+push ret label ret
+jump global repeat
+label ret
+pop ret
+
+pop func
+pop count
+jump ret
+
+# Move path
+label move 
+move var var path
+push var pathback var var path
+pop var path
+jump var ret

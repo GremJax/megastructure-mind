@@ -136,6 +136,13 @@ impl GameState<'_> {
         Ok(())
     }
 
+    pub fn update_pos_to_drones(&mut self) {
+        self.pos_to_drone.clear();
+        for (id, drone) in &self.drones {
+            self.pos_to_drone.entry(drone.pos.clone()).or_default().insert(*id);
+        }
+    }
+
     pub fn new(seed: u64) -> Result<Self, Error> {
         let mut registry = Registry::default();
         registry.init()?;

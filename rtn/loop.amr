@@ -1,0 +1,4 @@
+# loop
+pop ret
+push ret line 0
+jump var func

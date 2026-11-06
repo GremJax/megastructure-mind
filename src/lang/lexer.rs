@@ -191,6 +191,7 @@ pub enum Keyword {
     // Variables
     Var, Rawvar, Global,
     Set, Push, Pop, Free,
+    Len,
     Macro, Arg,
     MakeMacro,
 
@@ -224,6 +225,7 @@ pub enum Keyword {
     Add, Sub, Mul, Div, Mod, Neg,
     Gt, Gte, Lt, Lte, Eq, Neq, 
     And, Or, Not,
+    Sqrt, Sin, Cos, Tan,
 
     // Command
     Order, Assign,
@@ -258,6 +260,7 @@ impl Keyword {
             "push" => Push,
             "pop" => Pop,
             "free" => Free,
+            "len" | "length" => Len,
             
             "macro" => Macro,
             "arg" => Arg,
@@ -330,6 +333,11 @@ impl Keyword {
             "and" => And,
             "or" => Or,
             "not" => Not,
+
+            "sqrt" => Sqrt,
+            "sin" => Sin,
+            "cos" => Cos,
+            "tan" => Tan,
 
             _ => return Option::None,
         };
@@ -410,6 +418,9 @@ pub enum Operator {
     Eq, Neq,
     Lt, Lte,
     Gt, Gte,
+    
+    Pow, Sqrt,
+    Sin, Cos, Tan,
 }
 impl std::fmt::Display for Operator {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -428,6 +439,12 @@ impl std::fmt::Display for Operator {
             Operator::Lte => write!(f, "<="),
             Operator::Gt => write!(f, ">"),
             Operator::Gte => write!(f, ">="),
+            
+            Operator::Pow => write!(f, "^"),
+            Operator::Sqrt => write!(f, "sqrt"),
+            Operator::Sin => write!(f, "sin"),
+            Operator::Cos => write!(f, "cos"),
+            Operator::Tan => write!(f, "tan"),
         }
     }
 }

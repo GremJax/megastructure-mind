@@ -182,6 +182,23 @@ pub fn parse_expr(tokens: &mut Tokens, expected: &'static str) -> Result<Expr, P
             Box::new(parse_expr(tokens, expected)?), 
             Operator::Not,
         ),
+        
+        Token::Keyword(Keyword::Sqrt) => Expr::UnOp(
+            Box::new(parse_expr(tokens, expected)?), 
+            Operator::Sqrt,
+        ),
+        Token::Keyword(Keyword::Sin) => Expr::UnOp(
+            Box::new(parse_expr(tokens, expected)?), 
+            Operator::Sin,
+        ),
+        Token::Keyword(Keyword::Cos) => Expr::UnOp(
+            Box::new(parse_expr(tokens, expected)?), 
+            Operator::Cos,
+        ),
+        Token::Keyword(Keyword::Tan) => Expr::UnOp(
+            Box::new(parse_expr(tokens, expected)?), 
+            Operator::Tan,
+        ),
 
         other => return Err(ParseError::UnexpectedExpression(other)),
     };

@@ -57,3 +57,9 @@ color = "white"
 name = "circuit"
 rarity = 1
 color = "light_green"
+
+[[data]]
+name = "gun"
+rarity = 3
+color = "yellow"
+default_attributes = [ {Weapon = {damage = 10, charge = 2, range = 10}} ]

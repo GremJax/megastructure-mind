@@ -506,6 +506,15 @@ fn new_state(config: &NewGameConfig) -> Result<GameState<'_>, Error> {
             ]
         }
     );
+    
+    game_state.put_item_on_ground(
+        &pos!(10,10), 
+        &ItemStack{
+            id: "gun".into(), 
+            count:1,
+            attributes: vec![]
+        }
+    );
 
     game_state.known_help.extend([
         HelpId::Command(Keyword::Help),
