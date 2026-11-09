@@ -6,7 +6,7 @@ use ratatui::{Frame, layout::{Constraint, Direction, Layout, Rect}, style::{Colo
 use serde::{Deserialize, Serialize};
 use ratatui_textarea::TextArea;
 
-use crate::{display::{self, Lines}, error::Error, event::{EventKind, MessageSpan}, gamestate::GameState, item::{Inventory, ItemAttribute, ItemAttributeInstance, ItemStack}, lang::{expression::{self, Expect, Expr}, help::HelpId, lexer::{self, Keyword}, parser}, pos, serialize::SaveError, terminal, world::{self, ChunkPos, Position}};
+use crate::{display::{self, Lines}, error::Error, event::{EventKind, MessageSpan}, gamestate::GameState, item::{Inventory, ItemAttribute, ItemAttributeInstance, ItemStack}, lang::{expression::{self, Expect, Expr}, help::HelpId, lexer::{self, Keyword}, parser}, pos, serialize::SaveError, terminal, title, world::{self, ChunkPos, Position}};
 
 #[derive(Default)]
 pub enum GameStart {
@@ -40,17 +40,22 @@ impl<'a> BootConfig<'a> {
 
 pub fn boot() -> std::io::Result<()> {
     let mut terminal = terminal::init()?;
-
-    let mut config = BootConfig::default();
-    boot_loop(&mut config, &mut terminal)?;
-
-    if config.should_quit {
+    if title::title(&mut terminal)? {
         terminal::dtor(&mut terminal)?;
         return Ok(())
+    };
+
+    loop {
+        let mut config = BootConfig::default();
+        boot_loop(&mut config, &mut terminal)?;
+
+        if config.should_quit {
+            break
+        }
+        
+        let mut state = config.build_state().unwrap();
+        terminal::game_loop(&mut state, &mut terminal)?;
     }
-    
-    let mut state = config.build_state().unwrap();
-    terminal::game_loop(&mut state, &mut terminal)?;
 
     terminal::dtor(&mut terminal)?;
     Ok(())
@@ -297,7 +302,7 @@ fn intro_sequence(game_state: &mut GameState) {
         vec![MessageSpan::color("- order drone <id> use any".into(), Color::LightMagenta)],
         vec![],
         
-        vec![MessageSpan::raw("PICK UP AND USE DATA LOGS TO RESTORE MEMORY".into())],
+        vec![MessageSpan::raw("PICK UP DATA LOGS AND USE THEM TO LEARN COMMANDS".into())],
     ].into()), 550);
 }
 

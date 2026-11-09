@@ -170,17 +170,14 @@ impl ItemPool {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Item {
     pub name: String,
 
-    #[serde(default, skip_serializing_if = "is_default_stack_size")]
     pub max_stack_size: u32,
-    #[serde(default, skip_serializing_if = "is_default_rarity")]
     pub rarity: u8,
-    #[serde(default, skip_serializing_if = "is_default_color")]
     pub color: Color,
 
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub default_attributes: Vec<ItemAttribute>,
 }
 impl Item {

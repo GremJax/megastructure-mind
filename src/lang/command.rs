@@ -2,12 +2,14 @@ use std::{fs::File, io::Read};
 
 use serde::{Serialize, Deserialize};
 
-use crate::{drone::{DroneId, DroneOrder, SignalId}, error::{Error, LookupError}, gamestate::{GameState, Registry, RegistryError}, lang::{error::{ParseError, RuntimeError}, expression::{EvalContext, EvalExpr, Expect, Expr, ExprKind}, help::HelpId, instruction::Instruction, lexer::{self, Token}, parser, routine::JumpDest}, screens, serialize::{self, SaveError, SerializeKind}, terminal::{Camera, SelectedSide, UiState}};
+use crate::{drone::{DroneId, DroneOrder, SignalId}, error::{Error, LookupError}, gamestate::{GameState, Registry, RegistryError}, lang::{error::{ParseError, RuntimeError}, expression::{EvalContext, EvalExpr, Expect, Expr, ExprKind}, help::HelpId, instruction::Instruction, lexer::{self, Token}, parser, routine::{JumpDest, Routine}}, screens, serialize::{self, SaveError, SerializeKind}, terminal::{Camera, SelectedSide, UiState}};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Command {
     OrderDrone{drone: Expr, inst: Instruction},
     AssignDrone{drone: Expr, dest: Expr},
+    MemSetDrone{drone: Expr, var: Expr, val: Expr},
+    MemFreeDrone{drone: Expr, var: Expr},
     Eval{expr: Expr},
     Name{expr: Expr, name: Expr},
     Set{var: Expr, value: Expr},
@@ -34,6 +36,8 @@ impl std::fmt::Display for Command {
         match self {
             OrderDrone { drone, inst } => write!(f, "order {drone} {inst}"),
             AssignDrone { drone, dest } => write!(f, "assign {drone} {dest}"),
+            MemSetDrone { drone, var, val } => write!(f, "memset {drone} {var} {val}"),
+            MemFreeDrone { drone, var } => write!(f, "memfree {drone} {var}"),
             Eval { expr } => write!(f, "eval {expr}"),
             Name { expr, name } => write!(f, "name {expr} {name}"),
             Set { var, value } => write!(f, "set {var} {value}"),
@@ -105,6 +109,23 @@ pub fn execute(command: Command, game_state:&mut GameState, ui_state:&mut UiStat
             game_state.jump_drone(id, dest)?;
             res
         },
+        Command::MemSetDrone { drone, var, val } => {
+            let res = format!("Set '{drone}' var '{var}' to '{val}'");
+            let var = game_state.eval_expr(var, &context)?.expect()?;
+            let val = game_state.eval_expr_raw(val, &context)?;
+            let id = game_state.eval_expr(drone, &context)?.expect()?;
+            let drone = game_state.get_drone_mut(id)?;
+            drone.variables.set(&var, val);
+            res
+        }
+        Command::MemFreeDrone { drone, var } => {
+            let res = format!("Freed '{drone}' var '{var}'");
+            let var = game_state.eval_expr(var, &context)?.expect()?;
+            let id = game_state.eval_expr(drone, &context)?.expect()?;
+            let drone = game_state.get_drone_mut(id)?;
+            drone.variables.free(&var); 
+            res
+        }
         Command::Eval { expr } => {
             let eval = game_state.eval_expr(expr, &context)?;
             format!("Evaluated to: {eval}")
@@ -154,40 +175,15 @@ pub fn execute(command: Command, game_state:&mut GameState, ui_state:&mut UiStat
         },
         Command::Load { file } => {
             let file_name: String = game_state.eval_expr(file, &context)?.expect()?;
-            
-            let path = format!("src/{file_name}",);
-            let mut file = File::open(path).map_err(|_| Error::FileNotFound(file_name.clone()))?;
+            let extension = file_name.split('.').last().ok_or(Error::FileNotFound(file_name.clone()))?;
+            let ft = FileType::from(extension).ok_or(Error::FileNotFound(file_name.clone()))?;
 
-            let mut commands = String::new();
-            file.read_to_string(&mut commands).map_err(|_| Error::FileNotFound(file_name.clone()))?;
-
-            let mut num_errors = 0;
-            let mut errors = Vec::new();
-            
-            for command in commands.as_str().split('\n') {
-                let tokens = lexer::tokenize(format!("{command}"), lexer::TokenSpace::Command);
-                let tokens = tokens.into_iter().peekable();
-
-                let parsed = match parser::parse_full_command(tokens) {
-                    Ok(parsed) => parsed,
-                    Err(ParseError::Empty) => continue,
-                    Err(e) => {
-                        num_errors += 1;
-                        errors.push(e.into());
-                        continue
-                    }
-                };
-
-                match execute(parsed, game_state, ui_state, &context) {
-                    Ok(_) => {},
-                    Err(e) => {
-                        num_errors += 1;
-                        errors.push(e);
-                    }
-                }
-            }
-
-            format!("Loaded file '{file_name}' with {num_errors} errors: {:?}", errors)
+            let res = match ft {
+                FileType::CommandBatch => command_batch(file_name, game_state, ui_state, context)?,
+                FileType::Routine => load_routine(file_name, game_state)?,
+                FileType::Save => todo!(),
+            };
+            res
         }
         Command::Save { file } => {
             let file_name: String = game_state.eval_expr(file, &context)?.expect()?;
@@ -259,5 +255,86 @@ pub fn execute(command: Command, game_state:&mut GameState, ui_state:&mut UiStat
             res
         }
     };
+    Ok(res)
+}
+
+#[derive(Copy, Clone, Debug)]
+pub enum FileType {
+    CommandBatch,
+    Routine,
+    Save,
+}
+impl FileType {
+    pub fn from(extension: &str) -> Option<Self> {
+        let ft = match extension {
+            "amc" => Self::CommandBatch,
+            "amr" => Self::Routine,
+            "ams" => Self::Save,
+            _ => return None,
+        };
+        Some(ft)
+    }
+
+    pub fn extension(&self) -> &str {
+        match self {
+            FileType::CommandBatch => "amc",
+            FileType::Routine => "amr",
+            FileType::Save => "ams",
+        }
+    }
+}
+
+pub fn command_batch(file_name: String, game_state:&mut GameState, ui_state:&mut UiState, context: &EvalContext<'_>) -> Result<String, Error> {
+    let path = format!("src/{file_name}",);
+    let mut file = File::open(path).map_err(|_| Error::FileNotFound(file_name.clone()))?;
+
+    let mut commands = String::new();
+    file.read_to_string(&mut commands).map_err(|_| Error::FileNotFound(file_name.clone()))?;
+
+    let mut num_errors = 0;
+    let mut errors = Vec::new();
+    
+    for command in commands.as_str().split('\n') {
+        let tokens = lexer::tokenize(format!("{command}"), lexer::TokenSpace::Command);
+        let tokens = tokens.into_iter().peekable();
+
+        let parsed = match parser::parse_full_command(tokens) {
+            Ok(parsed) => parsed,
+            Err(ParseError::Empty) => continue,
+            Err(e) => {
+                num_errors += 1;
+                errors.push(e.into());
+                continue
+            }
+        };
+
+        match execute(parsed, game_state, ui_state, &context) {
+            Ok(_) => {},
+            Err(e) => {
+                num_errors += 1;
+                errors.push(e);
+            }
+        }
+    }
+
+    let res = format!("Loaded file '{file_name}' with {num_errors} errors: {:?}", errors);
+    Ok(res)
+}
+
+pub fn load_routine(file_name: String, game_state:&mut GameState) -> Result<String, Error> {
+    let path = format!("rtn/{file_name}",);
+    let mut file = File::open(path).map_err(|_| Error::FileNotFound(file_name.clone()))?;
+
+    let mut plaintext = String::new();
+    file.read_to_string(&mut plaintext).map_err(|_| Error::FileNotFound(file_name.clone()))?;
+
+    let lines: Vec<String> = plaintext.lines().map(|s| s.into()).collect();
+
+    let id = game_state.create_routine();
+    let rtn = game_state.get_routine_mut(id).unwrap();
+    rtn.plaintext = lines;
+    rtn.update_from_plaintext();
+
+    let res = format!("Loaded file '{file_name}' as a routine");
     Ok(res)
 }

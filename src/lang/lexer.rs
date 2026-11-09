@@ -233,6 +233,7 @@ pub enum Keyword {
     New, Edit, Finish,
     Remove, Replace, Insert,
     Pause, Unpause, Cam,
+    Memset, Memfree,
 
     // Menu
     Start, Load, Save, Config
@@ -360,6 +361,9 @@ impl Keyword {
             "eval" | "evaluate" => Eval,
             "pause" => Pause,
             "unpause" => Unpause,
+
+            "memset" => Memset,
+            "memfree" => Memfree,
             
             "new" => New,
             "edit" => Edit,
@@ -394,19 +398,14 @@ impl Keyword {
             Drone | Send | Recv => STYLE_SIGNAL,
             North | South | East | West | Forward | Backward | Left | Right | Clockwise | Widdershins
                 => STYLE_WORLD,
-            Move | Turn | Toward | Pos | Target | Charge => STYLE_WORLD,
+            Move | Turn | Toward | Pos | Target | Charge | Wall => STYLE_WORLD,
             PickUp | Drop | Use | Item => STYLE_ITEM,
-            Cam | Cursor => STYLE_COMMAND,
-            Order | Assign | Eval | Pause | Unpause => STYLE_COMMAND,
-            New | Edit | Finish | Remove | Insert | Replace => STYLE_COMMAND,
-            Start | Load | Config | Save | Macro | Arg | MakeMacro => STYLE_COMMAND,
             Add|Sub|Mul|Div|Mod|Neg|Lt|Lte|Gt|Gte|Eq|Neq|And|Or|Not => STYLE_OPERATOR,
-            _ => Style::new()
+            Sqrt|Sin|Cos|Tan => STYLE_OPERATOR,
+            _ => STYLE_COMMAND
         }
     }
 }
-
-pub const OPERATOR_COLOR: Style = Style::new().blue();
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Operator {

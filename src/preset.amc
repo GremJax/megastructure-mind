@@ -3,12 +3,8 @@ order drone 2 turn widdershins
 
 set jimmy false
 
-new routine
+load "follow.amr"
 name routine 0 follow
-add "# Follow"
-add "move cursor"
-add "jump line 0"
-finish
 
 new routine
 name routine 1 explore

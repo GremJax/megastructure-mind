@@ -16,6 +16,7 @@ pub mod lang;
 pub mod display;
 pub mod screens;
 pub mod error;
+pub mod title;
 
 fn main() -> std::io::Result<()> {
     println!("Hello, world!");

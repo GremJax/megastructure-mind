@@ -418,7 +418,7 @@ impl GameState<'_> {
             }
             PickUp{item} => {
                 
-                let item: ResolvedItem = self.eval_expr(item, context)?.expect()?;
+                let ordered: ResolvedItem = self.eval_expr(item, context)?.expect()?;
 
                 // Get world inventory
                 let tile = self.world.get_tile(&drone.pos).clone();
@@ -435,12 +435,12 @@ impl GameState<'_> {
                     return Ok(ExecStatus::Done)
                 }
 
-                let mut to_pickup = match (item.id, drone.held_item) {
+                let mut to_pickup = match (ordered.id, drone.held_item.as_ref()) {
                     (None, None) => {
                         inventory.items.first().unwrap().clone()
                     }
-                    (Some(id), None) => {
-                        if let Some(item) = inventory.items.iter().find(|i|i.id == id) {
+                    (Some(ordered), None) => {
+                        if let Some(item) = inventory.items.iter().find(|i|i.id == ordered) {
                             item.clone()
                         } else { return Ok(ExecStatus::Done) }
                     }
@@ -449,21 +449,24 @@ impl GameState<'_> {
                             item.clone()
                         } else { return Ok(ExecStatus::Done) }
                     }
-                    (Some(id), Some(held)) => {
-                        if id != held.id {
+                    (Some(ordered), Some(held)) => {
+                        if ordered != held.id {
                             return Ok(ExecStatus::Done)
                         }
                         
-                        if let Some(item) = inventory.items.iter().find(|i|i.id == id) {
+                        if let Some(item) = inventory.items.iter().find(|i|i.id == ordered) {
                             item.clone()
                         } else { return Ok(ExecStatus::Done) }
                     }
                 };
+                let held_count = drone.held_item.as_ref().map_or(0, |h|h.count);
 
                 // Limit count
-                if let Some(count) = item.count {
+                if let Some(count) = ordered.count {
                     to_pickup = ItemStack{count:to_pickup.count.max(count), ..to_pickup};
                 }
+                let item = self.registry.item(&to_pickup.id)?;
+                to_pickup.count = to_pickup.count.min(item.max_stack_size - held_count);
 
                 // Remove from inventory
                 inventory.remove(&to_pickup);

@@ -306,6 +306,15 @@ pub fn parse_command(tokens: &mut Tokens) -> Result<Command, ParseError> {
             drone: parse_expr(tokens, "drone id")?.expect_kind(ExprKind::Drone)?, 
             dest: parse_expr(tokens, "dest")?.expect_kind(ExprKind::JumpDest)?,
         },
+        Token::Keyword(Memset) => Command::MemSetDrone { 
+            drone: parse_expr(tokens, "drone id")?.expect_kind(ExprKind::Drone)?, 
+            var: parse_expr(tokens, "var name")?.expect_kind(ExprKind::String)?,
+            val: parse_expr(tokens, "expr")?,
+        },
+        Token::Keyword(Memfree) => Command::MemFreeDrone { 
+            drone: parse_expr(tokens, "drone id")?.expect_kind(ExprKind::Drone)?, 
+            var: parse_expr(tokens, "var name")?.expect_kind(ExprKind::String)?,
+        },
         Token::Keyword(Eval) => Command::Eval {
             expr: parse_expr(tokens, "expression")?
         },
