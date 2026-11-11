@@ -13,7 +13,7 @@ set pathback my_pathback
 push ret label pathbackret
 jump global path
 
-label packbackret
+label pathbackret
 pop ret
 label pathback
 set path my_pathback

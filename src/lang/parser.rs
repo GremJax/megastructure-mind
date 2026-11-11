@@ -49,6 +49,9 @@ pub fn parse_expr(tokens: &mut Tokens, expected: &'static str) -> Result<Expr, P
 
             Expr::Macro(name, args)
         },
+        Token::Keyword(Keyword::Len) => Expr::Len(Box::new(
+            parse_expr(tokens, "var name")?.expect_kind(ExprKind::String)?
+        )),
 
         Token::Keyword(Keyword::Label) => Expr::Label(Box::new(
             parse_expr(tokens, "label")?.expect_kind(ExprKind::String)?
@@ -314,6 +317,9 @@ pub fn parse_command(tokens: &mut Tokens) -> Result<Command, ParseError> {
         Token::Keyword(Memfree) => Command::MemFreeDrone { 
             drone: parse_expr(tokens, "drone id")?.expect_kind(ExprKind::Drone)?, 
             var: parse_expr(tokens, "var name")?.expect_kind(ExprKind::String)?,
+        },
+        Token::Keyword(Memclear) => Command::MemClearDrone { 
+            drone: parse_expr(tokens, "drone id")?.expect_kind(ExprKind::Drone)?,
         },
         Token::Keyword(Eval) => Command::Eval {
             expr: parse_expr(tokens, "expression")?

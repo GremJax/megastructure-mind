@@ -158,6 +158,7 @@ impl Expr {
             (Expr::Variable(_), _) => true,
             (Expr::Macro(_,_), _) => true,
             (Expr::Arg(_), _) => true,
+            (Expr::Len(_), ExprKind::Number) => true,
 
             (Expr::Line(_), ExprKind::JumpDest) => true, 
             (Expr::Label(_), ExprKind::JumpDest) => true,

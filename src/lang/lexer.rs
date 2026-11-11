@@ -233,7 +233,7 @@ pub enum Keyword {
     New, Edit, Finish,
     Remove, Replace, Insert,
     Pause, Unpause, Cam,
-    Memset, Memfree,
+    Memset, Memfree, Memclear,
 
     // Menu
     Start, Load, Save, Config
@@ -364,6 +364,7 @@ impl Keyword {
 
             "memset" => Memset,
             "memfree" => Memfree,
+            "memclear" => Memclear,
             
             "new" => New,
             "edit" => Edit,

@@ -10,6 +10,7 @@ pub enum Command {
     AssignDrone{drone: Expr, dest: Expr},
     MemSetDrone{drone: Expr, var: Expr, val: Expr},
     MemFreeDrone{drone: Expr, var: Expr},
+    MemClearDrone{drone: Expr},
     Eval{expr: Expr},
     Name{expr: Expr, name: Expr},
     Set{var: Expr, value: Expr},
@@ -38,6 +39,7 @@ impl std::fmt::Display for Command {
             AssignDrone { drone, dest } => write!(f, "assign {drone} {dest}"),
             MemSetDrone { drone, var, val } => write!(f, "memset {drone} {var} {val}"),
             MemFreeDrone { drone, var } => write!(f, "memfree {drone} {var}"),
+            MemClearDrone { drone } => write!(f, "memclear {drone}"),
             Eval { expr } => write!(f, "eval {expr}"),
             Name { expr, name } => write!(f, "name {expr} {name}"),
             Set { var, value } => write!(f, "set {var} {value}"),
@@ -126,6 +128,14 @@ pub fn execute(command: Command, game_state:&mut GameState, ui_state:&mut UiStat
             drone.variables.free(&var); 
             res
         }
+        Command::MemClearDrone { drone } => {
+            let res = format!("Cleared '{drone}' memory");
+            let id = game_state.eval_expr(drone, &context)?.expect()?;
+            let drone = game_state.get_drone_mut(id)?;
+            drone.variables.clear(); 
+            res
+        }
+
         Command::Eval { expr } => {
             let eval = game_state.eval_expr(expr, &context)?;
             format!("Evaluated to: {eval}")

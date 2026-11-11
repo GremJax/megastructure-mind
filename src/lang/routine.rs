@@ -48,7 +48,7 @@ impl Routine {
         self.labels.iter()
             .find(|l| l.name == label)
             .map(|l| l.line)
-            .ok_or(LookupError::NoSuchLabel(label))
+            .ok_or(LookupError::NoSuchLabel(label, self.id))
     }
 
     pub fn update_from_plaintext(&mut self) {

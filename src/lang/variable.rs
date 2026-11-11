@@ -104,6 +104,10 @@ impl VarMemory {
         self.stacks.retain(|s| s.name != *var);
     }
 
+    pub fn clear(&mut self) {
+        self.stacks.clear()
+    }
+
     pub fn get(&self, var: &String) -> Option<&EvalExpr> {
         let stack = self.get_stack(var)?;
         stack.get()

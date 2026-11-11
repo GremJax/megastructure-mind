@@ -226,19 +226,33 @@ impl ScreenBuilder for DroneBuilder {
             let item = span!(select id.clone(), STYLE_ITEM, set_screen!(self::item(id.clone())));
             lines.push(vec![ span!(holding), item ]);
         }
-
         lines.push(vec![]);
 
         // Memory
         lines.push(vec![ span!(format!("Memory ({}/{}):", drone.variables.total_len(), 256), STYLE_VAR) ]);
         for stack in &drone.variables.stacks {
             let name = span!(format!("- {}: ", stack.name), STYLE_VAR);
-            let value = lexer::line(format!("{}", stack.get().unwrap()), lexer::TokenSpace::Command);
-            let value = spans_to_components(value);
-
             let mut line = vec![ name ];
-            line.extend(value);
+            let mut stack_lines = vec![];
+
+            for expr in stack.stack.iter().rev() {
+                let value = lexer::line(format!("{}", expr), lexer::TokenSpace::Command);
+                let value = spans_to_components(value);
+                
+                if line.len() == 1 {
+                    line.extend(value);
+                } else {
+                    // Stack
+                    let mut line = vec![span!(format!("  - "))];
+                    line.extend(value);
+                    stack_lines.push(line)
+                }
+            }
+
             lines.push(line);
+            for line in stack_lines {
+                lines.push(line)
+            }
         }
         lines.push(vec![]);
         
