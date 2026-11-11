@@ -204,10 +204,9 @@ fn draw_command(
     lines.next_line();
 
     let command = config.command.lines()[0].clone();
-    let mut command = lexer::line(command, lexer::TokenSpace::Menu);
-    display::insert_cursor(&mut command, config.command.cursor().1);
+    let command = parser::parse_for_screens(command, lexer::TokenSpace::Menu, Some(config.command.cursor().1));
 
-    lines.add_line(command);
+    lines.add_line(command.0);
 
     frame.render_widget(
         Paragraph::new(lines.into_text())

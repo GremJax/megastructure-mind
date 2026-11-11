@@ -66,31 +66,13 @@ impl ScreenBuilder for RoutineEditBuilder {
         let mut i = 0usize;
         for line_idx in 0..gs.edit_routine_lines.lines().len() {
             let line = gs.edit_routine_lines.lines()[line_idx].clone();
-            let cursor = gs.edit_routine_lines.cursor().0 == line_idx;
+            let cursor = if gs.edit_routine_lines.cursor().0 == line_idx {
+                Some(gs.edit_routine_lines.cursor().1)
+            } else { None };
 
-            // Error
-            let parsed = match parser::parse_routine_line(line.clone()) {
-                Ok(p) => p,
-                Err(e) => {
-                    let mut span = vec![Span::styled(line.clone(), STYLE_ERROR)];
-                
-                    if cursor {
-                        display::insert_cursor(&mut span, gs.edit_routine_lines.cursor().1);
-                    }
-
-                    span.insert(0, Span::styled(format!("{i} "), STYLE_ERROR));
-                    errors.push((i, e));
-                    i += 1;
-
-                    lines.push(spans_to_components(span));
-                    continue
-                }
-            };
-            let mut line = lexer::line(line.clone(), lexer::TokenSpace::Routine);
-            if cursor {
-                display::insert_cursor(&mut line, gs.edit_routine_lines.cursor().1);
-            }
-            let mut line = spans_to_components(line);
+            let (spans, _) = parser::parse_for_screens(line.clone(), lexer::TokenSpace::Routine, cursor);
+            let parsed = parser::parse_routine_line(line);
+            let mut line = spans_to_components(spans);
 
             // Insert line numbers
             match parsed {
@@ -101,7 +83,12 @@ impl ScreenBuilder for RoutineEditBuilder {
                 parser::ParsedRoutineLine::Empty => {
                     line.insert(0, span!(format!("  ")));
                 }
-                _ => {}
+                parser::ParsedRoutineLine::Err(err) => {
+                    line.insert(0, span!(format!("{i} "), STYLE_ERROR));
+                    errors.push((i, err));
+                    i += 1;
+                }
+                parser::ParsedRoutineLine::Label(_) => {}
             }
 
             lines.push(line);
@@ -154,19 +141,9 @@ impl ScreenBuilder for RoutineBuilder {
 
         let mut i = 0usize;
         for line in plaintext {
-            
-            // Error
-            let parsed = match parser::parse_routine_line(line.clone()) {
-                Ok(p) => p,
-                Err(e) => {
-                    lines.push(vec![span!(format!("{i}"), STYLE_ERROR), span!(format!("  {line}"), STYLE_ERROR)]);
-                    errors.push((i, e));
-                    i += 1;
-                    continue
-                }
-            };
-            let line = lexer::line(line.clone(), lexer::TokenSpace::Routine);
-            let mut line: Vec<ScreenComponent> = line.into_iter().map(|s| s.into()).collect();
+            let (spans, _) = parser::parse_for_screens(line.clone(), lexer::TokenSpace::Routine, None);
+            let parsed = parser::parse_routine_line(line.clone());
+            let mut line = spans_to_components(spans);
 
             // Insert line numbers
             match parsed {
@@ -175,9 +152,14 @@ impl ScreenBuilder for RoutineBuilder {
                     i += 1;
                 }
                 parser::ParsedRoutineLine::Empty => {
-                    line.insert(0, span!(format!("  ")))
+                    line.insert(0, span!(format!("  ")));
                 }
-                _ => {}
+                parser::ParsedRoutineLine::Err(err) => {
+                    line.insert(0, span!(format!("{i} "), STYLE_ERROR));
+                    errors.push((i, err));
+                    i += 1;
+                }
+                parser::ParsedRoutineLine::Label(_) => {}
             }
 
             lines.push(line);
@@ -236,7 +218,7 @@ impl ScreenBuilder for DroneBuilder {
             let mut stack_lines = vec![];
 
             for expr in stack.stack.iter().rev() {
-                let value = lexer::line(format!("{}", expr), lexer::TokenSpace::Command);
+                let value = parser::parse_for_screens(format!("{}", expr), lexer::TokenSpace::Var, None).0;
                 let value = spans_to_components(value);
                 
                 if line.len() == 1 {
@@ -280,18 +262,10 @@ impl ScreenBuilder for DroneBuilder {
                 let mut i = 0usize;
                 for line_txt in &rtn.plaintext {
                     let cursor = if i == *line { ">" } else { " " };
-                    
-                    // Error
-                    let parsed = match parser::parse_routine_line(line_txt.clone()) {
-                        Ok(p) => p,
-                        Err(_) => {
-                            lines.push(vec![span!(format!("{i}"), STYLE_ERROR), span!(format!("{cursor}  {line}"), STYLE_ERROR)]);
-                            i += 1;
-                            continue
-                        }
-                    };
-                    let line = lexer::line(line_txt.clone(), lexer::TokenSpace::Routine);
-                    let mut line: Vec<ScreenComponent> = line.into_iter().map(|s| s.into()).collect();
+
+                    let (spans, _) = parser::parse_for_screens(line_txt.clone(), lexer::TokenSpace::Routine, None);
+                    let parsed = parser::parse_routine_line(line_txt.clone());
+                    let mut line = spans_to_components(spans);
 
                     // Insert line numbers
                     match parsed {
@@ -300,9 +274,13 @@ impl ScreenBuilder for DroneBuilder {
                             i += 1;
                         }
                         parser::ParsedRoutineLine::Empty => {
-                            line.insert(0, span!(format!("   ")))
+                            line.insert(0, span!(format!("  ")));
                         }
-                        _ => {}
+                        parser::ParsedRoutineLine::Err(err) => {
+                            line.insert(0, span!(format!("{cursor}{i} "), STYLE_ERROR));
+                            i += 1;
+                        }
+                        parser::ParsedRoutineLine::Label(_) => {}
                     }
 
                     lines.push(line);
@@ -625,7 +603,7 @@ impl ScreenBuilder for GlobalsBuilder {
             //let editable_name = span!(edit name, STYLE_VAR, STYLE_VAR.reversed(), );
             //let value_editable = span!(edit value, STYLE_COMMAND, STYLE_COMMAND.reversed(), );
             
-            let value = lexer::line(format!("{value}"), lexer::TokenSpace::Command);
+            let value = parser::parse_for_screens(format!("{value}"), lexer::TokenSpace::Command, None).0;
             let value = spans_to_components(value);
 
             let mut line = vec![ 
@@ -660,7 +638,7 @@ impl ScreenBuilder for MacrosBuilder {
 
             //let editable_name = span!(edit name, STYLE_VAR, STYLE_VAR.reversed(), );
             //let value_editable = span!(edit value, STYLE_COMMAND, STYLE_COMMAND.reversed(), );
-            let cmd = lexer::line(format!("{cmd}"), lexer::TokenSpace::Command);
+            let cmd = parser::parse_for_screens(format!("{cmd}"), lexer::TokenSpace::Command, None).0;
             let cmd = spans_to_components(cmd);
 
             let mut line = vec![ 

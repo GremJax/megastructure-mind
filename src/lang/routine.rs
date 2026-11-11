@@ -57,14 +57,7 @@ impl Routine {
 
         let mut i = 0usize;
         for line in &self.plaintext {
-            let parsed = match parser::parse_routine_line(line.clone()) {
-                Ok(p) => p,
-                Err(err) => {
-                    self.parse_error = Some(err);
-                    continue
-                }
-            };
-            match parsed {
+            match parser::parse_routine_line(line.clone()) {
                 parser::ParsedRoutineLine::Empty => {},
                 parser::ParsedRoutineLine::Label(name) => {
                     let label = Label { name, line: i };
@@ -73,6 +66,10 @@ impl Routine {
                 parser::ParsedRoutineLine::Inst(inst) => {
                     self.instructions.push(inst);
                     i += 1;
+                }
+                parser::ParsedRoutineLine::Err(err) => {
+                    self.parse_error = Some(err);
+                    continue
                 }
             }
         }

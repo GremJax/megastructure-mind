@@ -1,6 +1,6 @@
 use std::{iter::Peekable, vec::IntoIter};
 
-use ratatui::{style::Style, text::Span};
+use ratatui::{style::Style};
 use serde::{Serialize, Deserialize};
 
 use crate::{lang::expression::ExprKind};
@@ -12,6 +12,7 @@ pub enum TokenSpace {
     Routine,
     Command,
     Menu,
+    Var,
 }
 
 const WHITESPACE: &[char] = &[
@@ -20,30 +21,29 @@ const WHITESPACE: &[char] = &[
 
 type Chars<'a> = Peekable<std::str::Chars<'a>>;
 
-fn token_str(chars: &mut Chars, space: TokenSpace) -> (Token, String) {
+fn token(chars: &mut Chars, space: TokenSpace, from: usize) -> Token {
     let c = chars.peek().unwrap();
     let mut str = String::new();
+    let mut span = Span::new(from);
 
     // String literal
     if *c == '\"' {
-        let mut span_str = String::new();
-        span_str.push(*c);
         chars.next();
+        span.to += 1;
 
         loop {
+            span.to += 1;
             let Some(c) = chars.next() else {
-                return (Token::String(str.clone()), span_str);
+                return Token{ span, kind:TokKind::String(str.clone()) };
             };
             if c == '\"' {
-                span_str.push(c);
-                return (Token::String(str.clone()), span_str);
+                return Token{ span, kind:TokKind::String(str.clone()) };
             }
-            span_str.push(c);
             str.push(c);
         }
     }
 
-    // Token
+    // TokKind
     loop {
         let Some(c) = chars.peek() else {
             break
@@ -52,15 +52,17 @@ fn token_str(chars: &mut Chars, space: TokenSpace) -> (Token, String) {
             break
         }
         let c = chars.next().unwrap();
+        span.to += 1;
         str.push(c);
     }
 
-    (Token::from_str(str.as_str(), space), str)
+    Token{ span, kind:TokKind::from_str(str.as_str(), space) }
 }
 
 pub fn tokenize(str: String, space: TokenSpace) -> Vec<Token> {
     let mut tokens = Vec::new();
     let mut chars = str.chars().into_iter().peekable();
+    let mut from = 0;
 
     while let Some(c) = chars.peek() {
         // Comment
@@ -70,48 +72,16 @@ pub fn tokenize(str: String, space: TokenSpace) -> Vec<Token> {
 
         if WHITESPACE.contains(c) {
             chars.next();
+            from += 1;
             continue
         }
 
-        tokens.push(token_str(&mut chars, space).0);
+        let token = token(&mut chars, space, from);
+        from = token.span.to;
+        tokens.push(token);
     }
 
     tokens
-}
-
-pub fn line<'a>(str: String, space: TokenSpace) -> Vec<Span<'a>> {
-    let mut spans = Vec::new();
-    let mut chars = str.chars().into_iter().peekable();
-    let mut whitespace = String::new();
-
-    while let Some(c) = chars.peek() {
-        // Comment
-        if *c == '#' {
-            while let Some(c) = chars.next() {
-                whitespace.push(c);
-            }
-            spans.push(Span::styled(whitespace, STYLE_WHITESPACE));
-            return spans;
-        }
-
-        if WHITESPACE.contains(c) {
-            whitespace.push(*c);
-            chars.next();
-            continue
-        } else if !whitespace.is_empty() {
-            spans.push(Span::styled(whitespace.clone(), STYLE_WHITESPACE));
-            whitespace.clear();
-        }
-
-        let (token, str) = token_str(&mut chars, space);
-        spans.push(Span::styled(str, token.color()))
-    }
-
-    if !whitespace.is_empty() {
-        spans.push(Span::styled(whitespace.clone(), STYLE_WHITESPACE));
-    }
-
-    spans
 }
 
 pub const STYLE_JUMP: Style = Style::new().magenta();
@@ -127,50 +97,75 @@ pub const STYLE_ERROR: Style = Style::new().red();
 pub const STYLE_COMMAND: Style = Style::new().light_green();
 pub const STYLE_WHITESPACE: Style = Style::new().dark_gray();
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Span{
+    pub from: usize,
+    pub to: usize,
+}
+impl Span {
+    pub fn new(from: usize) -> Self {
+        Self{ from, to:from }
+    }
+    pub fn contains(&self, c: usize) -> bool {
+        c >= self.from && c <= self.to
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Token {
+pub struct Token {
+    pub span: Span,
+    pub kind: TokKind,
+}
+impl std::fmt::Display for Token {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.kind.fmt(f)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum TokKind {
     Number(i32),
     Keyword(Keyword),
     Operator(Operator),
     String(String),
 }
-impl Token {
+impl TokKind {
     pub fn from_str(str: &str, space: TokenSpace) -> Self {
         if let Ok(number) = str.parse::<i32>() {
-            return Token::Number(number)
+            return TokKind::Number(number)
         }
 
         if space == TokenSpace::Command && let Some(keyword) = Keyword::from_str_command(&str.to_lowercase()) {
-            return Token::Keyword(keyword)
+            return TokKind::Keyword(keyword)
         }
 
         if space == TokenSpace::Menu && let Some(keyword) = Keyword::from_str_menu(&str.to_lowercase()) {
-            return Token::Keyword(keyword)
+            return TokKind::Keyword(keyword)
         }
 
         if let Some(keyword) = Keyword::from_str(&str.to_lowercase()) {
-            return Token::Keyword(keyword)
+            return TokKind::Keyword(keyword)
         }
 
         if let Some(operator) = Operator::from_str(str) {
-            return Token::Operator(operator)
+            return TokKind::Operator(operator)
         }
 
-        return Token::String(str.into())
+        return TokKind::String(str.into())
     }
 
     pub const fn color(&self) -> Style {
         match self {
-            Token::Number(_) => STYLE_PRIMITIVE,
-            Token::Operator(_) => STYLE_OPERATOR,
-            Token::String(_) => STYLE_STRING,
-            Token::Keyword(kw) => kw.color(),
+            TokKind::Number(_) => STYLE_PRIMITIVE,
+            TokKind::Operator(_) => STYLE_OPERATOR,
+            TokKind::String(_) => STYLE_STRING,
+            TokKind::Keyword(kw) => kw.color(),
         }
     }
 }
-impl std::fmt::Display for Token {
+impl std::fmt::Display for TokKind {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        use Token::*;
+        use TokKind::*;
         match self {
             Number(t) => write!(f, "{t}"),
             String(t) => write!(f, "{t}"),

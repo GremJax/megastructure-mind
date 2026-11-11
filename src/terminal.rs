@@ -624,8 +624,7 @@ fn draw_command(
     lines.next_line();
     
     let command = ui_state.command.lines()[0].clone();
-    let mut command = lexer::line(command, lexer::TokenSpace::Command);
-    display::insert_cursor(&mut command, ui_state.command.cursor().1);
+    let command = parser::parse_for_screens(command, lexer::TokenSpace::Command, Some(ui_state.command.cursor().1)).0;
 
     lines.add_line(command);
     

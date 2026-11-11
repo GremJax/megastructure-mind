@@ -2,7 +2,7 @@ use std::{fs::File, io::Read};
 
 use serde::{Serialize, Deserialize};
 
-use crate::{drone::{DroneId, DroneOrder, SignalId}, error::{Error, LookupError}, gamestate::{GameState, Registry, RegistryError}, lang::{error::{ParseError, RuntimeError}, expression::{EvalContext, EvalExpr, Expect, Expr, ExprKind}, help::HelpId, instruction::Instruction, lexer::{self, Token}, parser, routine::{JumpDest, Routine}}, screens, serialize::{self, SaveError, SerializeKind}, terminal::{Camera, SelectedSide, UiState}};
+use crate::{drone::{DroneId, DroneOrder, SignalId}, error::{Error, LookupError}, gamestate::{GameState, Registry, RegistryError}, lang::{error::{ParseError, RuntimeError}, expression::{EvalContext, EvalExpr, Expect, Expr, ExprKind}, help::HelpId, instruction::Instruction, lexer::{self, TokKind, Token}, parser, routine::{JumpDest, Routine}}, screens, serialize::{self, SaveError, SerializeKind}, terminal::{Camera, SelectedSide, UiState}};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Command {
@@ -29,7 +29,7 @@ pub enum Command {
 
     NewRoutine, Finish,
     Add{line: Expr},
-    Help{kw: Token},
+    Help{kw: Option<Token>},
 }
 impl std::fmt::Display for Command {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -222,25 +222,30 @@ pub fn execute(command: Command, game_state:&mut GameState, ui_state:&mut UiStat
         }
         Command::Help{ kw } => {
             ui_state.side = SelectedSide::Right;
-            for help in &game_state.known_help {
-                match (help, &kw) {
-                    (HelpId::Instruction(h), Token::Keyword(kw)) if *h == *kw => {
-                        ui_state.sidebar.set_screen_builder(Box::new(screens::HelpInstructionsBuilder));
-                        return Ok(format!("Displaying help for instruction '{h:?}'"))
+            let res = if let Some(kw) = kw {
+                for help in &game_state.known_help {
+                    match (help, &kw.kind) {
+                        (HelpId::Instruction(h), TokKind::Keyword(kw)) if *h == *kw => {
+                            ui_state.sidebar.set_screen_builder(Box::new(screens::HelpInstructionsBuilder));
+                            return Ok(format!("Displaying help for instruction '{h:?}'"))
+                        }
+                        (HelpId::Expression(h), TokKind::Keyword(kw)) if *h == *kw => {
+                            ui_state.sidebar.set_screen_builder(Box::new(screens::HelpExpressionsBuilder));
+                            return Ok(format!("Displaying help for expression '{h:?}'"))
+                        }
+                        (HelpId::Command(h), TokKind::Keyword(kw)) if *h == *kw => {
+                            ui_state.sidebar.set_screen_builder(Box::new(screens::HelpCommandsBuilder));
+                            return Ok(format!("Displaying help for command '{h:?}'"))
+                        }
+                        _ => {}
                     }
-                    (HelpId::Expression(h), Token::Keyword(kw)) if *h == *kw => {
-                        ui_state.sidebar.set_screen_builder(Box::new(screens::HelpExpressionsBuilder));
-                        return Ok(format!("Displaying help for expression '{h:?}'"))
-                    }
-                    (HelpId::Command(h), Token::Keyword(kw)) if *h == *kw => {
-                        ui_state.sidebar.set_screen_builder(Box::new(screens::HelpCommandsBuilder));
-                        return Ok(format!("Displaying help for command '{h:?}'"))
-                    }
-                    _ => {}
                 }
-            }
+                format!("Unknown input {kw:?}; navigate help menu with arrow keys")
+            } else { 
+                format!("Navigate help menu with arrow keys") 
+            };
             ui_state.sidebar.set_screen_builder(Box::new(screens::help()));
-            format!("Unknown input; navigate help menu with arrow keys")
+            res
         }
         Command::Macro{ var, args } => {
             let name: String = game_state.eval_expr(var, &context)?.expect()?;

@@ -1,6 +1,6 @@
 use std::fmt::Display;
 
-use crate::{error::LookupError, lang::{expression::{EvalExpr, Expr, ExprKind}, lexer::{Operator, Token}}};
+use crate::{error::LookupError, lang::{error::ParseError::UnexpectedCommand, expression::{EvalExpr, Expr, ExprKind}, lexer::{Operator, Span, TokKind, Token}}};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ParseError {
@@ -31,6 +31,24 @@ impl Display for ParseError {
     }
 }
 impl std::error::Error for ParseError {}
+impl ParseError {
+    pub fn span(&self) -> Option<Span> {
+        use ParseError::*;
+        match self {
+            UnexpectedInstruction(tok) | 
+            UnexpectedExpression(tok) | 
+            UnexpectedCommand(tok) | 
+            UnexpectedLabel(tok) => Some(tok.span.clone()),
+            ExtraTokens(tokens) => tokens.iter()
+                .map(|t|t.span)
+                .reduce(|a,b| Span { 
+                    from: a.from.min(b.from),
+                    to: a.to.max(b.to),
+                }),
+            _ => None,
+        }
+    }
+}
 
 #[derive(Debug)]
 pub enum RuntimeError {
