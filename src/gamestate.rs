@@ -1,11 +1,11 @@
 use core::fmt;
-use std::{cmp::max, collections::{HashMap, HashSet}};
+use std::{cmp::max, collections::{HashMap, HashSet}, time::SystemTime};
 
 use ratatui_textarea::TextArea;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    drone::{Drone, DroneGroup, DroneGroupId, DroneId, DroneOrder, FLAG_PAUSED, SignalId}, error::{Error, LookupError}, event::{Event, EventKind}, item::{Inventory, Item, ItemId, ItemStack}, lang::{command::Command, expression::{EvalExpr, Expr, PositionExpr}, help::{DataLogEntry, DataLogId, HelpEntry, HelpId}, routine::{Routine, RoutineId}, variable::VarMemory}, pos, recipe::{Recipe, RecipeId}, serialize::{map_as_values, map_as_vec}, terminal::{Camera, UiState}, world::{self, ChunkPos, Position, Tile, World},
+    drone::{Drone, DroneGroup, DroneGroupId, DroneId, DroneOrder, FLAG_PAUSED, SignalId}, error::{Error, LookupError}, event::{Event, EventKind}, item::{Inventory, Item, ItemId, ItemStack}, lang::{command::Command, expression::{EvalExpr, Expr, PositionExpr}, help::{DataLogEntry, DataLogId, HelpEntry, HelpId}, routine::{Routine, RoutineId}, variable::VarMemory}, pos, recipe::{Recipe, RecipeId}, serialize::{Header, map_as_values, map_as_vec}, terminal::{Camera, UiState}, world::{self, ChunkPos, Position, Tile, World},
 };
 
 #[derive(Debug, Clone)]
@@ -59,9 +59,12 @@ impl Registry {
 }
 
 #[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct GameState<'a> {
     #[serde(skip)]
     pub registry: Registry,
+
+    pub start_time: Option<SystemTime>,
 
     pub world: World,
 

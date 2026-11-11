@@ -1,13 +1,72 @@
-use std::fs;
+use std::{fs, path::Path};
 use std::path::PathBuf;
 use std::hash::Hash;
 use std::collections::HashMap;
+use crate::serialize;
 use crate::{gamestate::{GameState}, drone::DroneId};
 
 use serde::{Serialize, Deserialize, Serializer, Deserializer};
 
 pub const SAVES_DIR: &str = "saves";
 pub const DATA_DIR: &str = "data";
+
+#[derive(Serialize, Deserialize)]
+pub struct Header {
+    pub playtime: std::time::Duration,
+}
+
+#[derive(Serialize)]
+pub struct SaveFileSe<'a, 'gs> {
+    pub header: Header,
+    pub state: &'a GameState<'gs>,
+}
+
+#[derive(Deserialize)]
+pub struct SaveFileDe<'a> {
+    pub header: Header,
+    pub state: GameState<'a>,
+}
+
+#[derive(Deserialize)]
+pub struct SaveFileHeaderOnly {
+    pub header: Header,
+}
+
+pub fn read_headers() -> anyhow::Result<Vec<(PathBuf, Header)>> {
+    let mut out = Vec::new();
+
+    for entry in fs::read_dir(SAVES_DIR)? {
+        let path = entry?.path();
+        if !path.is_file() {
+            continue;
+        }
+
+        let bytes = fs::read(&path)?;
+        let Ok(parsed) = postcard::from_bytes::<SaveFileHeaderOnly>(&bytes) else {
+            continue;
+        };
+        out.push((path, parsed.header));
+    }
+
+    Ok(out)
+}
+
+impl GameState<'_> {
+    fn header(&self) -> Header {
+        Header{ 
+            playtime: std::time::SystemTime::now().duration_since(self.start_time.unwrap()).unwrap()
+        }
+    }
+}
+
+pub fn save_game(gs: &GameState<'_>, name: &str) -> Result<(), SaveError> {
+    let header = gs.header();
+    let file = SaveFileSe{ header, state:gs };
+    serialize(SAVES_DIR, name, SerializeKind::Binary, &file)
+}
+pub fn load_game<'a>(name: String) -> Result<SaveFileDe<'a>, SaveError> {
+    deserialize(SAVES_DIR, name.as_str(), SerializeKind::Binary)
+}
 
 pub enum SerializeKind {
     TOML,
@@ -57,12 +116,11 @@ impl std::error::Error for SaveError {}
 
 impl GameState<'_> {
     pub fn save(&self, filename: &str) -> Result<(), SaveError> {
-        serialize(SAVES_DIR, filename, SerializeKind::Binary, self)?;
-        Ok(())
+        serialize::save_game(&self, filename)
     }
-
-    pub fn load(filename: &str) -> Result<Self, SaveError> {
-        deserialize(SAVES_DIR, filename, SerializeKind::Binary)
+    pub fn load(filename: String) -> Result<Self, SaveError> {
+        let state = serialize::load_game(filename)?;
+        Ok(state.state)
     }
 }
 

@@ -1,4 +1,4 @@
-use std::{thread, time::Duration};
+use std::{io, thread, time::Duration};
 
 use crossterm::event::{self, Event, KeyCode, KeyEventKind, KeyModifiers};
 use rand::{SeedableRng, rngs::SmallRng};
@@ -32,7 +32,7 @@ impl<'a> BootConfig<'a> {
     pub fn build_state(&self) -> Result<GameState<'_>, Error> {
         let state = match &self.game_start {
             GameStart::New => new_state(&self.new_game_config)?,
-            GameStart::Load(file) => load_state(file)?,
+            GameStart::Load(file) => load_state(file.clone())?,
         };
         Ok(state)
     }
@@ -176,13 +176,23 @@ fn render(frame: &mut Frame, config: &BootConfig) -> std::io::Result<()> {
         ])
         .split(frame.area());
 
-    let world_area = main_chunks[0];
+    let top = Layout::default()
+        .direction(Direction::Horizontal)
+        .constraints([
+            Constraint::Percentage(50),
+            Constraint::Percentage(50),
+        ])
+        .split(main_chunks[0]);
+
+    let menu_area = top[0];
+    let saves_area = top[1];
     let command_area = main_chunks[1];
 
-    draw_world(
+    draw_menu(
         frame,
-        world_area,
-        config
+        menu_area,
+        config,
+        saves_area
     );
 
     draw_command(
@@ -222,34 +232,56 @@ fn draw_command(
     );
 }
 
-fn draw_world(
+fn draw_menu(
     frame: &mut Frame,
-    area: Rect,
+    menu_area: Rect,
     config: &BootConfig,
+    saves_area: Rect,
 ) {
-    let display = format!(
-        "New Game Config:\n
-        \t- Seed: {}\n
-        \t- SkipIntro: {}\n",
+    let ngc = format!("
+        - Seed: {}\n
+        - SkipIntro: {}\n",
         config.new_game_config.seed.map(|s| format!("{}",s)).unwrap_or("Random".into()),
         config.new_game_config.skip_intro,
     );
 
     frame.render_widget(
-        Paragraph::new(display)
+        Paragraph::new(ngc)
             .block(
                 Block::default()
-                    .title("Boot Menu")
+                    .title("New Game Config")
                     .fg(Color::Cyan)
                     .borders(
                         Borders::ALL
                     )
             ),
-        area,
+        menu_area,
     );
+
+    let saves = crate::serialize::read_headers().expect("READ SAVES ERROR");
+    let mut saves_display = String::new();
+    for (path, header) in saves {
+        let name = path.file_name().unwrap().display();
+        let s = header.playtime.as_secs();
+        let (h,m,s) = (s/3600,(s%3600)/60,s%60);
+        saves_display += &format!("- {name}: Playtime- {h:02}:{m:02}:{s:02}\n");
+    }
+
+    frame.render_widget(
+        Paragraph::new(saves_display)
+            .block(
+                Block::default()
+                    .title("Saves")
+                    .fg(Color::Cyan)
+                    .borders(
+                        Borders::ALL
+                    )
+            ),
+        saves_area,
+    )
 }
 
-fn load_state(file: &String) -> Result<GameState<'_>, Error> {
+fn load_state<'a>(file: String) -> Result<GameState<'a>, Error> {
     let mut state = GameState::load(file)?;
     state.init()?;
     Ok(state)
@@ -537,6 +569,8 @@ fn new_state(config: &NewGameConfig) -> Result<GameState<'_>, Error> {
         HelpId::Item("data_log".into()),
     ]);
 
+    game_state.start_time = Some(std::time::SystemTime::now());
+    
     // let cancer_routine = game_state.generate_cancer_routine(&mut SmallRng::seed_from_u64(seed));
     // game_state.spawn_cancer_drone(cancer_routine, pos!(12, 12));
 
