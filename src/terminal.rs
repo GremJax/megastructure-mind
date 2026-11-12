@@ -157,10 +157,10 @@ fn edit_routine_keys(key: KeyEvent, ui: &mut UiState, game_state: &mut GameState
     let shift = key.modifiers.contains(KeyModifiers::SHIFT);
     match key.code {
         KeyCode::Left if shift => {
-            ui.sidebar.move_cursor(false, screen)
+            ui.sidebar.move_cursor(false, screen);
         }
         KeyCode::Right if shift => {
-            ui.sidebar.move_cursor(true, screen)
+            ui.sidebar.move_cursor(true, screen);
         }
         KeyCode::Up if shift => {
             ui.sidebar.scroll.prev()
@@ -170,6 +170,7 @@ fn edit_routine_keys(key: KeyEvent, ui: &mut UiState, game_state: &mut GameState
         }
         KeyCode::Enter if shift => {
             ui.sidebar.select(game_state, screen).unwrap();
+            audio::play_sfx("select2.wav");
         }
         
         KeyCode::Tab => {
@@ -200,20 +201,21 @@ fn right_side_keys(key: KeyEvent, camera: &mut Camera, ui: &mut UiState, game_st
             ui.sidebar.scroll.next()
         }
         KeyCode::Left => {
-            ui.sidebar.move_cursor(false, screen)
+            ui.sidebar.move_cursor(false, screen);
         }
         KeyCode::Right => {
-            ui.sidebar.move_cursor(true, screen)
+            ui.sidebar.move_cursor(true, screen);
         }
         KeyCode::Up => {
-            ui.sidebar.move_cursor(false, screen)
+            ui.sidebar.move_cursor(false, screen);
         }
         KeyCode::Down => {
-            ui.sidebar.move_cursor(true, screen)
+            ui.sidebar.move_cursor(true, screen);
         }
 
         KeyCode::Enter => {
             ui.sidebar.select(game_state, screen).unwrap();
+            audio::play_sfx("select2.wav");
         }
 
         _ => {}
@@ -299,7 +301,7 @@ fn handle_input(camera: &mut Camera, ui: &mut UiState, game_state:&mut GameState
                 let shift = key.modifiers.contains(KeyModifiers::SHIFT);
                 let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
 
-                audio::play_sfx("click.wav");
+                // audio::play_sfx("click.wav");
 
                 match key.code {
 
@@ -589,6 +591,14 @@ fn draw_message(
 ) {
     if ui.message_index < ui.message.len() {
         ui.message_index += 1;
+
+        if ui.message_index % 5 == 0 {
+            if rand::random_bool(0.5) {
+                audio::play_sfx("message1.wav");
+            } else {
+                audio::play_sfx("message2.wav");
+            }
+        }
     }
     
     let message = Text::from(ui.message.get(ui.message_index));

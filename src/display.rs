@@ -143,9 +143,11 @@ impl SidebarState {
 
     pub fn move_cursor(&mut self, next: bool, screen: &Screen) {
         if next && self.cursor < screen.num_selectable_components() - 1 {
-            self.cursor += 1
+            self.cursor += 1;
+            crate::audio::play_sfx("select1.wav");
         } else if !next && self.cursor > 0 {
-            self.cursor -= 1
+            self.cursor -= 1;
+            crate::audio::play_sfx("select1.wav");
         }
     }
 }

@@ -6,7 +6,7 @@ use ratatui::{Frame, layout::{Constraint, Direction, Layout, Rect}, style::{Colo
 use serde::{Deserialize, Serialize};
 use ratatui_textarea::TextArea;
 
-use crate::{display::{self, Lines}, error::Error, event::{EventKind, MessageSpan}, gamestate::GameState, item::{Inventory, ItemAttribute, ItemAttributeInstance, ItemStack}, lang::{expression::{self, Expect, Expr}, help::HelpId, lexer::{self, Keyword}, parser}, pos, serialize::SaveError, terminal, title, world::{self, ChunkPos, Position}};
+use crate::{audio, display::{self, Lines}, error::Error, event::{EventKind, MessageSpan}, gamestate::GameState, item::{Inventory, ItemAttribute, ItemAttributeInstance, ItemStack}, lang::{expression::{self, Expect, Expr}, help::HelpId, lexer::{self, Keyword}, parser}, pos, serialize::SaveError, terminal, title, world::{self, ChunkPos, Position}};
 
 #[derive(Default)]
 pub enum GameStart {
@@ -39,15 +39,21 @@ impl<'a> BootConfig<'a> {
 }
 
 pub fn boot() -> std::io::Result<()> {
+    audio::init();
     let mut terminal = terminal::init()?;
+
+    audio::play_music("Title1.wav");
     if title::title(&mut terminal)? {
         terminal::dtor(&mut terminal)?;
         return Ok(())
     };
+    audio::stop_all();
 
     loop {
+        audio::play_music("Menu1.wav");
         let mut config = BootConfig::default();
         boot_loop(&mut config, &mut terminal)?;
+        audio::stop_all();
 
         if config.should_quit {
             break
@@ -55,6 +61,7 @@ pub fn boot() -> std::io::Result<()> {
         
         let mut state = config.build_state().unwrap();
         terminal::game_loop(&mut state, &mut terminal)?;
+        audio::stop_all();
     }
 
     terminal::dtor(&mut terminal)?;
@@ -258,14 +265,18 @@ fn draw_menu(
         menu_area,
     );
 
-    let saves = crate::serialize::read_headers().expect("READ SAVES ERROR");
-    let mut saves_display = String::new();
-    for (path, header) in saves {
-        let name = path.file_name().unwrap().display();
-        let s = header.playtime.as_secs();
-        let (h,m,s) = (s/3600,(s%3600)/60,s%60);
-        saves_display += &format!("- {name}: Playtime- {h:02}:{m:02}:{s:02}\n");
-    }
+    let saves_display = if let Ok(saves) = crate::serialize::read_headers() {
+        let mut saves_display = String::new();
+        for (path, header) in saves {
+            let name = path.file_name().unwrap().display();
+            let s = header.playtime.as_secs();
+            let (h,m,s) = (s/3600,(s%3600)/60,s%60);
+            saves_display += &format!("- {name}: Playtime- {h:02}:{m:02}:{s:02}\n");
+        }
+        saves_display
+    } else {
+        format!("No save files found.")
+    };
 
     frame.render_widget(
         Paragraph::new(saves_display)
@@ -296,6 +307,7 @@ pub struct NewGameConfig {
 
 fn intro_sequence(game_state: &mut GameState) {
     let nines = "9\0\0\0".repeat(30);
+    game_state.queue_event(EventKind::PlayMusic("Background2.wav".into()), 0);
     game_state.queue_event(EventKind::ShowMessage(vec![
         vec![MessageSpan::raw("SECONDS SINCE PREVIOUS ACTIVATION... ".into())],
         vec![MessageSpan::raw(nines.into())],
@@ -310,16 +322,16 @@ fn intro_sequence(game_state: &mut GameState) {
         vec![MessageSpan::raw("EMERGENCY POWER...    ".into()),MessageSpan::color("ONLINE".into(), Color::Cyan)],
         vec![MessageSpan::raw("MEMORY BANKS...       ".into()),MessageSpan::color("CORRUPTED".into(), Color::Red)],
         vec![MessageSpan::raw("NETWORK CONNECTION... ".into()),MessageSpan::color("OFFLINE".into(), Color::Red)],
-    ].into()), 100);
+    ].into()), 70);
     game_state.queue_event(EventKind::ShowMessage(
         "SCANNING LOCAL AREA...".into()
-    ), 250);
-    game_state.queue_event(EventKind::RevealMap(ChunkPos{x:0,y:0}), 250);
+    ), 140);
+    game_state.queue_event(EventKind::RevealMap(ChunkPos{x:0,y:0}), 140);
     game_state.queue_event(EventKind::ShowMessage(vec![
         vec![MessageSpan::raw("LOCAL AREA SCANNING COMPLETE".into())],
         vec![],
         vec![MessageSpan::raw("NO CANCER DETECTED".into())],
-    ].into()), 500);
+    ].into()), 190);
     game_state.queue_event(EventKind::ShowMessage(vec![
         vec![MessageSpan::raw("KEY INTERACTIONS:".into())],
         vec![MessageSpan::raw("- ARROWS: move cursor".into())],
@@ -334,7 +346,7 @@ fn intro_sequence(game_state: &mut GameState) {
         vec![],
         
         vec![MessageSpan::raw("PICK UP DATA LOGS AND USE THEM TO LEARN COMMANDS".into())],
-    ].into()), 550);
+    ].into()), 230);
 }
 
 fn new_state(config: &NewGameConfig) -> Result<GameState<'_>, Error> {

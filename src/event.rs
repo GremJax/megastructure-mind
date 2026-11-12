@@ -1,7 +1,7 @@
 use ratatui::{style::{Color, Style}, text::{Line, Span}};
 use serde::{Deserialize, Serialize};
 
-use crate::{error::Error, gamestate::{GameState, Tick}, lang::instruction::ExecStatus, terminal::{Camera, UiState}, world::{self, ChunkPos}};
+use crate::{audio, error::Error, gamestate::{GameState, Tick}, lang::instruction::ExecStatus, terminal::{Camera, UiState}, world::{self, ChunkPos}};
 
 #[derive(Debug, Clone, Default, Eq, PartialEq, Hash, Serialize, Deserialize)]
 pub struct MessageSpan {
@@ -76,6 +76,7 @@ impl From<Vec<Vec<MessageSpan>>> for MessageLines {
 pub enum EventKind {
     ShowMessage(MessageLines),
     RevealMap(ChunkPos),
+    PlayMusic(String),
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -83,6 +84,8 @@ pub struct Event {
     pub kind: EventKind,
     pub start: Tick,
 }
+
+const MAP_SCAN_SPEED: usize = 5;
 
 impl Event {
     pub fn execute(&self, game_state: &mut GameState, ui: &mut UiState, camera: &mut Camera) -> Result<ExecStatus, Error> {
@@ -97,16 +100,26 @@ impl Event {
                 let chunk = game_state.world.chunks.loaded.get(&chunk_pos).unwrap();
                 let idx = (game_state.tick - self.start) as usize;
                 
-                if idx >= chunk.tiles.len() { 
+                if idx >= chunk.tiles.len()/MAP_SCAN_SPEED { 
                     game_state.world.known_chunks.insert(chunk_pos.clone(), world::KnownChunk::Full);
                     return Ok(ExecStatus::Done) 
                 }
 
-                let relative = world::index_pos(idx);
-                let pos = world::relative_to_world(&relative, &chunk_pos);
-                game_state.world.know_tile(pos);
+                for i in idx*MAP_SCAN_SPEED..(idx+1)*MAP_SCAN_SPEED {
+                    let relative = world::index_pos(i);
+                    let pos = world::relative_to_world(&relative, &chunk_pos);
+                    game_state.world.know_tile(pos);
+                }
+
+                if idx % 5 == 0 {
+                    audio::play_sfx("load1.wav");
+                }
 
                 Ok(ExecStatus::Working)
+            }
+            PlayMusic(song) => {
+                audio::play_music(&song);
+                Ok(ExecStatus::Done)
             }
         }
     }
