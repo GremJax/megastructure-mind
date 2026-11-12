@@ -172,7 +172,7 @@ impl Drone {
         let mut rng = rand::rng();
         let result = rng.random_bool(chance);
         if result {
-            self.battery -= 1;
+            self.battery = self.battery.saturating_sub(1);
         }
         result
     }
