@@ -30,9 +30,11 @@ impl SelectedSide {
 pub struct UiState<'a> {
     pub side: SelectedSide,
 
-    pub last_command: String,
+    pub last_command: Vec<String>,
+    pub last_command_idx: usize,
     pub command_output: String,
     pub command: TextArea<'a>,
+    pub modified: bool,
     
     pub sidebar: SidebarState,
 
@@ -126,33 +128,6 @@ fn update_game(game_state:&mut GameState, ui_state:&mut UiState, camera:&mut Cam
     game_state.process_events(ui_state, camera);
 }
 
-// fn try_autocomplete(ui: &mut UiState, game_state: &GameState) {
-//     let command = &mut ui.command;
-
-//     let Some(prefix) = command.split_whitespace().last() else {
-//         *command = ui.last_command.clone();
-//         return;
-//     };
-
-//     // Find matches
-//     let mut matches= command::COMMAND_KEYWORDS
-//         .iter().copied()
-//         .chain(game_state.named_inputs.iter().map(|(s,_)| s.as_str()))
-//         .filter(|s| s.starts_with(prefix));
-
-//     let Some(first_match) = matches.next() else {
-//         return;
-//     };
-
-//     // Only autocomplete if there is exactly one match.
-//     if matches.next().is_none() {
-//         let start = command.len() - prefix.len();
-//         command.truncate(start);
-//         command.push_str(first_match);
-//         command.push(' ');
-//     }
-// }
-
 fn edit_routine_keys(key: KeyEvent, ui: &mut UiState, game_state: &mut GameState, screen: &Screen) {
     let shift = key.modifiers.contains(KeyModifiers::SHIFT);
     match key.code {
@@ -238,11 +213,21 @@ fn left_side_keys(key: KeyEvent, camera: &mut Camera, ui: &mut UiState, game_sta
         KeyCode::Down if shift => {
             ui.command.move_cursor(CursorMove::WordForward)
         }
+        KeyCode::Backspace if shift => {
+            ui.command.clear();
+            ui.last_command_idx = 0;
+        }
         
         KeyCode::Tab | 
         KeyCode::Char('\t') | 
-        KeyCode::Char(' ') if shift && ui.command.is_empty() => {
-            ui.command.insert_str(ui.last_command.clone());
+        KeyCode::Char(' ') if shift && !ui.modified => {
+            let len = ui.last_command.len();
+            if len == 0 || ui.last_command_idx >= len { return }
+            let idx = len - ui.last_command_idx - 1;
+            let Some(last) = ui.last_command.get(idx) else { return };
+            ui.command.clear();
+            ui.command.insert_str(last);
+            ui.last_command_idx += 1;
         }
         KeyCode::Tab => {
             ui.side = ui.side.other();
@@ -275,12 +260,15 @@ fn left_side_keys(key: KeyEvent, camera: &mut Camera, ui: &mut UiState, game_sta
                 camera
             );
 
-            ui.last_command = command;
+            ui.last_command_idx = 0;
+            if !ui.command.is_empty() { ui.last_command.push(command); }
             ui.command.clear();
+            ui.modified = false;
         }
 
         _ => {
             ui.command.input(key);
+            ui.modified = true;
         }
     }
 }

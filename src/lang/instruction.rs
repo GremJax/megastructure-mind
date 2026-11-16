@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::{drone::{Drone, DroneId, DroneOrder, SignalId}, error::Error, gamestate::GameState, item::{ItemStack, ItemUseContext, ResolvedItem}, lang::{error::RuntimeError, expression::{EvalContext, Expect, Expr}, routine::{JumpDest, RoutineId, RoutineLine}, variable::{self, Variable}}, pos, world::{Position, Tile}};
+use crate::{drone::{Drone, DroneId, DroneOrder, SignalId}, error::Error, gamestate::{GameState, Tick}, item::{ItemStack, ItemUseContext, ResolvedItem}, lang::{error::RuntimeError, expression::{EvalContext, Expect, Expr}, routine::{JumpDest, RoutineId, RoutineLine}, variable::{self, Variable}}, pos, world::{Position, Tile}};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Instruction {
@@ -9,6 +9,7 @@ pub enum Instruction {
 
     Jump{dest: Expr},
     If{cond: Expr},
+    Wait{ticks: Expr},
 
     Do{inst: Expr},
     Macro{var: Variable, args:Vec<Expr>},
@@ -38,6 +39,7 @@ impl std::fmt::Display for Instruction {
             Halt => write!(f, "halt"),
             Throw { err } => write!(f, "throw {err}"),
             Jump { dest } => write!(f, "jump {dest}"),
+            Wait { ticks } => write!(f, "wait {ticks}"),
             If { cond } => write!(f, "if {cond}"),
             Do { inst } => write!(f, "do {inst}"),
             Set { var, value } => write!(f, "set {var}: {value}"),
@@ -243,6 +245,25 @@ impl GameState<'_> {
                     ExecStatus::Skip
                 }
             },
+            Wait{ ticks } => {
+                // Set wait time
+                if drone.wait_end.is_none() {
+                    let ticks: i32 = self.eval_expr(ticks, context)?.expect()?;
+                    let until = self.tick as i32 + ticks;
+                    let drone = self.get_drone_mut(context.drone()?)?;
+                    drone.wait_end = Some(until as u64);
+                }
+                
+                // Check wait time
+                let drone = self.get_drone(context.drone()?)?;
+                if self.tick >= drone.wait_end.unwrap() {
+                    let drone = self.get_drone_mut(context.drone()?)?;
+                    drone.wait_end = None;
+                    ExecStatus::Done
+                } else {
+                    ExecStatus::Working
+                }
+            }
 
             Do { inst } => {
                 let inst = self.eval_expr(inst, context)?.expect()?;

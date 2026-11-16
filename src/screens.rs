@@ -603,7 +603,7 @@ impl ScreenBuilder for GlobalsBuilder {
             //let editable_name = span!(edit name, STYLE_VAR, STYLE_VAR.reversed(), );
             //let value_editable = span!(edit value, STYLE_COMMAND, STYLE_COMMAND.reversed(), );
             
-            let value = parser::parse_for_screens(format!("{value}"), lexer::TokenSpace::Command, None).0;
+            let value = parser::parse_for_screens(format!("{value}"), lexer::TokenSpace::Var, None).0;
             let value = spans_to_components(value);
 
             let mut line = vec![ 
@@ -755,7 +755,7 @@ impl ScreenBuilder for DataBuilder {
         // Items
         if gs.world.is_tile_known(&cam.cursor) && *gs.world.get_tile(&cam.cursor) == Tile::Ground {
             if let Some(items) = gs.world.chunks.items.get(&cam.cursor) {
-                lines.push(vec![ span!(format!("Items"), STYLE_ITEM) ]);
+                lines.push(vec![ span!(format!("Ground Items"), STYLE_ITEM) ]);
 
                 for stack in &items.items {
                     let Ok(item) = gs.registry.item(&stack.id) else { continue };

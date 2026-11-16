@@ -95,17 +95,17 @@ help = "No value"
 
 [[data]]
 id = { Instruction = "Use" }
-usage = "use <item>"
+usage = "use [item]"
 help = "Use the given item, if holding"
 
 [[data]]
 id = { Instruction = "Drop" }
-usage = "drop <item>"
+usage = "drop [item]"
 help = "Drop the given item, if holding"
 
 [[data]]
 id = { Instruction = "PickUp" }
-usage = "pickup <item>"
+usage = "pickup [item]"
 help = "Pick up the given item, if present"
 
 [[data]]
@@ -152,6 +152,11 @@ help = "Skips the next line if the evaluated condition is false"
 id = { Instruction = "Do" }
 usage = "do <inst>"
 help = "Does the given instruction expression"
+
+[[data]]
+id = { Instruction = "Wait" }
+usage = "wait <ticks>"
+help = "Waits the given number of ticks"
 
 [[data]]
 id = { Expression = "Inst" }

@@ -1,7 +1,7 @@
 use ratatui::text::Span;
 
 use crate::{boot::BootCommand, drone::{Direction, Rotation}, lang::{
-    command::Command, error::ParseError, expression::{DirectionExpr, Expect, Expr, ExprKind, PositionExpr, eval_expr_prim}, instruction::Instruction, lexer::{self, Keyword, Operator, STYLE_COMMAND, STYLE_ERROR, STYLE_WHITESPACE, TokKind, Token, TokenSpace, Tokens}, variable::Variable
+    command::Command, error::ParseError, expression::{self, DirectionExpr, Expect, Expr, ExprKind, PositionExpr, eval_expr_prim}, instruction::Instruction, lexer::{self, Keyword, Operator, STYLE_COMMAND, STYLE_ERROR, STYLE_WHITESPACE, TokKind, Token, TokenSpace, Tokens}, variable::Variable
 }};
 
 fn next(tokens: &mut Tokens, expected: &'static str) -> Result<Token, ParseError> {
@@ -267,16 +267,25 @@ pub fn parse_instruction(tokens: &mut Tokens) -> Result<Instruction, ParseError>
         TokKind::Keyword(If) => Instruction::If {
             cond: parse_expr(tokens, "condition")?.expect_kind(ExprKind::Bool)?
         },
+        TokKind::Keyword(Wait) => Instruction::Wait {
+            ticks: parse_expr(tokens, "ticks")?.expect_kind(ExprKind::Number)?
+        },
 
         TokKind::Keyword(Charge) => Instruction::Charge,
         TokKind::Keyword(PickUp) => Instruction::PickUp { 
-            item: parse_expr(tokens, "item")?.expect_kind(ExprKind::Item)?,
+            item: if tokens.peek().is_some() {
+                parse_expr(tokens, "item")?.expect_kind(ExprKind::Item)?
+            } else { expression::Expr::Any }
         },
         TokKind::Keyword(Drop) => Instruction::Drop { 
-            item: parse_expr(tokens, "item")?.expect_kind(ExprKind::Item)?,
+            item: if tokens.peek().is_some() {
+                parse_expr(tokens, "item")?.expect_kind(ExprKind::Item)?
+            } else { expression::Expr::Any }
         },
         TokKind::Keyword(Use) => Instruction::Use { 
-            item: parse_expr(tokens, "item")?.expect_kind(ExprKind::Item)?,
+            item: if tokens.peek().is_some() {
+                parse_expr(tokens, "item")?.expect_kind(ExprKind::Item)?
+            } else { expression::Expr::Any }
         },
 
         TokKind::Keyword(Move) => Instruction::Move {
@@ -314,6 +323,10 @@ pub fn parse_command(tokens: &mut Tokens) -> Result<Command, ParseError> {
         TokKind::Keyword(Move) => Command::OrderDrone { 
             drone: parse_expr(tokens, "drone id")?.expect_kind(ExprKind::Drone)?, 
             inst: Instruction::Move{pos:parse_expr(tokens, "pos")?.expect_kind(ExprKind::Position)?},
+        },
+        TokKind::Keyword(Drone) => Command::OrderDrone { 
+            drone: expression::Expr::Drone(Box::new(parse_expr(tokens, "drone id")?.expect_kind(ExprKind::Number)?)), 
+            inst: parse_instruction(tokens)?
         },
         TokKind::Keyword(Memset) => Command::MemSetDrone { 
             drone: parse_expr(tokens, "drone id")?.expect_kind(ExprKind::Drone)?, 

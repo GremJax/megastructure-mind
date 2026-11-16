@@ -3,7 +3,7 @@ use std::fmt::{self, write};
 use rand::RngExt;
 use serde::{Deserialize, Serialize};
 
-use crate::{error::Error, gamestate::{GameState, Routines}, item::{ItemStack, ResolvedItem}, lang::{instruction::Instruction, routine::{RoutineId, RoutineLine}, variable::VarMemory}, world::Position};
+use crate::{error::Error, gamestate::{GameState, Routines, Tick}, item::{ItemStack, ResolvedItem}, lang::{instruction::Instruction, routine::{RoutineId, RoutineLine}, variable::VarMemory}, world::Position};
 
 pub type DroneId = u32;
 pub type DroneGroupId = u32;
@@ -141,6 +141,7 @@ pub struct Drone {
     pub id: DroneId,
     pub pos: Position, 
     pub origin: Option<Position>,
+    pub wait_end: Option<Tick>,
     pub direction: Direction,
 
     pub flags: Flag,

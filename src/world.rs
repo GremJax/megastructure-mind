@@ -263,7 +263,7 @@ pub struct World {
     pub seed: u64,
 }
 
-const CHUNK_REVEAL_CUTOFF: i16 = 250;
+const CHUNK_REVEAL_CUTOFF: i16 = 8;
 
 impl World {
     pub fn new(seed: u64) -> Self {
@@ -331,7 +331,7 @@ impl World {
 
                 // Set to full
                 let known_count: i16 = known.iter().filter(|v| v.is_positive()).sum();
-                if known_count >= CHUNK_REVEAL_CUTOFF {
+                if known_count >= 256-CHUNK_REVEAL_CUTOFF {
                     self.known_chunks.insert(chunk, KnownChunk::Full);
                     return;
                 }

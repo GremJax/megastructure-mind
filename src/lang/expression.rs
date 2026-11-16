@@ -177,6 +177,7 @@ impl Expr {
             (Expr::Direction(_), ExprKind::Direction) => true,
             (Expr::Rotation(_), ExprKind::Direction) => true,
             (Expr::Item(_), ExprKind::Item) => true,
+            (Expr::String(_), ExprKind::Item) => true,
 
             (Expr::Expr(_), ExprKind::Expr) => true,
             (Expr::Instruction(_), ExprKind::Instruction) => true,
@@ -281,6 +282,7 @@ impl Expect<ResolvedItem> for EvalExpr {
     fn expect(self) -> Result<ResolvedItem, RuntimeError> {
         match self {
             EvalExpr::Item(val) => Ok(val),
+            EvalExpr::String(name) => Ok(ResolvedItem{ id:Some(name), count:None }),
             EvalExpr::Any => Ok(ResolvedItem{ id:None, count:None }),
             other => Err(RuntimeError::InvalidType(other, ExprKind::Item))
         }

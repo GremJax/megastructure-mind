@@ -138,6 +138,7 @@ message.lines = [
     [{text = "HIT DAT SH!T WITH A "}, {text="HAMMER",style.fg="light_blue"}],
     [{text = "TURN IT ALL ITNO \u0000\u0000\u0000\u0000"}, {text="METAL PLATES",style.fg="gray"}],
     [{text = "THATS MUCH BETTER I TELSLS YOU"}],
+    [{text = "HAMMER 5 JUNK TO MAKE A PLATE"}],
     [{text = "TOLD BY:\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000 AM 99946000"}],
 ]
 
@@ -159,10 +160,10 @@ message.lines = [
     [
         {text=" if ",style.fg="magenta"},
         {text="var ",style.fg="light_yellow"},
-        {text="alive",style.fg="yellow"},
+        {text="can_fly",style.fg="yellow"},
         {text=","}
     ],
-    [{text = "can it ever be true?"}],
+    [{text = "will it ever be true?"}],
     [],
     [{text = "Sincerely,"}],
     [{text = " Antibody Mind 66116603"}],
@@ -222,7 +223,7 @@ help = [
     { Recipe = "wires" },
 ]
 message.lines = [
-    [{text = "USE SNIPTS TO MAKE WIRES"}],
+    [{text = "Unlocked WIRES recipe. Cut metal with snips to make wires."}],
 ]
 
 [[data]]
@@ -232,7 +233,7 @@ help = [
     { Recipe = "circuit" },
 ]
 message.lines = [
-    [{text = "MAKE A CIRCUIT WITH WIRES"}],
+    [{text = "Unlocked CIRCUIT recipe. Use wires and metal to make circuits."}],
 ]
 
 [[data]]
@@ -244,7 +245,7 @@ help = [
     { Recipe = "metal_frame" },
 ]
 message.lines = [
-    [{text = "MAKE A WELDER"}],
+    [{text = "Unlocked WELDER recipe. Use welder to make METAL FRAMES."}],
 ]
 
 [[data]]
@@ -253,5 +254,23 @@ help = [
     { Recipe = "drone" },
 ]
 message.lines = [
-    [{text = "MAKE A DRONE"}],
+    [{text = "Unlocked DRONE recipe. Use frames and circuits to make a drone!"}],
+]
+
+[[data]]
+name = "boot_tutorial"
+message.lines = [
+    [{text = "KEY INTERACTIONS:"}],
+    [{text = "- ARROWS: move cursor"}],
+    [{text = "- TAB: switch interface"}],
+    [],
+    [{text = "HARDCODED COMMANDS:"}],
+    [{text="- "},{text="help ",style.fg="light_green"},{text="[keyword]",style.fg="light_green"}],
+    [{text="- "},{text="drone <id> move cursor",style.fg="light_cyan"}],
+    [{text="- "},{text="drone <id> ",style.fg="light_cyan"},{text="pickup <item>",style.fg="magenta"},],
+    [{text="- "},{text="drone <id> ",style.fg="light_cyan"},{text="use",style.fg="magenta"},],
+    [],
+    [{text = "INPUT COMMANDS INTO LEFT TERMINAL"}],
+    [{text = "PICK UP AND USE DATA LOGS TO LEARN NEW COMMANDS AND RECIPES"}],
+    [{text = "CREATE MORE DRONES, THEN CREATE LIFE"}],
 ]

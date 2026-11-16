@@ -140,14 +140,23 @@ fn execute(command: BootCommand, config: &mut BootConfig) -> Result<String, Erro
             format!("")
         }
         BootCommand::Config(item, expr) => {
+            let res = format!("Set '{item}' to {expr}");
             match item.as_str() {
                 "skipintro" => {
                     let val = expression::eval_expr_prim(expr)?.expect()?;
                     config.new_game_config.skip_intro = val;
-                    format!("Set 'skipintro' to {val}")
+                }
+                "seed" => {
+                    let val: i32 = expression::eval_expr_prim(expr)?.expect()?;
+                    config.new_game_config.seed = Some(val as u64);
+                }
+                "allknowledge" => {
+                    let val = expression::eval_expr_prim(expr)?.expect()?;
+                    config.new_game_config.all_knowledge = val;
                 }
                 _ => return Err(Error::UnexpectedConfig(item)),
             }
+            res
         }
     };
     Ok(res)
@@ -245,12 +254,16 @@ fn draw_menu(
     config: &BootConfig,
     saves_area: Rect,
 ) {
-    let ngc = format!("
-        - Seed: {}\n
-        - SkipIntro: {}\n",
-        config.new_game_config.seed.map(|s| format!("{}",s)).unwrap_or("Random".into()),
+    let mut ngc = format!("- Seed: {}\n- SkipIntro: {}\n- AllKnowledge: {}\n",
+        config.new_game_config.seed.map(|s| format!("{}",s)).unwrap_or("random".into()),
         config.new_game_config.skip_intro,
+        config.new_game_config.all_knowledge,
     );
+
+    ngc += "
+Use command 'start' to start new game with given config.
+Use command 'config <name> <value>' to configure settings.
+    ";
 
     frame.render_widget(
         Paragraph::new(ngc)
@@ -273,6 +286,11 @@ fn draw_menu(
             let (h,m,s) = (s/3600,(s%3600)/60,s%60);
             saves_display += &format!("- {name}: Playtime- {h:0>2}:{m:0>2}:{s:0>2}\n");
         }
+
+        saves_display += "
+Use command 'load <name>' to load a save file.
+        ";
+
         saves_display
     } else {
         format!("No save files found.")
@@ -303,9 +321,10 @@ pub struct NewGameConfig {
     pub name: String,
     pub seed: Option<u64>,
     pub skip_intro: bool,
+    pub all_knowledge: bool,
 }
 
-fn intro_sequence(game_state: &mut GameState) {
+fn intro_sequence(game_state: &mut GameState) -> Result<(), Error> {
     let nines = "9\0\0\0".repeat(30);
     game_state.queue_event(EventKind::PlayMusic("Background2.wav".into()), 0);
     game_state.queue_event(EventKind::ShowMessage(vec![
@@ -332,21 +351,11 @@ fn intro_sequence(game_state: &mut GameState) {
         vec![],
         vec![MessageSpan::raw("NO CANCER DETECTED".into())],
     ].into()), 190);
-    game_state.queue_event(EventKind::ShowMessage(vec![
-        vec![MessageSpan::raw("KEY INTERACTIONS:".into())],
-        vec![MessageSpan::raw("- ARROWS: move cursor".into())],
-        vec![MessageSpan::raw("- TAB: switch interface".into())],
-        vec![],
 
-        vec![MessageSpan::raw("HARDCODED COMMANDS:".into())],
-        vec![MessageSpan::color("- help [keyword]".into(), Color::LightGreen)],
-        vec![MessageSpan::color("- order drone <id> move cursor".into(), Color::LightCyan)],
-        vec![MessageSpan::color("- order drone <id> pickup item <name>".into(), Color::LightMagenta)],
-        vec![MessageSpan::color("- order drone <id> use any".into(), Color::LightMagenta)],
-        vec![],
-        
-        vec![MessageSpan::raw("PICK UP DATA LOGS AND USE THEM TO LEARN COMMANDS".into())],
-    ].into()), 230);
+    let log = game_state.registry.log(&"boot_tutorial".into())?;
+    game_state.queue_event(EventKind::ShowMessage(log.message.clone()), 230);
+
+    Ok(())
 }
 
 fn new_state(config: &NewGameConfig) -> Result<GameState<'_>, Error> {
@@ -364,7 +373,7 @@ fn new_state(config: &NewGameConfig) -> Result<GameState<'_>, Error> {
     if config.skip_intro {
         game_state.world.known_chunks.insert(ChunkPos{x:0,y:0}, world::KnownChunk::Full);
     } else {
-        intro_sequence(&mut game_state);
+        intro_sequence(&mut game_state)?;
     }
     
     game_state.world.chunks.items.remove(&pos!(7,4));
@@ -555,22 +564,30 @@ fn new_state(config: &NewGameConfig) -> Result<GameState<'_>, Error> {
         }
     );
 
-    game_state.known_help.extend([
-        HelpId::Command(Keyword::Help),
-        HelpId::Command(Keyword::Order),
-        HelpId::Instruction(Keyword::Move),
-        HelpId::Expression(Keyword::Pos),
-        HelpId::Expression(Keyword::Cursor),
-        HelpId::Expression(Keyword::Drone),
-        HelpId::Expression(Keyword::Any),
-        HelpId::Expression(Keyword::Item),
-        HelpId::Instruction(Keyword::PickUp),
-        HelpId::Instruction(Keyword::Drop),
-        HelpId::Instruction(Keyword::Use),
-        HelpId::Item("junk".into()),
-        HelpId::Item("metal_plate".into()),
-        HelpId::Item("data_log".into()),
-    ]);
+
+    if config.all_knowledge {
+        for id in game_state.registry.help.keys() {
+            game_state.known_help.push(id.clone())
+        }
+    } else {
+        game_state.known_help.extend([
+            HelpId::Command(Keyword::Help),
+            HelpId::Command(Keyword::Order),
+            HelpId::Instruction(Keyword::Move),
+            HelpId::Expression(Keyword::Pos),
+            HelpId::Expression(Keyword::Cursor),
+            HelpId::Expression(Keyword::Drone),
+            HelpId::Expression(Keyword::Any),
+            HelpId::Expression(Keyword::Item),
+            HelpId::Instruction(Keyword::PickUp),
+            HelpId::Instruction(Keyword::Drop),
+            HelpId::Instruction(Keyword::Use),
+            HelpId::Item("junk".into()),
+            HelpId::Item("metal_plate".into()),
+            HelpId::Item("data_log".into()),
+            HelpId::Log("boot_tutorial".into()),
+        ]);
+    }
 
     game_state.start_time = Some(std::time::SystemTime::now());
     
