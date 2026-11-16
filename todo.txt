@@ -1,16 +1,14 @@
 Fixes
-- Fix drones movement not taking battery
-- Fix item stack sizes
-- movcrsr macro to mov
 - music looping
-- seeded generation (check)
-- time playing
-- remove test items
+- time playing?
 - 
 
 Features
 - Explosive for breaking walls
 - Dungeons
-- Move command
 - Autosaving
-- 
+- More crafting recipes
+- Cancer drones
+- Generated encounters
+- More biomes
+- Delete routine

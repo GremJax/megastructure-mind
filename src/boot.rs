@@ -271,7 +271,7 @@ fn draw_menu(
             let name = path.file_name().unwrap().display();
             let s = header.playtime.as_secs();
             let (h,m,s) = (s/3600,(s%3600)/60,s%60);
-            saves_display += &format!("- {name}: Playtime- {h:02}:{m:02}:{s:02}\n");
+            saves_display += &format!("- {name}: Playtime- {h:0>2}:{m:0>2}:{s:0>2}\n");
         }
         saves_display
     } else {
@@ -366,15 +366,6 @@ fn new_state(config: &NewGameConfig) -> Result<GameState<'_>, Error> {
     } else {
         intro_sequence(&mut game_state);
     }
-
-    game_state.put_item_on_ground(
-        &pos!(4,2), 
-        &ItemStack{
-            id: "test_item".into(), 
-            count:15,
-            ..Default::default()
-        }
-    );
     
     game_state.world.chunks.items.remove(&pos!(7,4));
     game_state.put_item_on_ground(

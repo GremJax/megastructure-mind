@@ -311,6 +311,10 @@ pub fn parse_command(tokens: &mut Tokens) -> Result<Command, ParseError> {
             drone: parse_expr(tokens, "drone id")?.expect_kind(ExprKind::Drone)?, 
             dest: parse_expr(tokens, "dest")?.expect_kind(ExprKind::JumpDest)?,
         },
+        TokKind::Keyword(Move) => Command::OrderDrone { 
+            drone: parse_expr(tokens, "drone id")?.expect_kind(ExprKind::Drone)?, 
+            inst: Instruction::Move{pos:parse_expr(tokens, "pos")?.expect_kind(ExprKind::Position)?},
+        },
         TokKind::Keyword(Memset) => Command::MemSetDrone { 
             drone: parse_expr(tokens, "drone id")?.expect_kind(ExprKind::Drone)?, 
             var: parse_expr(tokens, "var name")?.expect_kind(ExprKind::String)?,

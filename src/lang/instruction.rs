@@ -189,6 +189,10 @@ impl GameState<'_> {
     pub fn execute_inst(&mut self, inst: Instruction, context: &EvalContext) -> Result<ExecStatus, Error> {
         let id = context.drone()?;
         let drone = self.get_drone(id)?.clone();
+
+        if drone.battery <= 0 {
+            return Err(Error::BatteryLow)
+        }
         
         use Instruction::*;
         let res = match inst {
