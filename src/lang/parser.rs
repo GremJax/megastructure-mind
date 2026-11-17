@@ -29,6 +29,12 @@ pub fn parse_expr(tokens: &mut Tokens, expected: &'static str) -> Result<Expr, P
         TokKind::Keyword(Keyword::Item) => Expr::Item(Box::new(
             parse_expr(tokens, "item name")?.expect_kind(ExprKind::String)?
         )),
+        TokKind::Keyword(Keyword::Count) => Expr::Count(
+            Box::new(parse_expr(tokens, "count")?.expect_kind(ExprKind::Number)?),
+            Box::new(if tokens.peek().is_some(){ 
+                parse_expr(tokens, "item")?.expect_kind(ExprKind::Item)?
+            } else { expression::Expr::Any })
+        ),
 
         TokKind::Keyword(Keyword::Var) => Expr::Variable(Box::new(Variable::Local(
             parse_expr(tokens, "local var name")?.expect_kind(ExprKind::String)?
@@ -400,6 +406,17 @@ pub fn parse_command(tokens: &mut Tokens) -> Result<Command, ParseError> {
             name: parse_expr(tokens, "name")?.expect_kind(ExprKind::String)?,
             cmd: Box::new(parse_command(tokens)?)
         },
+
+        // Try making a macro out of a string
+        TokKind::String(str) => {
+            let mut args = Vec::new();
+            while tokens.peek().is_some() {
+                args.push(parse_expr(tokens, "arg")?)
+            }
+
+            Command::Macro{var:expression::Expr::String(str), args}
+        }
+
         _ => return Err(ParseError::UnexpectedCommand(token)),
     };
     Ok(cmd)

@@ -2,7 +2,7 @@ use std::{fs::File, io::Read};
 
 use serde::{Serialize, Deserialize};
 
-use crate::{drone::{DroneId, DroneOrder, SignalId}, error::{Error, LookupError}, gamestate::{GameState, Registry, RegistryError}, lang::{error::{ParseError, RuntimeError}, expression::{EvalContext, EvalExpr, Expect, Expr, ExprKind}, help::HelpId, instruction::Instruction, lexer::{self, TokKind, Token}, parser, routine::{JumpDest, Routine}}, screens, serialize::{self, SaveError, SerializeKind}, terminal::{Camera, SelectedSide, UiState}};
+use crate::{drone::{DroneId, DroneOrder, SignalId}, error::{Error, LookupError}, gamestate::{GameState, Registry, RegistryError}, lang::{error::{ParseError, RuntimeError}, expression::{EvalContext, EvalExpr, Expect, Expr, ExprKind}, help::HelpId, instruction::Instruction, lexer::{self, TokKind, Token}, parser, routine::{JumpDest, Routine}}, screens, serialize::{self, FileType, SaveError, SerializeKind}, terminal::{Camera, SelectedSide, UiState}};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Command {
@@ -271,32 +271,6 @@ pub fn execute(command: Command, game_state:&mut GameState, ui_state:&mut UiStat
         }
     };
     Ok(res)
-}
-
-#[derive(Copy, Clone, Debug)]
-pub enum FileType {
-    CommandBatch,
-    Routine,
-    Save,
-}
-impl FileType {
-    pub fn from(extension: &str) -> Option<Self> {
-        let ft = match extension {
-            "amc" => Self::CommandBatch,
-            "amr" => Self::Routine,
-            "ams" => Self::Save,
-            _ => return None,
-        };
-        Some(ft)
-    }
-
-    pub fn extension(&self) -> &str {
-        match self {
-            FileType::CommandBatch => "amc",
-            FileType::Routine => "amr",
-            FileType::Save => "ams",
-        }
-    }
 }
 
 pub fn command_batch(file_name: String, game_state:&mut GameState, ui_state:&mut UiState, context: &EvalContext<'_>) -> Result<String, Error> {

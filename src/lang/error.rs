@@ -1,6 +1,6 @@
 use std::fmt::Display;
 
-use crate::{error::LookupError, lang::{error::ParseError::UnexpectedCommand, expression::{EvalExpr, Expr, ExprKind}, lexer::{Operator, Span, TokKind, Token}}};
+use crate::{error::LookupError, lang::{expression::{EvalExpr, Expr, ExprKind}, lexer::{Operator, Span, TokKind, Token}}};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ParseError {
@@ -19,13 +19,20 @@ impl Display for ParseError {
         use ParseError::*;
         match self {
             Empty => write!(f, "Awaiting input..."),
-            InvalidType(got, expected) => write!(f, "'{got}' can never be type: {expected}"),
+            InvalidType(got, expected) => write!(f, "'{got}' can never be of type '{expected}'"),
             UnexpectedInstruction(got) => write!(f, "'{got}' is not an instruction"),
             UnexpectedExpression(got) => write!(f, "'{got}' is not an expression"),
             UnexpectedCommand(got) => write!(f, "'{got}' is not a command"),
             UnexpectedLabel(got) => write!(f, "'{got}' is not a label"),
             Eof(expected) => write!(f, "Missing '{expected}'"),
-            ExtraTokens(got) => write!(f, "Leftover tokens: '{got:?}'"),
+            ExtraTokens(got) => {
+                let mut str = format!("Leftover tokens: '");
+                for tok in got {
+                    str += &format!("{tok} ")
+                }
+                str += "'";
+                write!(f, "{str}")
+            }
             Menu => write!(f, "Can not evaluate in boot menu")
         }
     }

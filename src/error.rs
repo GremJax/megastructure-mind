@@ -115,7 +115,7 @@ impl std::fmt::Display for LookupError {
             NoSuchGroup(id) => write!(f, "Group '{id}' does not exist"),
             NoSuchLabel(label, rtn) => write!(f, "Label '{label}' does not exist in rtn {rtn}"),
             NoSuchGlobal(var) =>write!(f, "Global '{var}' does not exist"),
-            NoSuchMacro(var) =>write!(f, "Macro '{var}' does not exist"),
+            NoSuchMacro(var) =>write!(f, "Command '{var}' does not exist"),
         }
     }
 }

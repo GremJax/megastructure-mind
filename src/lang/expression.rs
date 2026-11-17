@@ -53,6 +53,7 @@ pub enum Expr {
     Rotation(Rotation),
     Position(PositionExpr),
     Item(Box<Expr>),
+    Count(Box<Expr>, Box<Expr>),
 
     // Operations
     UnOp(Box<Expr>, Operator),
@@ -91,6 +92,7 @@ impl Display for Expr {
             Expr::Rotation(v) => write!(f, "{v}"),
             Expr::Position(v) => write!(f, "{v}"),
             Expr::Item(v) => write!(f, "item {v}"),
+            Expr::Count(c, i) => write!(f, "count {c} {i}"),
             Expr::Len(v) => write!(f, "len {v}"),
             Expr::UnOp(expr, op) => write!(f, "{op}{expr}"),
             Expr::BinOp(lhs, op, rhs) => write!(f, "{lhs} {op} {rhs}"),
@@ -274,10 +276,19 @@ impl_expect!(String, String);
 impl_expect!(DroneId, Drone);
 impl_expect!(Expr, Expr);
 impl_expect!(Instruction, Instruction);
-impl_expect!(JumpDest, JumpDest);
 impl_expect!(Position, Position);
 impl_expect!(Direction, Direction);
 
+impl Expect<JumpDest> for EvalExpr {
+    fn expect(self) -> Result<JumpDest, RuntimeError> {
+        match self {
+            EvalExpr::JumpDest(val) => Ok(val),
+            // EvalExpr::String(label) => Ok(JumpDest::Label(label, ?)),
+            // EvalExpr::Number(line) => Ok(JumpDest::Line(line, ?)),
+            other => Err(RuntimeError::InvalidType(other, ExprKind::JumpDest))
+        }
+    }
+}
 impl Expect<ResolvedItem> for EvalExpr {
     fn expect(self) -> Result<ResolvedItem, RuntimeError> {
         match self {
@@ -364,6 +375,11 @@ impl GameState<'_> {
             Item(expr) => {
                 let item = self.eval_expr(*expr, context)?.expect()?;
                 EvalExpr::Item(ResolvedItem{id:Some(item), count:Option::None})
+            }
+            Count(count, item) => {
+                let count: i32 = self.eval_expr(*count, context)?.expect()?;
+                let item = self.eval_expr(*item, context)?.expect()?;
+                EvalExpr::Item(ResolvedItem{count:Some(count as u32), ..item})
             }
             Position(pos) => {
                 match pos {
@@ -521,7 +537,7 @@ impl GameState<'_> {
                     variable::Variable::Local(expr) => (false, self.eval_expr(expr, context)?.expect()?),
                 };
                 let var = if is_global {
-                    self.globals.get(&var).ok_or(RuntimeError::NoSuchVariable(var))?
+                    self.get_global(&var)?
                 } else {
                     context.variables.get(&var).ok_or(RuntimeError::NoSuchVariable(var))?
                 };
@@ -544,7 +560,7 @@ impl GameState<'_> {
                 };
 
                 let value = if is_global {
-                    self.globals.get(&var).ok_or(RuntimeError::NoSuchVariable(var))?
+                    self.get_global(&var)?
                 } else {
                     context.variables.get(&var).ok_or(RuntimeError::NoSuchVariable(var))?
                 };

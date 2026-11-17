@@ -86,7 +86,7 @@ help = "The position of the cursor"
 [[data]]
 id = { Expression = "Any" }
 usage = "any"
-help = "Any item"
+help = "Any value"
 
 [[data]]
 id = { Expression = "None" }
@@ -119,6 +119,11 @@ usage = "assign <drone> <routine>"
 help = "Gives the given drone the given routine"
 
 [[data]]
+id = { Command = "Drone" }
+usage = "drone <id> <inst>"
+help = "Gives the given drone the given instruction"
+
+[[data]]
 id = { Expression = "Routine" }
 usage = "routine|rtn <id>"
 help = "The routine with the given id"
@@ -127,6 +132,11 @@ help = "The routine with the given id"
 id = { Expression = "Item" }
 usage = "item <name>"
 help = "The item with the given name"
+
+[[data]]
+id = { Expression = "Count" }
+usage = "count <num> [item]"
+help = "A specified number of items"
 
 [[data]]
 id = { Expression = "Label" }

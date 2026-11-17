@@ -10,6 +10,32 @@ use serde::{Serialize, Deserialize, Serializer, Deserializer};
 pub const SAVES_DIR: &str = "saves";
 pub const DATA_DIR: &str = "data";
 
+#[derive(Copy, Clone, Debug)]
+pub enum FileType {
+    CommandBatch,
+    Routine,
+    Save,
+}
+impl FileType {
+    pub fn from(extension: &str) -> Option<Self> {
+        let ft = match extension {
+            "amc" => Self::CommandBatch,
+            "rtn" => Self::Routine,
+            "ams" => Self::Save,
+            _ => return None,
+        };
+        Some(ft)
+    }
+
+    pub fn extension(&self) -> &str {
+        match self {
+            FileType::CommandBatch => "amc",
+            FileType::Routine => "rtn",
+            FileType::Save => "ams",
+        }
+    }
+}
+
 #[derive(Serialize, Deserialize)]
 pub struct Header {
     pub playtime: std::time::Duration,

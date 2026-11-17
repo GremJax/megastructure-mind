@@ -207,7 +207,7 @@ message.lines = [
     [{text = "[3] Thankfully, "},{text="macros",style.fg="light_green"},{text=" are here to help."}],
     [
         {text = "[4] Use the command "},
-        {text="macro ",style.fg="light_green"},{text="tocursor ",style.fg="yellow"},{text="id ",style.fg="blue"},
+        {text="macro ",style.fg="light_green"},{text="tocursor ",style.fg="yellow"},{text="<id> ",style.fg="blue"},
         {text = "to move the id drone to your cursor"},
     ],
     [{text = "[5] Macros can be used with any command, instruction, or expression"}],
@@ -271,6 +271,6 @@ message.lines = [
     [{text="- "},{text="drone <id> ",style.fg="light_cyan"},{text="use",style.fg="magenta"},],
     [],
     [{text = "INPUT COMMANDS INTO LEFT TERMINAL"}],
-    [{text = "PICK UP AND USE DATA LOGS TO LEARN NEW COMMANDS AND RECIPES"}],
+    [{text = "PICK UP DATA LOGS AND USE THEM TO LEARN NEW COMMANDS AND RECIPES"}],
     [{text = "CREATE MORE DRONES, THEN CREATE LIFE"}],
 ]

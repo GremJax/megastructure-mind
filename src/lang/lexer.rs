@@ -214,7 +214,7 @@ pub enum Keyword {
     Cursor, CursorPos, Target,
 
     // Items
-    Item,
+    Item, Count,
 
     // Operators
     Add, Sub, Mul, Div, Mod, Neg,
@@ -268,10 +268,10 @@ impl Keyword {
             "halt" => Halt,
             "throw" => Throw,
 
-            "label" => Label,
+            "label" | "lbl" => Label,
             "jump" | "jmp" => Jump,
             "if" => If,
-            "line" => Line,
+            "line" | "ln" => Line,
             "routine" | "rtn" => Routine,
 
             "drone" | "drn" => Drone,
@@ -285,7 +285,7 @@ impl Keyword {
             "drop" => Drop,
             "use" => Use,
 
-            "move" => Move,
+            "move" | "mov" => Move,
             "step" => Step,
             "turn" => Turn, 
             "toward" | "twrd" => Toward,
@@ -310,6 +310,7 @@ impl Keyword {
             "right" => Right,
 
             "item" => Item,
+            "count" => Count,
 
             "clockwise" => Clockwise,
             "widdershins" => Widdershins,

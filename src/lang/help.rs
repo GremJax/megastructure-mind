@@ -12,12 +12,22 @@ pub enum HelpId {
     Log(DataLogId),
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Eq, PartialEq, Debug, Serialize, Deserialize)]
 pub struct HelpEntry {
     pub id: HelpId,
     #[serde(default)]
     pub usage: String,
     pub help: String,
+}
+impl PartialOrd for HelpEntry {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.usage.cmp(&other.usage))
+    }
+}
+impl Ord for HelpEntry {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        self.usage.cmp(&other.usage)
+    }
 }
 
 impl Registry {
@@ -97,6 +107,13 @@ pub fn use_data_log(game_state: &mut GameState, context: &ItemUseContext) -> Res
                 for help in &log.help {
                     game_state.known_help.push(help.clone())
                 }
+
+                // Sort
+                game_state.known_help.sort_by(|a,b|
+                    game_state.registry.get_help(a).unwrap().usage.cmp(
+                        &game_state.registry.get_help(b).unwrap().usage
+                    )
+                );
 
                 for code in &log.code {
                     match code.clone() {
