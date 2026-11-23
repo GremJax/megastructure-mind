@@ -117,6 +117,8 @@ pub fn parse_expr(tokens: &mut Tokens, expected: &'static str) -> Result<Expr, P
 
         TokKind::Keyword(Keyword::Expr) => Expr::Expr(Box::new(parse_expr(tokens, expected)?)),
         TokKind::Keyword(Keyword::Inst) => Expr::Instruction(Box::new(parse_instruction(tokens)?)),
+        
+        TokKind::Keyword(Keyword::Editing) => Expr::Editing,
 
         // Operators
         TokKind::Keyword(Keyword::Add) => Expr::BinOp(
@@ -306,6 +308,12 @@ pub fn parse_instruction(tokens: &mut Tokens) -> Result<Instruction, ParseError>
 
         TokKind::Keyword(Throw) => Instruction::Throw {
             err: parse_expr(tokens, "error")?.expect_kind(ExprKind::String)?
+        },
+        TokKind::Keyword(Alert) => Instruction::Alert {
+            msg: parse_expr(tokens, "error")?.expect_kind(ExprKind::String)?,
+            snd: if tokens.peek().is_some() {
+                parse_expr(tokens, "sound")?.expect_kind(ExprKind::String)?
+            } else { expression::Expr::String("alert.wav".into()) }
         },
 
         _ => return Err(ParseError::UnexpectedInstruction(token)),

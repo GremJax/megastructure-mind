@@ -5,7 +5,7 @@ use std::{collections::{HashMap, HashSet}, fmt};
 
 use crate::{drone::Direction, gamestate::{GameState, Registry}, item::{Inventory, ItemPool, ItemPoolEntry}, serialize::map_as_vec,};
 
-#[derive(Debug, Clone, Default, Eq, Hash, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, Eq, Hash, PartialEq, Serialize, Deserialize)]
 pub struct Position {
     pub x:i32,
     pub y:i32,
@@ -271,6 +271,10 @@ impl World {
             seed,
             ..Default::default()
         }
+    }
+
+    pub fn is_wall(&self, pos:&Position) -> bool {
+        matches!(self.get_tile(pos), Tile::Wall)
     }
 
     pub fn set_changed(&mut self, pos:&Position) {

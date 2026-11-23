@@ -1,11 +1,11 @@
 use core::hash;
-use std::{collections::{HashMap, HashSet}, fmt, hash::{DefaultHasher, Hash, Hasher}, sync::{LazyLock, atomic::{AtomicU64, Ordering}}};
+use std::{collections::{HashMap, HashSet}, fmt, hash::Hash, sync::{LazyLock, atomic::{AtomicU64, Ordering}}};
 
 use rand::{RngExt, SeedableRng, rngs::SmallRng};
 use ratatui::style::{Color, Style};
 use serde::{Deserialize, Serialize};
 
-use crate::{drone::DroneId, error::Error, event::{EventKind, MessageLines}, gamestate::{GameState, Registry, RegistryError}, item, lang::help::{self, DataLogId, HelpId}, recipe::RecipeId, serialize::{self, SaveError}, world::Position};
+use crate::{drone::DroneId, error::Error, event::{EventKind, MessageLines}, gamestate::{GameState, Registry, RegistryError, Tick}, item, lang::{help::{self, DataLogId, HelpId}, lexer::{STYLE_OPERATOR, STYLE_VAR}}, recipe::RecipeId, serialize::{self, SaveError}, terminal::Graphic, world::{self, Position}};
 
 pub enum ItemError {
     NoSuchItem(ItemId),
@@ -47,7 +47,10 @@ pub enum ItemAttributeInstance {
     Crafting{
         recipe: RecipeId,
         step: usize,
-    }
+    },
+    Active{
+        tick: Tick,
+    },
 }
 
 #[derive(Debug, Clone, Eq, PartialEq, Hash, Serialize, Deserialize)]
@@ -62,6 +65,12 @@ pub enum ItemAttribute {
         charge: u32,
     },
     PowerCell(u32),
+    Explosive{
+        radius: u32,
+        damage: u32,
+        time: Tick,
+        walls: bool,
+    }
 }
 
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
@@ -247,6 +256,12 @@ impl GameState<'_> {
                     drone.battery += charge;
                     drone.held_item = Some(ItemStack{id:"empty_power_cell".into(), ..context.item_stack.clone()});
                 }
+                ItemAttribute::Explosive{time, .. } => {
+                    let tick = self.tick;
+                    let drone = self.get_drone_mut(context.drone_id)?;
+                    let item = drone.held_item.as_mut().unwrap();
+                    item.attributes.push(ItemAttributeInstance::Active { tick: time + tick });
+                }
                 ItemAttribute::Weapon{ damage, range, charge } => {
                     let drone = self.get_drone_mut(context.drone_id)?;
                     drone.battery -= charge;
@@ -254,14 +269,17 @@ impl GameState<'_> {
                     let mut check_pos = context.position.direction(direction, 1);
 
                     for _ in 0..range {
-                        let Some(drones) = self.pos_to_drone.get(&check_pos) else {
-                            check_pos = check_pos.direction(direction, 1);
-                            continue
+                        if self.world.is_wall(&check_pos) { break }
+
+                        if let Some(drones) = self.pos_to_drone.get(&check_pos) {
+                            if let Some(id) = drones.iter().find(|_|true) {
+                                self.damage_drone(*id, damage)?;
+                                break
+                            }
                         };
 
-                        let id = drones.iter().find(|_|true).unwrap();
-                        self.damage_drone(*id, damage)?;
-                        break
+                        self.set_graphic(check_pos, Graphic{ char:'*', style:&STYLE_VAR });
+                        check_pos = check_pos.direction(direction, 1);
                     }
                 }
                 _ => todo!()
@@ -279,9 +297,70 @@ pub struct ItemTickContext {
 }
 
 impl GameState<'_> {
+    pub fn ticking_item_mut(&mut self, context: &ItemTickContext) -> Option<&mut ItemStack> {
+        if let Some(id) = context.holding {
+            let drone = self.get_drone_mut(id).ok()?;
+            drone.held_item.as_mut()
+        } else {
+            self.ticking_inventory_mut(context).map(|i| 
+                i.items.iter_mut().find(|i| **i == context.item)
+            ).flatten()
+        }
+    }
+
+    pub fn ticking_inventory_mut(&mut self, context: &ItemTickContext) -> Option<&mut Inventory> {
+        if context.holding.is_some() {
+            None
+        } else {
+            self.world.chunks.items.get_mut(&context.pos)
+        }
+    }
+
+    pub fn explode(&mut self, pos: Position, radius: u32, damage: u32, walls: bool) -> Result<(), Error> {
+        for pos in self.get_tiles_in_radius(&pos, radius as u8) {
+            self.try_generate(world::world_to_chunk(&pos));
+            self.set_graphic(pos, Graphic{ char:'✺', style:&STYLE_OPERATOR });
+
+            // Destroy walls
+            if walls {
+                let tile = self.world.tile_mut(&pos).unwrap();
+                *tile = world::Tile::Ground;
+            }
+
+            // Damage drones
+            for drone in self.drones(&pos) {
+                self.damage_drone(drone, damage)?
+            }
+        }
+        Ok(())
+    }
+
     pub fn tick_item(&mut self, context: ItemTickContext) -> Result<(), Error> {
+        let item = self.registry.item(&context.item.id)?;
+        let attrs = item.default_attributes.clone();
+
         for attr_inst in &context.item.attributes {
             match attr_inst {
+                // Active explosive
+                ItemAttributeInstance::Active{tick} 
+                    if attrs.iter().any(|f|matches!(f,ItemAttribute::Explosive{..}))=> {
+                    if *tick > self.tick { continue }
+                    
+                    // Delete item
+                    if let Some(id) = context.holding {
+                        let drone = self.get_drone_mut(id)?;
+                        drone.held_item = None;
+                    } else {
+                        let inv = self.ticking_inventory_mut(&context).expect("WHAT HAPPENED");
+                        inv.remove(&context.item);
+                    }
+
+                    let Some(ItemAttribute::Explosive { radius, damage, walls, .. }) = attrs.iter()
+                        .find(|f|matches!(f,ItemAttribute::Explosive{..})) else { unreachable!() };
+
+                    // Explode
+                    self.explode(context.pos, *radius.max(&context.item.count), *damage * context.item.count, *walls)?;
+                }
                 _ => {}
             }
         }

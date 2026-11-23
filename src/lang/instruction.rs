@@ -1,11 +1,12 @@
 use serde::{Deserialize, Serialize};
 
-use crate::{drone::{Drone, DroneId, DroneOrder, SignalId}, error::Error, gamestate::{GameState, Tick}, item::{ItemStack, ItemUseContext, ResolvedItem}, lang::{error::RuntimeError, expression::{EvalContext, Expect, Expr}, routine::{JumpDest, RoutineId, RoutineLine}, variable::{self, Variable}}, pos, world::{Position, Tile}};
+use crate::{audio, drone::{Drone, DroneId, DroneOrder, SignalId}, error::Error, gamestate::{GameState, Tick}, item::{ItemStack, ItemUseContext, ResolvedItem}, lang::{error::RuntimeError, expression::{EvalContext, Expect, Expr, PositionExpr}, routine::{JumpDest, RoutineId, RoutineLine}, variable::{self, Variable}}, pos, world::{Position, Tile}};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Instruction {
     NoOp, Halt,
     Throw{err: Expr},
+    Alert{msg: Expr, snd: Expr},
 
     Jump{dest: Expr},
     If{cond: Expr},
@@ -38,6 +39,7 @@ impl std::fmt::Display for Instruction {
             NoOp => write!(f, "noop"),
             Halt => write!(f, "halt"),
             Throw { err } => write!(f, "throw {err}"),
+            Alert { msg, snd } => write!(f, "alert {msg} {snd}"),
             Jump { dest } => write!(f, "jump {dest}"),
             Wait { ticks } => write!(f, "wait {ticks}"),
             If { cond } => write!(f, "if {cond}"),
@@ -541,6 +543,17 @@ impl GameState<'_> {
             Throw{ err } => {
                 let error = self.eval_expr(err, context)?.expect()?;
                 return Err(Error::Runtime(RuntimeError::Throw(error)))
+            }
+            Alert{ msg, snd } => {
+                let msg: String = self.eval_expr(msg, context)?.expect()?;
+                let snd: String = self.eval_expr(snd, context)?.expect()?;
+
+                self.queue_event(crate::event::EventKind::ShowMessage(msg.as_str().into()), self.tick);
+
+                self.cursor_target = Expr::Position(PositionExpr::Target(Box::new(Expr::Drone(Box::new(Expr::Number(context.drone()? as i32))))));
+                audio::play_sfx(snd.as_str());
+
+                ExecStatus::Done
             }
         };
         Ok(res)

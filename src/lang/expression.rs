@@ -2,7 +2,7 @@ use std::fmt::Display;
 
 use serde::{Serialize, Deserialize};
 
-use crate::{drone::{Direction, DroneId, Rotation, SignalId}, gamestate::GameState, item::ResolvedItem, lang::{error::{ContextError, ParseError, RuntimeError}, instruction::Instruction, lexer::Operator, routine::{JumpDest, RoutineId}, variable::{self, VarMemory, Variable}}, terminal::Camera, world::{Position, Tile}};
+use crate::{drone::{Direction, DroneId, Rotation, SignalId}, error::Error, gamestate::GameState, item::ResolvedItem, lang::{error::{ContextError, ParseError, RuntimeError}, instruction::Instruction, lexer::Operator, routine::{JumpDest, RoutineId}, variable::{self, VarMemory, Variable}}, terminal::Camera, world::{Position, Tile}};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum DirectionExpr {
@@ -77,6 +77,7 @@ pub enum Expr {
     Signal,
     Drone(Box<Expr>),
     Wall,
+    Editing,
 
     // Nested
     Expr(Box<Expr>),
@@ -99,6 +100,7 @@ impl Display for Expr {
             Expr::Any => write!(f, "any"),
             Expr::None => write!(f, "none"),
             Expr::Wall => write!(f, "wall"),
+            Expr::Editing => write!(f, "editing"),
             Expr::Arg(idx) => write!(f, "arg {idx}"),
             Expr::Variable(var) => write!(f, "{var}"),
             Expr::Line(expr) => write!(f, "line {expr}"),
@@ -165,6 +167,7 @@ impl Expr {
             (Expr::Line(_), ExprKind::JumpDest) => true, 
             (Expr::Label(_), ExprKind::JumpDest) => true,
             (Expr::Routine(_, _), ExprKind::JumpDest) => true,
+            (Expr::Editing, ExprKind::JumpDest) => true,
 
             (Expr::Any, ExprKind::Item) => true,
             (Expr::None, ExprKind::Item) => true,
@@ -411,6 +414,12 @@ impl GameState<'_> {
                 let is_wall = matches!(tile, Tile::Wall);
                 EvalExpr::Bool(is_wall)
             }
+            Editing => {
+                let Some(rtn) = self.editing_routine else {
+                    return Err(RuntimeError::NotEditingRoutine);
+                };
+                EvalExpr::JumpDest(JumpDest::Routine(rtn, Option::None))
+            },
 
             UnOp(expr, op) => {
                 let operand = self.eval_expr(*expr, context)?;

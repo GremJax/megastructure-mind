@@ -191,6 +191,9 @@ impl Drone {
     pub fn is_cancer(&self) -> bool {
         self.check_flag(FLAG_CANCER)
     }
+    pub fn is_paused(&self) -> bool {
+        self.check_flag(FLAG_PAUSED)
+    }
 
     pub fn has_item(&self, item:&ResolvedItem) -> bool {
         let Some(held_item) = &self.held_item else {

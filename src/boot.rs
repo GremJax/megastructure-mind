@@ -563,6 +563,15 @@ fn new_state(config: &NewGameConfig) -> Result<GameState<'_>, Error> {
             attributes: vec![]
         }
     );
+    
+    game_state.put_item_on_ground(
+        &pos!(10,11), 
+        &ItemStack{
+            id: "explosive".into(), 
+            count:1,
+            attributes: vec![]
+        }
+    );
 
 
     if config.all_knowledge {

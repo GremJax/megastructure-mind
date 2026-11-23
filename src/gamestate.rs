@@ -5,7 +5,7 @@ use ratatui_textarea::TextArea;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    drone::{Drone, DroneGroup, DroneGroupId, DroneId, DroneOrder, FLAG_PAUSED, SignalId}, error::{Error, LookupError}, event::{Event, EventKind}, item::{Inventory, Item, ItemId, ItemStack}, lang::{command::Command, expression::{EvalExpr, Expr, PositionExpr}, help::{DataLogEntry, DataLogId, HelpEntry, HelpId}, routine::{Routine, RoutineId}, variable::VarMemory}, pos, recipe::{Recipe, RecipeId}, serialize::{Header, map_as_values, map_as_vec}, terminal::{Camera, UiState}, world::{self, ChunkPos, Position, Tile, World},
+    drone::{Drone, DroneGroup, DroneGroupId, DroneId, DroneOrder, FLAG_PAUSED, SignalId}, error::{Error, LookupError}, event::{Event, EventKind}, item::{Inventory, Item, ItemId, ItemStack}, lang::{command::Command, error::RuntimeError, expression::{EvalExpr, Expr, PositionExpr}, help::{DataLogEntry, DataLogId, HelpEntry, HelpId}, routine::{Routine, RoutineId}, variable::VarMemory}, pos, recipe::{Recipe, RecipeId}, serialize::{Header, map_as_values, map_as_vec}, terminal::{Camera, UiState}, world::{self, ChunkPos, Position, Tile, World},
 };
 
 #[derive(Debug, Clone)]
@@ -108,6 +108,8 @@ pub struct GameState<'a> {
     
     #[serde(skip)]
     pub used_tools: HashMap<Position, Inventory>,
+    #[serde(skip)]
+    pub graphics: HashMap<Position, crate::terminal::Graphic>,
 
     #[serde(skip)]
     pub errors: Vec<ErrorAlert>,
@@ -211,6 +213,7 @@ impl GameState<'_> {
     pub fn tick(&mut self, ui:&mut UiState, camera:&mut Camera) {
         self.tick += 1;
         self.errors.clear();
+        self.graphics.clear();
         
         self.process_chunks();
 
@@ -384,6 +387,10 @@ impl GameState<'_> {
         }
     }
 
+    pub fn drones(&self, pos: &Position) -> HashSet<DroneId> {
+        self.pos_to_drone.get(pos).cloned().unwrap_or(HashSet::new())
+    }
+
     pub fn spawn_drone(&mut self, pos:Position) -> DroneId {
         let id = self.last_drone_id;
         self.last_drone_id += 1;
@@ -452,7 +459,7 @@ impl GameState<'_> {
 
     pub fn confirm_editing_routine(&mut self) -> Result<(), Error> {
         let Some(id) = self.editing_routine else {
-            return Err(Error::NotEditingRoutine)
+            return Err(RuntimeError::NotEditingRoutine)?
         };
 
         let plaintext = self.edit_routine_lines.lines().to_vec();

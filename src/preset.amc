@@ -7,7 +7,7 @@ load "follow.amr"
 name routine 0 follow
 
 new routine
-name routine 1 explore
+name editing explore
 add "# Explore"
 add "label loop"
 add "if wall:"
@@ -22,7 +22,7 @@ name 0 ping_sig
 name 1 ack_sig
 
 new routine
-name routine 2 ping
+name editing ping
 add "# Ping"
 add "set timeout 0"
 add "label ping_loop"
@@ -41,7 +41,7 @@ add "jump var ret"
 finish
 
 new routine
-name routine 3 ack
+name editing ack
 add "# Ack"
 add "set timeout 0"
 add "label ping_loop"
@@ -60,7 +60,7 @@ add "jump var ret"
 finish
 
 new routine
-name routine 4 find_room
+name editing find_room
 add "# Find Room"
 add "# Width"
 add "set room_x 1"
@@ -85,7 +85,7 @@ add "jump label y_loop"
 finish
 
 new routine
-name routine 5 gather
+name editing gather
 add "# Gather"
 add "set my_y 0"
 add "label y_loop"
@@ -110,7 +110,7 @@ add "drop any"
 finish
 
 new routine
-name routine 6 follow_dl
+name editing follow_dl
 add "# Follow + Data Logs"
 add "move cursor"
 add "pickup item data_log"

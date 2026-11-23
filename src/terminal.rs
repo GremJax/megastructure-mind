@@ -439,11 +439,28 @@ pub fn millis() -> u128 {
         .as_millis()
 }
 
+pub const STYLE_FOG: Style = Style::new().dark_gray();
+pub const STYLE_DRONE: Style = Style::new().dark_gray();
+
+pub struct Graphic {
+    pub char: char,
+    pub style: &'static Style,
+}
+impl GameState<'_> {
+    pub fn set_graphic(&mut self, pos: Position, graphic: Graphic) {
+        self.graphics.insert(pos, graphic);
+    }
+}
+
 fn get_symbol(game_state: &GameState, position: &Position) -> (char, Style) {
 
     // Fog
     if !game_state.world.is_tile_known(position) {
         return ('~', Style::default().dark_gray());
+    }
+
+    if let Some(graphic) = game_state.graphics.get(position) {
+        return (graphic.char, graphic.style.clone());
     }
 
     // Drone

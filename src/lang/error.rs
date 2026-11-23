@@ -67,6 +67,7 @@ pub enum RuntimeError {
     NoSuchVariable(String),
     ExpectedUnsigned(i32),
     DivideByZero,
+    NotEditingRoutine,
     Throw(String),
 }
 impl Display for RuntimeError {
@@ -82,6 +83,7 @@ impl Display for RuntimeError {
             ExpectedUnsigned(num) => write!(f, "Got '{num}' where an unsigned number was expected"),
             DivideByZero => write!(f, "Attempted to divide by 0"),
             Throw(e) => write!(f, "Threw: {e}"),
+            NotEditingRoutine => write!(f, "Not currently editing a routine"),
         }
     }
 }

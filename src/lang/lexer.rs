@@ -191,7 +191,8 @@ pub enum Keyword {
     MakeMacro,
 
     // Control flow
-    NoOp, Halt, Throw,
+    NoOp, Halt, 
+    Throw, Alert,
     Label,
     Jump, If,
     Routine, Line,
@@ -225,7 +226,7 @@ pub enum Keyword {
     // Command
     Order, Assign,
     Eval, Help,
-    New, Edit, Finish,
+    New, Edit, Finish, Editing,
     Remove, Replace, Insert,
     Pause, Unpause, Cam,
     Memset, Memfree, Memclear,
@@ -267,6 +268,7 @@ impl Keyword {
             "noop" => NoOp,
             "halt" => Halt,
             "throw" => Throw,
+            "alert" => Alert,
 
             "label" | "lbl" => Label,
             "jump" | "jmp" => Jump,
@@ -369,6 +371,7 @@ impl Keyword {
             "insert" => Insert,
             "remove" => Remove,
             "replace" => Replace,
+            "editing" => Editing,
             _ => return Option::None,
         };
         Some(kw)

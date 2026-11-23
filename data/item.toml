@@ -62,3 +62,9 @@ name = "gun"
 rarity = 3
 color = "yellow"
 default_attributes = [ {Weapon = {damage = 10, charge = 2, range = 10}} ]
+
+[[data]]
+name = "explosive"
+rarity = 3
+color = "light_red"
+default_attributes = [ {Explosive = {damage = 50, radius = 3, time = 100, walls = true}} ]

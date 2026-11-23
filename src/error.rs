@@ -18,7 +18,6 @@ pub enum Error {
 
     RoutineIndexOOB(usize),
     OOB(RoutineId, usize),
-    NotEditingRoutine,
 
     InvalidPosition(Position),
     DestinationWall(Position),
@@ -51,7 +50,6 @@ impl std::fmt::Display for Error {
 
             RoutineIndexOOB(line) => write!(f, "Line '{line}' out of bounds"),
             OOB(rtn, line) => write!(f, "Line '{line}' out of bounds for routine '{rtn}'"),
-            NotEditingRoutine => write!(f, "Not currently editing a routine"),
 
             InvalidPosition(pos) => write!(f, "Position '{pos}' invalid"),
             DestinationWall(pos) => write!(f, "Position '{pos}' is a wall"),
