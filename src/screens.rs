@@ -210,8 +210,14 @@ impl ScreenBuilder for DroneBuilder {
         }
         lines.push(vec![]);
 
+        // Return early for cancer drones
+        if drone.is_cancer() {
+            let screen = Screen { title: format!("Cancer Drone {}", self.id), lines };
+            return Ok(screen)
+        }
+
         // Memory
-        lines.push(vec![ span!(format!("Memory ({}/{}):", drone.variables.total_len(), 256), STYLE_VAR) ]);
+        lines.push(vec![ span!(format!("Memory ({}/{}):", drone.variables.total_len(), drone.max_mem()), STYLE_VAR) ]);
         for stack in &drone.variables.stacks {
             let name = span!(format!("- {}: ", stack.name), STYLE_VAR);
             let mut line = vec![ name ];
@@ -708,18 +714,20 @@ impl ScreenBuilder for DronesBuilder {
             let id = drone.id;
             let pos = &drone.pos;
 
+            let style = if drone.is_cancer() { STYLE_ERROR } else { STYLE_WORLD };
+
             let indent = format!("- ");
             let name = format!("Drone {id}");
             let pos = format!(": {}", pos);
 
-            let selectable = span!(select name, STYLE_WORLD, set_screen!(self::drone(id)));
-            let mut line = vec![ span!(indent, STYLE_WORLD), selectable, span!(pos, STYLE_WORLD) ];
+            let selectable = span!(select name, style, set_screen!(self::drone(id)));
+            let mut line = vec![ span!(indent, style), selectable, span!(pos, style) ];
 
             if let Some(item) = &drone.held_item {
                 let entry = format!(", item: ");
                 let id = item.id.clone();
                 let selectable = span!(select format!("{}",id.clone()), STYLE_ITEM, set_screen!(self::item(id.clone())));
-                line.extend([span!(entry, STYLE_WORLD), selectable])
+                line.extend([span!(entry, style), selectable])
             }
 
             lines.push(line);
@@ -792,7 +800,7 @@ impl ScreenBuilder for DataBuilder {
                 let name = format!("Drone {}", id);
 
                 let selectable = span!(select name, STYLE_WORLD, move |_,gs,sb| {
-                    gs.cursor_target = Expr::Position(PositionExpr::Target(Box::new(Expr::Drone(Box::new(Expr::Number(drone_id as i32))))));
+                    gs.cursor_target = Expr::Position(PositionExpr::Target(Box::new(Expr::Drone(Box::new(Expr::Number(drone_id.num()))))));
                     sb.set_screen_builder(Box::new(self::drone(drone_id)));
                     Ok(())
                 });
@@ -848,7 +856,7 @@ impl ScreenBuilder for DataBuilder {
                 let entry = format!(": {error}");
                 
                 let selectable = span!(select id_str, STYLE_ERROR, move |_,gs,sb| {
-                    gs.cursor_target = Expr::Position(PositionExpr::Target(Box::new(Expr::Drone(Box::new(Expr::Number(id as i32))))));
+                    gs.cursor_target = Expr::Position(PositionExpr::Target(Box::new(Expr::Drone(Box::new(Expr::Number(id.num()))))));
                     sb.set_screen_builder(Box::new(self::drone(id)));
                     Ok(())
                 });

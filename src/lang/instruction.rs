@@ -550,7 +550,7 @@ impl GameState<'_> {
 
                 self.queue_event(crate::event::EventKind::ShowMessage(msg.as_str().into()), self.tick);
 
-                self.cursor_target = Expr::Position(PositionExpr::Target(Box::new(Expr::Drone(Box::new(Expr::Number(context.drone()? as i32))))));
+                self.cursor_target = Expr::Position(PositionExpr::Target(Box::new(Expr::Drone(Box::new(Expr::Number(context.drone()?.num()))))));
                 audio::play_sfx(snd.as_str());
 
                 ExecStatus::Done

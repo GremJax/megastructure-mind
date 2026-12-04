@@ -77,7 +77,8 @@ pub struct GameState<'a> {
 
     #[serde(with = "map_as_values")]
     pub drones: HashMap<DroneId, Drone>,
-    pub last_drone_id: DroneId,
+    pub last_drone_id: u32,
+    pub last_cancer_id: u32,
     #[serde(with = "map_as_values")]
     pub drone_groups: HashMap<DroneGroupId, DroneGroup>,
     #[serde(skip)]
@@ -125,7 +126,7 @@ impl GameState<'_> {
         self.registry.init()?;
         self.pos_to_drone.clear();
 
-        let drones: Vec<(u32, Position)> = self.drones.values()
+        let drones: Vec<(DroneId, Position)> = self.drones.values()
             .map(|drone| (drone.id, drone.pos.clone()))
             .collect();
 
@@ -218,10 +219,14 @@ impl GameState<'_> {
         self.process_chunks();
 
         for id in 0..self.last_drone_id {
-            if self.drones.contains_key(&id) {
-                if let Err(error) = self.tick_drone(id, camera) {
-                    self.errors.push(ErrorAlert{id, error})
-                }
+            let id = if self.drones.contains_key(&DroneId::Drn(id)) {
+                DroneId::Drn(id)
+            } else if self.drones.contains_key(&DroneId::Cancer(id)) {
+                DroneId::Cancer(id)
+            } else { continue };
+
+            if let Err(error) = self.tick_drone(id, camera) {
+                self.errors.push(ErrorAlert{id, error})
             }
         }
 
@@ -391,9 +396,14 @@ impl GameState<'_> {
         self.pos_to_drone.get(pos).cloned().unwrap_or(HashSet::new())
     }
 
-    pub fn spawn_drone(&mut self, pos:Position) -> DroneId {
-        let id = self.last_drone_id;
-        self.last_drone_id += 1;
+    pub fn spawn_drone(&mut self, pos:Position, cancer: bool) -> DroneId {
+        let id = if cancer { 
+            self.last_cancer_id += 1;
+            DroneId::Cancer(self.last_cancer_id - 1) 
+        } else { 
+            self.last_drone_id += 1;
+            DroneId::Drn(self.last_drone_id - 1) 
+        };
 
         self.drones.insert(id, Drone::new(id, pos.clone()));
 

@@ -24,7 +24,7 @@ impl GameState<'_> {
     }
 
     pub fn spawn_cancer_drone(&mut self, routine: RoutineId, position: Position) -> DroneId {
-        let id = self.spawn_drone(position);
+        let id = self.spawn_drone(position, true);
 
         let drone = self.get_drone_mut(id).unwrap();
         drone.set_flag(drone::FLAG_CANCER);

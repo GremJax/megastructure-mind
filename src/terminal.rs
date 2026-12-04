@@ -469,7 +469,7 @@ fn get_symbol(game_state: &GameState, position: &Position) -> (char, Style) {
         let drone = game_state.get_drone(*drone_id).unwrap();
 
         if drone.is_cancer() {
-            return ('&', Style::default().red());
+            return (drone.get_symbol(), Style::default().red());
         } else {
             return (drone.get_symbol(), Style::default().white());
         };

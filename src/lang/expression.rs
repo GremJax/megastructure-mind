@@ -225,7 +225,7 @@ impl EvalExpr {
                     JumpDest::Routine(rtn, line) => todo!(),
                 }
             },
-            EvalExpr::Drone(v) => Expr::Drone(Box::new(Expr::Number(v as i32))),
+            EvalExpr::Drone(v) => Expr::Drone(Box::new(Expr::Number(v.num()))),
             EvalExpr::Item(v) => {
                 match v.id {
                     Some(id) => Expr::Item(Box::new(Expr::String(id))),
@@ -611,7 +611,7 @@ impl GameState<'_> {
                 EvalExpr::Bool(found)
             },
 
-            Drone(expr) => EvalExpr::Drone(Expect::<i32>::expect(self.eval_expr(*expr, context)?)? as DroneId),
+            Drone(expr) => EvalExpr::Drone(DroneId::Drn(Expect::<i32>::expect(self.eval_expr(*expr, context)?)? as u32)),
 
             Expr(expr) => EvalExpr::Expr(*expr),
             Instruction(inst) => EvalExpr::Instruction(*inst),

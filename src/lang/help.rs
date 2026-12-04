@@ -96,6 +96,15 @@ impl Registry {
     }
 }
 
+fn get_name(id: &HelpId, registry: &Registry) -> String {
+    match id {
+        HelpId::Log(name) | HelpId::Item(name) | HelpId::Recipe(name) => name.clone(),
+        id => {
+            registry.get_help(id).unwrap().usage.clone()
+        } 
+    }
+}
+
 pub fn use_data_log(game_state: &mut GameState, context: &ItemUseContext) -> Result<(), Error> {
 
     for attribute in &context.item_stack.attributes {
@@ -109,11 +118,9 @@ pub fn use_data_log(game_state: &mut GameState, context: &ItemUseContext) -> Res
                 }
 
                 // Sort
-                game_state.known_help.sort_by(|a,b|
-                    game_state.registry.get_help(a).unwrap().usage.cmp(
-                        &game_state.registry.get_help(b).unwrap().usage
-                    )
-                );
+                game_state.known_help.sort_by(|a,b| {
+                    get_name(a, &game_state.registry).cmp(&get_name(b, &game_state.registry))
+                });
 
                 for code in &log.code {
                     match code.clone() {

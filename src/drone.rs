@@ -3,9 +3,34 @@ use std::fmt::{self, write};
 use rand::RngExt;
 use serde::{Deserialize, Serialize};
 
-use crate::{error::Error, gamestate::{GameState, Routines, Tick}, item::{ItemStack, ResolvedItem}, lang::{instruction::Instruction, routine::{RoutineId, RoutineLine}, variable::VarMemory}, world::Position};
+use crate::{error::Error, gamestate::{GameState, Routines, Tick}, item::{DroneUpgrade, ItemStack, ResolvedItem}, lang::{instruction::Instruction, routine::{RoutineId, RoutineLine}, variable::VarMemory}, world::Position};
 
-pub type DroneId = u32;
+#[derive(Clone, Copy, Debug, Hash, Eq, PartialEq, Ord, PartialOrd, Serialize, Deserialize)]
+pub enum DroneId {
+    Drn(u32),
+    Cancer(u32),
+}
+impl Default for DroneId {
+    fn default() -> Self {
+        DroneId::Drn(0)
+    }
+}
+impl fmt::Display for DroneId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            DroneId::Drn(id) => write!(f, "{id}"),
+            DroneId::Cancer(id) => write!(f, "X{id}"),
+        }
+    }
+}
+impl DroneId {
+    pub fn num(&self) -> i32 {
+        match self {
+            DroneId::Drn(id)| DroneId::Cancer(id) => *id as i32
+        }
+    }
+}
+
 pub type DroneGroupId = u32;
 
 pub type Flag = u8;
@@ -153,10 +178,13 @@ pub struct Drone {
 
     pub held_item: Option<ItemStack>,
     pub casting_signal: Option<SignalId>,
+
+    pub upgrades: Vec<DroneUpgrade>,
 }
 
 pub const MAX_BATTERY: u32 = 1000;
 pub const MAX_HEALTH: u32 = 100;
+pub const MAX_MEM: u32 = 256;
 
 impl Drone {
 
@@ -213,12 +241,52 @@ impl Drone {
     }
 
     pub fn get_symbol(&self) -> char {
-        match self.direction {
-            Direction::North => 'U',
-            Direction::East => '⊂',
-            Direction::South => '∩',
-            Direction::West => '⊃',
+        match (self.direction, self.is_cancer()) {
+            (Direction::North, false) => 'U',   //Uᑌ
+            (Direction::East, false) => '⊂',    //⊂ᑕ
+            (Direction::South, false) => '∩',   //∩ᑎ
+            (Direction::West, false) => '⊃',    //⊃ᑐ
+
+            (Direction::North, true) => 'V',    //Vᐯ
+            (Direction::East, true) => '<',     //<ᐸ
+            (Direction::South, true) => 'ᐱ',    //ᐱ
+            (Direction::West, true) => '>',     //>ᐳ
         }
+    }
+
+    pub fn upgrade(&mut self, upgrade: DroneUpgrade) {
+        self.upgrades.push(upgrade);
+    }
+
+    pub fn max_health(&self) -> u32 {
+        let mut max = MAX_HEALTH;
+        for upgrade in &self.upgrades {
+            match upgrade {
+                DroneUpgrade::MoreHealth(val) => max += val,
+                _ => {}
+            }
+        }
+        max
+    }
+    pub fn max_battery(&self) -> u32 {
+        let mut max = MAX_BATTERY;
+        for upgrade in &self.upgrades {
+            match upgrade {
+                DroneUpgrade::MoreBattery(val) => max += val,
+                _ => {}
+            }
+        }
+        max
+    }
+    pub fn max_mem(&self) -> u32 {
+        let mut max = MAX_MEM;
+        for upgrade in &self.upgrades {
+            match upgrade {
+                DroneUpgrade::MoreMem(val) => max += val,
+                _ => {}
+            }
+        }
+        max
     }
 }
 
@@ -244,6 +312,8 @@ impl GameState<'_> {
         drone.battery = drone.battery.saturating_sub(damage * 10);
         Ok(())
     }
+
+
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

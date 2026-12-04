@@ -70,7 +70,15 @@ pub enum ItemAttribute {
         damage: u32,
         time: Tick,
         walls: bool,
-    }
+    },
+    Upgrade(DroneUpgrade),
+}
+
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, Serialize, Deserialize)]
+pub enum DroneUpgrade {
+    MoreHealth(u32),
+    MoreBattery(u32),
+    MoreMem(u32),
 }
 
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
@@ -282,6 +290,11 @@ impl GameState<'_> {
                         check_pos = check_pos.direction(direction, 1);
                     }
                 }
+                ItemAttribute::Upgrade(upgrade) => {
+                    let drone = self.get_drone_mut(context.drone_id)?;
+                    drone.upgrade(upgrade);
+                    drone.held_item = None;
+                }
                 _ => todo!()
             }
         }
@@ -420,7 +433,7 @@ impl GameState<'_> {
         self.used_tools.clear();
 
         for pos in new_drones {
-            self.spawn_drone(pos);
+            self.spawn_drone(pos, false);
         }
 
         Ok(())

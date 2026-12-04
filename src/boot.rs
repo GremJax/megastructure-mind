@@ -365,10 +365,10 @@ fn new_state(config: &NewGameConfig) -> Result<GameState<'_>, Error> {
     game_state.try_generate(ChunkPos{x:0,y:0});
     game_state.world.set_changed(&pos!(0,0));
 
-    game_state.spawn_drone(pos!(2,2));
-    game_state.spawn_drone(pos!(2,1));
-    game_state.spawn_drone(pos!(1,1));
-    game_state.spawn_drone(pos!(1,2));
+    game_state.spawn_drone(pos!(2,2), false);
+    game_state.spawn_drone(pos!(2,1), false);
+    game_state.spawn_drone(pos!(1,1), false);
+    game_state.spawn_drone(pos!(1,2), false);
 
     if config.skip_intro {
         game_state.world.known_chunks.insert(ChunkPos{x:0,y:0}, world::KnownChunk::Full);
@@ -600,8 +600,8 @@ fn new_state(config: &NewGameConfig) -> Result<GameState<'_>, Error> {
 
     game_state.start_time = Some(std::time::SystemTime::now());
     
-    // let cancer_routine = game_state.generate_cancer_routine(&mut SmallRng::seed_from_u64(seed));
-    // game_state.spawn_cancer_drone(cancer_routine, pos!(12, 12));
+    let cancer_routine = game_state.generate_cancer_routine(&mut SmallRng::seed_from_u64(seed));
+    game_state.spawn_cancer_drone(cancer_routine, pos!(12, 12));
 
     Ok(game_state)
 }
