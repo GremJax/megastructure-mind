@@ -4,58 +4,6 @@ use ratatui::{style::{Color, Style}, text::{Line, Span, Text}, widgets::Scrollba
 
 use crate::{error::Error, gamestate::GameState, screens, terminal::Camera};
 
-pub fn insert_cursor<'a>(line: &mut Vec<Span<'a>>, cursor: usize) {
-    let mut remaining = cursor;
-
-    for i in 0..line.len() {
-        let n = line[i].content.chars().count();
-
-        if remaining < n {
-            // Cursor lands on a span boundary: just insert before this span.
-            if remaining == 0 {
-                line.insert(i, Span::raw("|"));
-                return;
-            }
-
-            // Cursor is inside this span: split it in two.
-            let span = line.remove(i);
-            let style = span.style;
-            let byte = span
-                .content
-                .char_indices()
-                .nth(remaining)
-                .map(|(b, _)| b)
-                .unwrap(); // safe: remaining < n
-
-            let (left, right): (Cow<'a, str>, Cow<'a, str>) = match span.content {
-                Cow::Borrowed(s) => {
-                    let (l, r) = s.split_at(byte);
-                    (Cow::Borrowed(l), Cow::Borrowed(r))
-                }
-                Cow::Owned(s) => (
-                    Cow::Owned(s[..byte].to_string()),
-                    Cow::Owned(s[byte..].to_string()),
-                ),
-            };
-
-            line.splice(
-                i..i,
-                [
-                    Span::styled(left, style),
-                    Span::raw("|"),
-                    Span::styled(right, style),
-                ],
-            );
-            return;
-        }
-
-        remaining -= n;
-    }
-
-    // Cursor is at (or past) the end of the line.
-    line.push(Span::raw("|"));
-}
-
 #[derive(Clone, Debug, Default)]
 pub struct Lines<'a> {
     pub lines: Vec<Line<'a>>,
